@@ -1,0 +1,19 @@
+site/content/terminal.ts
+  s_50bb9db2d956af::t_585818f40ab3fa 1-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "2424559a5972c4f38fcb6aa6f7d4b111f391ebb3",
+  "prompts": {},
+  "sessions": {
+    "s_50bb9db2d956af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21c7c-8c0f-7bb3-8b96-b5d3e5cec95a",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
