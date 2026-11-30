@@ -6,7 +6,7 @@ public enum DocKind: String, Codable, CaseIterable, Sendable {
     case invoice, receipt, bill, statement, payslip, tax
     case ticket, boardingPass, booking, itinerary
     case contract, resume, letter, report
-    case screenshot, photo, scan
+    case screenshot, photo, scan, image
     case audio, video, archive, installer, code, ebook, spreadsheet, presentation
     case document, other
 
@@ -29,6 +29,7 @@ public enum DocKind: String, Codable, CaseIterable, Sendable {
         case .screenshot: "Screenshot"
         case .photo: "Photo"
         case .scan: "Scan"
+        case .image: "Image"
         case .audio: "Audio"
         case .video: "Video"
         case .archive: "Archive"
@@ -73,7 +74,9 @@ public enum DocKind: String, Codable, CaseIterable, Sendable {
         case .photo: "Photos"
         case .audio: "Audio"
         case .video: "Video"
-        case .archive, .installer: "Installers"
+        case .installer: "Installers"
+        case .archive: "Archives"
+        case .image: "Images"
         case .ebook: "Books"
         case .code, .other: ""
         }

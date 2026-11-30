@@ -210,7 +210,7 @@ public enum Extractor {
         let req = VNClassifyImageRequest()
         try? VNImageRequestHandler(cgImage: image, options: [:]).perform([req])
         return (req.results ?? [])
-            .filter { $0.confidence > 0.35 }
+            .filter { $0.confidence > 0.5 }
             .prefix(6)
             .map { $0.identifier.replacingOccurrences(of: "_", with: " ") }
     }

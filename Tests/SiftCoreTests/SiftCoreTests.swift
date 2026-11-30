@@ -33,7 +33,13 @@ final class ParseTests: XCTestCase {
         XCTAssertTrue(Namer.looksChosenByPerson("Q3 roadmap draft"))
         XCTAssertTrue(Namer.looksChosenByPerson("Wedding guest list"))
         XCTAssertFalse(Namer.looksChosenByPerson("IMG_5019"))
-        XCTAssertFalse(Namer.looksChosenByPerson("Budget_2026 (1)"))
+        XCTAssertTrue(Namer.looksChosenByPerson("Budget_2026 (1)"))
+        for keep in ["demo-dashboard", "biswajit-review", "settings-demo", "ElevenLabs_2026-10-19T07_08_09_Elara - Crisp Pro Narrator", "supahealth-logo", "nyc_washington", "elec bill"] {
+            XCTAssertTrue(Namer.looksChosenByPerson(keep), keep)
+        }
+        for generic in ["00242", "c186eb7e-f2a8-4990-bf65-2077b53fefec", "ChatGPT Image Jan 20, 2026, 01_25_57 PM", "IMG_0186", "f1040", "tweet-2008772954369483153", "Screen Recording 2026-10-19 at 5.26.13 PM", "WhatsApp Video 2026-07-21 at 18.06.33", "scan0001"] {
+            XCTAssertFalse(Namer.looksChosenByPerson(generic), generic)
+        }
         XCTAssertFalse(Namer.looksChosenByPerson("download (28)"))
         XCTAssertFalse(Namer.looksChosenByPerson("166623"))
         XCTAssertFalse(Namer.looksChosenByPerson("Screenshot 2026-11-13 at 09.41.22"))
@@ -61,6 +67,26 @@ final class NamerTests: XCTestCase {
         var a = analysis(.photo, what: "Beach Sunset", date: "2026-01-04")
         a.place = "Goa"; a.confidence = 0.9
         XCTAssertEqual(Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/IMG_1.HEIC"), settings: Settings()), "Beach Sunset Goa 2026-01-04.HEIC")
+    }
+
+    func testMediaKeepsMeaningfulNames() {
+        var v = analysis(.video, date: "2026-03-11"); v.confidence = 0.95
+        XCTAssertEqual(Namer.name(for: v, original: URL(fileURLWithPath: "/tmp/demo-dashboard.mp4"), settings: Settings()), "demo-dashboard.mp4")
+        XCTAssertEqual(Namer.name(for: v, original: URL(fileURLWithPath: "/tmp/00242.mp4"), settings: Settings()), "Video 2026-03-11.mp4")
+        var a = analysis(.audio, date: "2026-10-19"); a.confidence = 0.9
+        XCTAssertEqual(Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/ElevenLabs_Elara narrator.mp3"), settings: Settings()), "ElevenLabs_Elara narrator.mp3")
+    }
+
+    func testScreenRecordingKeepsKindAndTime() {
+        let x = Extraction(url: URL(fileURLWithPath: "/tmp/Screen Recording 2026-10-19 at 5.26.13 PM.mov"))
+        let a = Analyzer.analyze(x)
+        XCTAssertEqual(Namer.name(for: a, original: x.url, settings: Settings()), "Screen Recording 2026-10-19 17.26.mov")
+    }
+
+    func testDescriptiveDocumentNeedsRealGain() {
+        let a = analysis(.invoice, who: "Brightwave Energy", amount: "₹2,304", date: "2026-11-04")
+        XCTAssertEqual(Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/elec bill.pdf"), settings: Settings()), "Brightwave Energy Invoice 2026-11-04 ₹2,304.pdf")
+        XCTAssertEqual(Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/brightwave nov.pdf"), settings: Settings()), "brightwave nov.pdf")
     }
 
     func testPeriodDates() {

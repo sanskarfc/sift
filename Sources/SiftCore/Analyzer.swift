@@ -74,8 +74,9 @@ public enum Analyzer {
             let pageLike = x.imageLabels.contains { ["document", "printed page", "receipt", "paper"].contains($0) } || textDensity(x) > 0.06
             if isImage {
                 if looksLikeScreenshot { a.kind = .screenshot }
-                else if x.hasText && pageLike { a.kind = x.cameraMake != nil ? .scan : .document }
-                else { a.kind = .photo }
+                else if x.hasText && pageLike && x.lines.count >= 6 { a.kind = x.cameraMake != nil ? .scan : .document }
+                else if x.cameraMake != nil || x.captureDate != nil || x.location != nil { a.kind = .photo }
+                else { a.kind = .image }   // logos, art, generated images, graphics
             } else if type?.conforms(to: .pdf) ?? false {
                 a.kind = x.hasText ? .document : .scan
             } else if x.hasText {
@@ -96,13 +97,17 @@ public enum Analyzer {
             }
         case .video:
             a.what = x.mediaTitle
-            a.date = x.captureDate ?? fileDate(x.url)
+            if screenRecordingName(stem) { a.what = "Screen Recording" + (x.mediaTitle.map { " " + $0 } ?? "") }
+            a.time = dateFromName(stem) ?? x.captureDate ?? fileDate(x.url)
+            a.date = a.time
             a.fieldConfidence = ["date": 0.9]
         case .photo:
             a.what = sceneTitle(x.imageLabels)
             a.date = x.captureDate ?? fileDate(x.url)
             a.fieldConfidence = ["what": a.what == nil ? 0 : 0.7, "date": x.captureDate != nil ? 1 : 0.6]
             if !x.imageLabels.isEmpty { a.reasons.append("Saw " + x.imageLabels.prefix(3).joined(separator: ", ") + ".") }
+        case .image:
+            a.date = fileDate(x.url)
         case .installer, .archive, .code, .ebook:
             break
         default:
@@ -139,10 +144,30 @@ public enum Analyzer {
                 if big.contains(where: { $0 == w || $0.hasPrefix(w + " ") || $0.hasSuffix(" " + w) }) { score += 4; hit = w }
                 else if topLines.contains(where: { $0.contains(w) }) { score += 1.2 }
             }
+            // Notes and markdown mention "gate", "seat", "total" in passing; trust them only with a heading.
+            if isPlainText(x), !(titleWords[s.kind] ?? []).contains(where: { w in topLines.prefix(3).contains { $0.contains(w) } }) { continue }
             if score > (best?.1 ?? 1.5) { best = (s.kind, score, hit) }
         }
         guard let b = best else { return nil }
         return (b.0, b.2)
+    }
+
+    static let uiWords: Set<String> = ["back", "done", "cancel", "next", "skip", "ok", "edit", "share", "search", "settings", "menu", "close", "sign out", "log out", "5g", "lte", "4g", "wi-fi", "ll"]
+
+    static func isCleanScreenTitle(_ t: String) -> Bool {
+        let words = t.split(separator: " ").map(String.init)
+        guard (2...5).contains(words.count) else { return false }
+        let letters = t.filter(\.isLetter)
+        guard letters.count >= 6, Double(letters.count) / Double(t.count) > 0.8 else { return false }
+        // Latin script only, so we don't name files with mis-read glyphs.
+        guard letters.unicodeScalars.allSatisfy({ $0.value < 0x250 }) else { return false }
+        if words.contains(where: { uiWords.contains($0.lowercased()) || $0.count == 1 && !["a", "I"].contains($0) }) { return false }
+        if t.contains("?") || t.hasSuffix(",") { return false }
+        return true
+    }
+
+    static func isPlainText(_ x: Extraction) -> Bool {
+        ["md", "markdown", "txt", "text", "rtf", "org", "rst", "csv", "json", "yaml", "yml", "log", "sql", "html", "htm"].contains(x.url.pathExtension.lowercased())
     }
 
     static func largestLines(_ x: Extraction, count: Int) -> [TextLine] {
@@ -151,18 +176,31 @@ public enum Analyzer {
             .prefix(count).map { $0 }
     }
 
+    static func screenRecordingName(_ name: String) -> Bool {
+        let n = name.lowercased().replacingOccurrences(of: " ", with: "")
+        return n.hasPrefix("screenrecording") || n.hasPrefix("screencapture") || n.hasPrefix("cleanshot")
+    }
+
     static func screenshotName(_ name: String) -> Bool {
         let n = name.lowercased()
         return n.hasPrefix("screenshot") || n.hasPrefix("screen shot") || n.hasPrefix("cleanshot") || n.hasPrefix("scr-") || n.hasPrefix("simulator screen")
     }
 
+    /// Exact pixel sizes of phone, tablet and Mac screens (portrait or landscape).
+    static let screenSizes: Set<String> = {
+        let sizes = [(640, 1136), (750, 1334), (828, 1792), (1080, 1920), (1125, 2436), (1170, 2532), (1179, 2556), (1206, 2622),
+                     (1242, 2208), (1242, 2688), (1284, 2778), (1290, 2796), (1320, 2868), (1080, 2340), (1080, 2400), (1080, 2412),
+                     (1440, 3200), (1440, 3120), (1536, 2048), (1620, 2160), (1640, 2360), (1668, 2224), (1668, 2388), (2048, 2732),
+                     (1488, 2266), (800, 1280), (900, 1440), (1050, 1680), (1080, 1920), (1200, 1920), (1440, 2560), (1600, 2560),
+                     (1800, 2880), (1912, 2940), (1964, 3024), (2234, 3456), (2160, 3840), (2880, 5120), (1664, 2560), (1864, 2880),
+                     (956, 1470), (982, 1512), (1117, 1728), (1112, 1710), (1080, 1350)]
+        return Set(sizes.flatMap { ["\($0.0)x\($0.1)", "\($0.1)x\($0.0)"] })
+    }()
+
+    /// A screen capture: macOS flagged it, it's named like one, or it's exactly a device's screen size.
     static func looksLikeScreen(_ x: Extraction) -> Bool {
-        guard x.cameraMake == nil, x.captureDate == nil, let s = x.pixelSize, s.width > 0 else { return false }
-        guard x.url.pathExtension.lowercased() == "png" else { return false }
-        // Paper is 1.29–1.42 tall; phones and displays are not.
-        let r = max(s.width, s.height) / min(s.width, s.height)
-        let paperShaped = r > 1.25 && r < 1.45
-        return !(paperShaped && x.imageLabels.contains("printed page"))
+        guard x.cameraMake == nil, let s = x.pixelSize, s.width > 0 else { return false }
+        return screenSizes.contains("\(Int(s.width))x\(Int(s.height))")
     }
 
     static func textDensity(_ x: Extraction) -> Double {
@@ -174,7 +212,7 @@ public enum Analyzer {
     static func fillDocumentFields(_ x: Extraction, kindHit: String?, into a: inout Analysis) {
         let kind = a.kind
         let whoCands = whoCandidates(x, kind: kind)
-        if let w = whoCands.first, kind != .screenshot || w.score >= 4 {
+        if let w = whoCands.first, kind != .screenshot, kind != .image {
             a.who = w.text
             a.evidence.append(Evidence(field: .who, text: w.raw, page: w.line.page, box: w.line.box))
             a.fieldConfidence["who"] = min(1, w.score / 6)
@@ -190,7 +228,9 @@ public enum Analyzer {
 
         let needsTitle: Set<DocKind> = [.document, .scan, .screenshot, .report, .letter, .contract, .itinerary, .resume, .spreadsheet, .presentation, .tax]
         if needsTitle.contains(kind) {
-            let titles = titleCandidates(x, excluding: a.who, kind: kind)
+            var titles = titleCandidates(x, excluding: a.who, kind: kind)
+            // Screens are full of status bars, buttons and other languages: keep only a clean, short heading.
+            if kind == .screenshot { titles = titles.filter { isCleanScreenTitle($0.text) && $0.line.box.minY < 0.45 } }
             if let t = titles.first {
                 a.what = t.text
                 a.evidence.append(Evidence(field: .what, text: t.line.text, page: t.line.page, box: t.line.box))
@@ -294,6 +334,7 @@ public enum Analyzer {
                 if Double(digits) / Double(t.count) > 0.2 { continue }
                 if notWho.contains(where: { l == $0 || l.hasPrefix($0 + " ") || l.hasPrefix($0 + ":") || ($0.count > 4 && l.hasPrefix($0)) }) { continue }
                 if Parse.amount(in: t) != nil || !Parse.dates(in: t).isEmpty || t.contains("@") || t.contains("→") { continue }
+                if isOwner(t) { continue }
                 // A heading that names the document type ("MASTER SERVICES AGREEMENT") is the what, not the who.
                 if titleWords.values.joined().contains(where: { l.contains($0) }) { continue }
                 let words = l.split(separator: " ").map { String($0).trimmingCharacters(in: .punctuationCharacters) }
@@ -331,6 +372,17 @@ public enum Analyzer {
     }
 
     static let embeddedOrgRegex = try! NSRegularExpression(pattern: #"((?:[A-Z][A-Za-z&'.-]+\s){1,4}(?:Inc|LLC|LLP|Ltd|Limited|GmbH|Pvt\.? Ltd|Corp|PLC)\b\.?)"#)
+
+    /// The Mac's owner is the recipient, never the sender: "Sanskar Sharma Statement" is wrong.
+    nonisolated(unsafe) static var ownerTokens: Set<String> = {
+        Set(NSFullUserName().lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count >= 3 })
+    }()
+
+    static func isOwner(_ t: String) -> Bool {
+        guard !ownerTokens.isEmpty else { return false }
+        let words = Set(t.lowercased().split { !$0.isLetter }.map(String.init))
+        return ownerTokens.count >= 2 ? words.intersection(ownerTokens).count >= 2 : words.isSuperset(of: ownerTokens)
+    }
 
     static func embeddedOrgs(_ s: String) -> [String] {
         let ns = s as NSString
@@ -495,8 +547,18 @@ public enum Analyzer {
             let digits = s.split { !$0.isNumber }.compactMap { Int($0) }
             if digits.count >= 5 {
                 var c = DateComponents(); c.year = digits[0]; c.month = digits[1]; c.day = digits[2]; c.hour = digits[3]; c.minute = digits[4]
+                // "at 12.28.46 AM" / "at 5.26.13 PM"
+                let after = name[r.upperBound...].trimmingCharacters(in: .whitespaces).uppercased()
+                if after.hasPrefix("PM"), let h = c.hour, h < 12 { c.hour = h + 12 }
+                if after.hasPrefix("AM"), c.hour == 12 { c.hour = 0 }
                 if let d = Calendar.current.date(from: c) { return d }
             }
+        }
+        // "ScreenRecording_02-09-2026 10-54-28"
+        if let r = name.range(of: #"(\d{2})-(\d{2})-(\d{4})[ _](\d{2})-(\d{2})"#, options: .regularExpression) {
+            let d = String(name[r]).split { !$0.isNumber }.compactMap { Int($0) }
+            var c = DateComponents(); c.month = d[0]; c.day = d[1]; c.year = d[2]; c.hour = d[3]; c.minute = d[4]
+            if let date = Calendar.current.date(from: c) { return date }
         }
         return Parse.dates(in: name).first?.0
     }
@@ -524,7 +586,8 @@ public enum Analyzer {
 
     // MARK: Photos & audio
 
-    static let boringLabels: Set<String> = ["structure", "material", "textile", "document", "paper", "text", "screenshot", "consumer electronics", "machine", "indoor", "outdoor", "wood processed", "liquid", "water body", "printed page", "sky", "blue sky"]
+    /// Labels too generic to name a photo by ("People Adult", "Raw Glass").
+    static let boringLabels: Set<String> = ["structure", "material", "textile", "document", "paper", "text", "screenshot", "consumer electronics", "machine", "indoor", "outdoor", "wood processed", "liquid", "water body", "printed page", "sky", "blue sky", "people", "adult", "child", "raw glass", "glass", "land", "foliage", "plant", "cloudy", "decoration", "art", "illustrations", "wheel", "tire", "computer", "laptop", "furniture", "wall", "floor", "ceiling", "room", "clothing", "hand", "arm", "head", "face", "portrait", "selfie", "light", "lamp", "window", "door", "road", "vehicle", "conveyance", "people adult", "screen", "display", "monitor", "electronics", "device", "container", "box", "fabric", "wood", "metal", "plastic", "stone", "grass", "tree", "shrub", "branch", "leaf"]
 
     static func sceneTitle(_ labels: [String]) -> String? {
         let useful = labels.filter { !boringLabels.contains($0) }.prefix(2).map { $0.capitalized }

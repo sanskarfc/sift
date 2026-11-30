@@ -27,7 +27,19 @@ public enum Namer {
         default: break
         }
         if a.band == .leftAlone { return nil }
-        if looksChosenByPerson(stem) { return nil }
+        if a.kind == .image { return nil }
+        // Never trade a meaningful name for a weaker one.
+        let generic = isGenericName(stem)
+        let media: Set<DocKind> = [.audio, .video, .photo, .screenshot]
+        if media.contains(a.kind) {
+            // Media gets a better name only when the old one says nothing, or Sift heard/read real words.
+            if !generic { return nil }
+        } else if !generic {
+            // A descriptive document name is replaced only when Sift adds who it's from plus a date or amount.
+            guard let who = a.who.map(Format.cleanName), a.date != nil || a.amount != nil else { return nil }
+            let first = who.split(separator: " ").first.map { $0.lowercased() } ?? ""
+            if first.count >= 3, stem.lowercased().contains(first) { return nil }
+        }
 
         var who = a.who.map(Format.cleanName)
         var what = whatPart(a)
@@ -101,6 +113,7 @@ public enum Namer {
         case .audio:
             return ["Voice Memo", title].compactMap { $0 }.joined(separator: " ")
         case .video:
+            if let t = title, t.hasPrefix("Screen Recording") { return t }
             return ["Video", title].compactMap { $0 }.joined(separator: " ")
         case .letter:
             if let t = title, t.lowercased().contains("letter") { return t }
@@ -125,7 +138,7 @@ public enum Namer {
         switch a.kind {
         case .statement, .payslip: return Format.date(d, format: "yyyy-MM")
         case .tax, .resume: return Format.date(d, format: "yyyy")
-        case .screenshot:
+        case .screenshot, .video where a.what?.hasPrefix("Screen Recording") == true:
             let t = a.time ?? d
             return Format.date(t, format: settings.dateFormat) + " " + Format.date(t, format: "HH.mm")
         default: return Format.date(d, format: settings.dateFormat)
@@ -143,20 +156,25 @@ public enum Namer {
 
     static let generic = #"(?i)^(img|dsc|dscn|dcim|pxl|photo|image|scan|scanned|screenshot|screen shot|cleanshot|document|doc|untitled|download|file|new recording|recording|audio|video|mov|vid|invoice|receipt|bill|statement|ticket|export|attachment|output|print|unnamed|copy of)\b"#
 
-    /// True when a person clearly named the file ("Q3 roadmap draft"); Sift leaves those alone.
-    public static func looksChosenByPerson(_ stem: String) -> Bool {
+    static let genericPrefix = #"(?i)^(img|image|dsc|dscn|dcim|pxl|mvimg|photo|pic|picture|scan|scanned|screenshot|screen ?shot|screen ?recording|screencapture|cleanshot|scr|simulator screen|document|doc|untitled|download|downloads|file|new recording|recording|voice memo|audio|video|vid|mov|movie|clip|chatgpt image|whatsapp (image|video|audio)|telegram|signal-|export|exported|attachment|output|print|unnamed|copy of|new document|invoice|receipt|bill|statement|ticket|e-?ticket|booking|payslip|form)(\b|_|-|\d|$)"#
+
+    /// True for names that say nothing about the file: IMG_1234, Screenshot …, download (3), a UUID, digits.
+    public static func isGenericName(_ stem: String) -> Bool {
         let s = stem.trimmingCharacters(in: .whitespaces)
-        if s.range(of: generic, options: .regularExpression) != nil { return false }
-        if s.range(of: #"\(\d+\)$"#, options: .regularExpression) != nil { return false }
-        if s.range(of: #"^[0-9a-fA-F-]{16,}$"#, options: .regularExpression) != nil { return false }
-        if s.range(of: #"^[\d_ .-]+$"#, options: .regularExpression) != nil { return false }
-        // Exports and downloads use _ or - and version tags; people type spaces.
-        if !s.contains(" ") { return false }
-        if s.range(of: #"(?i)(_|\b)(v\d+|final|copy|draft\d*|export|\d{6,})\b"#, options: .regularExpression) != nil && s.contains("_") { return false }
-        let words = s.split { !$0.isLetter }.filter { $0.count >= 3 }
-        let lettersOnly = s.filter(\.isLetter).count
-        return words.count >= 2 && lettersOnly >= s.count / 2
+        if s.range(of: genericPrefix, options: .regularExpression) != nil { return true }
+        if s.range(of: #"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-"#, options: .regularExpression) != nil { return true }
+        if s.range(of: #"^[\d\W_]+$"#, options: .regularExpression) != nil { return true }
+        let letters = s.filter(\.isLetter)
+        // Short codes with digits: "f1040", "scan0001", "DOC123".
+        if letters.count <= 4, s.contains(where: \.isNumber) { return true }
+        // Mostly hex/digits: hashes, tweet ids.
+        let alnum = s.filter { $0.isLetter || $0.isNumber }
+        if alnum.count >= 12, alnum.filter({ $0.isNumber }).count * 2 > alnum.count { return true }
+        return letters.count < 3
     }
+
+    /// True when a person clearly named the file ("Q3 roadmap draft", "demo-dashboard"); kept for compatibility.
+    public static func looksChosenByPerson(_ stem: String) -> Bool { !isGenericName(stem) }
 
     /// Link a name the user typed back to fields: any run of words equal to a field's value becomes that token.
     public static func tokens(forName name: String, analysis a: Analysis, settings: Settings = Settings()) -> [NameToken] {
