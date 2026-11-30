@@ -50,7 +50,7 @@ All on your Mac:
 
 ## Install
 
-Download [Sift.dmg](https://github.com/sanskarfc/sift/releases/latest/download/Sift.dmg) (macOS 14+, Apple silicon and Intel), open it, and drag Sift to Applications. A [zip](https://github.com/sanskarfc/sift/releases/latest/download/Sift.zip) is there too.
+Download [Sift.dmg](https://github.com/sanskarfc/sift/releases/latest/download/Sift.dmg) (macOS 14+, Apple silicon and Intel), open it, and drag Sift to Applications.
 
 Sift isn't notarized by Apple yet, so the first launch needs one extra step: right-click Sift → **Open**, or run
 `xattr -dr com.apple.quarantine /Applications/Sift.app`.
