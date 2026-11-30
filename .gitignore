@@ -4,3 +4,5 @@ dist/
 *.xcodeproj
 .swiftpm/
 .build-core/
+.xcodegen/
+build-xcode/

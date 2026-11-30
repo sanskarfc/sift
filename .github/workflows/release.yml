@@ -8,8 +8,10 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
       - name: Package Sift.app
-        run: SIFT_VERSION="${GITHUB_REF_NAME#v}" scripts/package-app
+        run: SIFT_BUILD=xcode SIFT_VERSION="${GITHUB_REF_NAME#v}" scripts/package-app
       - name: Disk image
         run: scripts/make-dmg
       - name: Publish release

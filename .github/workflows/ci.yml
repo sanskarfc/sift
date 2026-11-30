@@ -11,3 +11,17 @@ jobs:
         run: SIFT_CORE_ONLY=1 scripts/toolchain swift test --scratch-path .build-core --skip DumpTests
       - name: Build app and CLI
         run: scripts/toolchain swift build
+  app-bundle:
+    # The shipping app: xcodebuild from project.yml (extensions, App Intents metadata).
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Package Sift.app with xcodebuild
+        run: SIFT_BUILD=xcode SIFT_ARCHS=arm64 scripts/package-app
+      - name: Check the bundle
+        run: |
+          test -x dist/Sift.app/Contents/MacOS/sift-cli
+          test -d dist/Sift.app/Contents/PlugIns/SiftFinder.appex
+          test -d dist/Sift.app/Contents/Resources/Metadata.appintents
