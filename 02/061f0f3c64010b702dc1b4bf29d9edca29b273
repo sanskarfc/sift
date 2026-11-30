@@ -1,0 +1,23 @@
+Sources/SiftCore/Commands+Intelligence.swift
+  s_ddb45590150710::t_956c2d9e3216eb 5-92
+Sources/SiftCore/Summary/Summarizer.swift
+  s_ddb45590150710::t_a0ee68fb78fe7e 1-136
+Tests/SiftCoreTests/Intelligence/GenerateSummarizeVisualTests.swift
+  s_ddb45590150710::t_4582eca21285a6 1-199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "02061f0f3c64010b702dc1b4bf29d9edca29b273",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
