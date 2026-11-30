@@ -1,0 +1,322 @@
+import SwiftUI
+import AppKit
+import SiftCore
+
+typealias Settings = SiftCore.Settings
+
+extension NSColor {
+    convenience init(hex: UInt32, alpha: CGFloat = 1) {
+        self.init(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+    }
+    static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
+        NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
+    }
+}
+
+/// Every colour, size, font and spring in the app. Views never use literals.
+enum Theme {
+    static let accentNS = NSColor.dynamic(light: NSColor(hex: 0x087A80), dark: NSColor(hex: 0x4CD6D0))
+    static let accent = Color(nsColor: accentNS)
+    static let accentSoft = Color(nsColor: .dynamic(light: NSColor(hex: 0x087A80, alpha: 0.12), dark: NSColor(hex: 0x4CD6D0, alpha: 0.18)))
+    static let onAccent = Color(nsColor: .dynamic(light: .white, dark: NSColor(white: 0, alpha: 0.85)))
+    static let warn = Color.orange
+    static let danger = Color.red
+    static var hairline: Color {
+        let strong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        return Color(nsColor: .dynamic(light: NSColor(white: 0, alpha: strong ? 0.3 : 0.08), dark: NSColor(white: 1, alpha: strong ? 0.3 : 0.10)))
+    }
+    static let paper = Color.white
+
+    enum Radius {
+        static let thumb: CGFloat = 4, chip: CGFloat = 6, control: CGFloat = 10, card: CGFloat = 14, sheet: CGFloat = 20, hero: CGFloat = 28
+    }
+
+    enum Space {
+        static let xxs: CGFloat = 2, xs: CGFloat = 4, s: CGFloat = 8, m: CGFloat = 12, l: CGFloat = 16, xl: CGFloat = 24, xxl: CGFloat = 32, xxxl: CGFloat = 48
+    }
+
+    enum Typo {
+        static let display = Font.system(size: 34, weight: .semibold, design: .serif)
+        static let title = Font.system(size: 24, weight: .semibold, design: .serif)
+        static let heading = Font.system(size: 15, weight: .semibold)
+        static let name = Font.system(size: 13, weight: .medium)
+        static let body = Font.system(size: 13)
+        static let was = Font.system(size: 11, design: .monospaced)
+        static let caption = Font.system(size: 11)
+        static let label = Font.system(size: 10, weight: .semibold)
+        static let count = Font.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit()
+        static let bigNumber = Font.system(size: 44, weight: .semibold, design: .rounded).monospacedDigit()
+    }
+
+    enum Motion {
+        static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+        private static let calm = Animation.easeOut(duration: 0.2)
+        static var snap: Animation { reduced ? calm : .spring(response: 0.28, dampingFraction: 0.86) }
+        static var glide: Animation { reduced ? calm : .spring(response: 0.45, dampingFraction: 0.84) }
+        static var fly: Animation { reduced ? calm : .spring(response: 0.55, dampingFraction: 0.80) }
+        static var settle: Animation { reduced ? calm : .spring(response: 0.50, dampingFraction: 0.62) }
+        static let fade = Animation.easeOut(duration: 0.18)
+    }
+
+    // MARK: Fields
+
+    static func color(_ f: Field) -> Color {
+        switch f {
+        case .who: .blue
+        case .what, .kind: .purple
+        case .date: .orange
+        case .amount: .green
+        case .place: .pink
+        }
+    }
+
+    static func label(_ f: Field) -> String {
+        switch f {
+        case .who: "From"
+        case .what, .kind: "What"
+        case .date: "When"
+        case .amount: "How much"
+        case .place: "Where"
+        }
+    }
+
+    // MARK: Kinds and categories
+
+    static func symbol(_ k: DocKind) -> String {
+        let name: String
+        switch k {
+        case .invoice: name = "doc.text"
+        case .receipt: name = "receipt"
+        case .bill: name = "scroll"
+        case .statement: name = "tablecells"
+        case .payslip: name = "dollarsign.square"
+        case .tax: name = "percent"
+        case .ticket: name = "ticket"
+        case .boardingPass: name = "airplane.departure"
+        case .booking: name = "bed.double"
+        case .itinerary: name = "map"
+        case .contract: name = "signature"
+        case .resume: name = "person.crop.rectangle"
+        case .letter: name = "envelope"
+        case .report: name = "doc.richtext"
+        case .screenshot: name = "camera.viewfinder"
+        case .photo: name = "photo"
+        case .scan: name = "doc.viewfinder"
+        case .audio: name = "waveform"
+        case .video: name = "film"
+        case .archive: name = "doc.zipper"
+        case .installer: name = "shippingbox"
+        case .code: name = "chevron.left.forwardslash.chevron.right"
+        case .ebook: name = "book.closed"
+        case .spreadsheet: name = "tablecells"
+        case .presentation: name = "rectangle.on.rectangle.angled"
+        case .document, .other: name = "doc"
+        }
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil ? "doc" : name
+    }
+
+    static func category(_ name: String) -> (symbol: String, color: Color) {
+        switch name {
+        case "Finance": ("banknote", .green)
+        case "Travel": ("airplane", .blue)
+        case "Work", "Documents": ("briefcase", .indigo)
+        case "Personal": ("person.text.rectangle", .pink)
+        case "Screenshots": ("camera.viewfinder", .purple)
+        case "Photos": ("photo", .orange)
+        case "Audio": ("waveform", .red)
+        case "Video": ("film", .yellow)
+        case "Books": ("book.closed", .brown)
+        case "Installers", "Archives": ("shippingbox", .gray)
+        case "Trash": ("trash", .gray)
+        default: ("folder", accent)
+        }
+    }
+}
+
+// MARK: - Surfaces
+
+enum Surface { case card, panel, bar }
+
+struct SurfaceModifier<S: InsettableShape>: ViewModifier {
+    let kind: Surface
+    let shape: S
+    var stroke = true
+    @Environment(\.accessibilityReduceTransparency) private var solid
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if solid {
+                    shape.fill(Color(nsColor: kind == .card ? .controlBackgroundColor : .windowBackgroundColor))
+                } else {
+                    switch kind {
+                    case .card: shape.fill(.regularMaterial)
+                    case .panel: shape.fill(.thickMaterial)
+                    case .bar: shape.fill(.ultraThinMaterial)
+                    }
+                }
+            }
+            .overlay { if stroke { shape.strokeBorder(Theme.hairline, lineWidth: 0.5) } }
+    }
+}
+
+extension View {
+    func surface(_ kind: Surface, radius: CGFloat, stroke: Bool = true) -> some View {
+        modifier(SurfaceModifier(kind: kind, shape: RoundedRectangle(cornerRadius: radius, style: .continuous), stroke: stroke))
+    }
+
+    func cardShadow() -> some View { modifier(ThemedShadow(opacity: 0.06, radius: 8, y: 2)) }
+    func liftedShadow() -> some View { modifier(ThemedShadow(opacity: 0.18, radius: 24, y: 12)) }
+    func pageShadow() -> some View { modifier(ThemedShadow(opacity: 0.12, radius: 16, y: 6)) }
+
+    func labelStyle() -> some View { font(Theme.Typo.label).tracking(0.6).textCase(.uppercase).foregroundStyle(.secondary) }
+}
+
+struct ThemedShadow: ViewModifier {
+    let opacity: Double, radius: CGFloat, y: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        content.shadow(color: .black.opacity(min(1, opacity * (scheme == .dark ? 1.6 : 1))), radius: radius, y: y)
+    }
+}
+
+/// Window background: blurred desktop behind the window.
+struct WindowBackdrop: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .underWindowBackground
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = material; v.blendingMode = .behindWindow; v.state = .followsWindowActiveState
+        return v
+    }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material }
+}
+
+// MARK: - Small shared pieces
+
+/// 22 pt glyph chip: the only place a category colour appears.
+struct GlyphChip: View {
+    let symbol: String
+    let color: Color
+    var size: CGFloat = 22
+    var flash = false
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.52, weight: .medium))
+            .foregroundStyle(color)
+            .frame(width: size, height: size)
+            .background(color.opacity(flash ? 0.3 : 0.14), in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+    }
+}
+
+struct CategoryChip: View {
+    let name: String
+    var body: some View {
+        let c = Theme.category(name)
+        HStack(spacing: 6) {
+            GlyphChip(symbol: c.symbol, color: c.color, size: 18)
+            Text(name).font(Theme.Typo.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct PrimaryButtonStyle: ButtonStyle {
+    var large = false
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: large ? 15 : 13, weight: .semibold))
+            .foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, large ? 24 : 14)
+            .frame(minHeight: large ? 40 : 28)
+            .background(Theme.accent.opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.35), in: RoundedRectangle(cornerRadius: large ? 12 : 8, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(Theme.Motion.snap, value: configuration.isPressed)
+            .contentShape(Rectangle())
+    }
+}
+
+struct QuietButtonStyle: ButtonStyle {
+    var tint: Color? = nil
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(tint ?? Color.primary)
+            .opacity(enabled ? 1 : 0.4)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 28)
+            .background(Color.primary.opacity(configuration.isPressed ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+    }
+}
+
+/// Hover-only icon button with a 28 pt target.
+struct IconButton: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(hover ? Theme.accent : .secondary)
+                .frame(width: 28, height: 28)
+                .background(Color.primary.opacity(hover ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+/// Centred glyph, serif title, one line of body, optional actions.
+struct EmptyState<Actions: View>: View {
+    let symbol: String
+    let title: String
+    let message: String
+    @ViewBuilder var actions: Actions
+    var body: some View {
+        VStack(spacing: Theme.Space.m) {
+            Image(systemName: symbol).font(.system(size: 40, weight: .light)).foregroundStyle(.tertiary)
+            Text(title).font(Theme.Typo.title).multilineTextAlignment(.center)
+            Text(message).font(Theme.Typo.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            HStack(spacing: Theme.Space.s) { actions }.padding(.top, Theme.Space.s)
+        }
+        .padding(Theme.Space.xxl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension EmptyState where Actions == EmptyView {
+    init(symbol: String, title: String, message: String) {
+        self.init(symbol: symbol, title: title, message: message) { EmptyView() }
+    }
+}
+
+/// Shimmer for rows Sift has not read yet.
+struct Shimmer: ViewModifier {
+    @State private var phase: CGFloat = -1
+    func body(content: Content) -> some View {
+        content.overlay {
+            if !Theme.Motion.reduced {
+                GeometryReader { g in
+                    LinearGradient(colors: [.clear, Color.primary.opacity(0.22), .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: g.size.width * 0.5)
+                        .offset(x: phase * g.size.width)
+                        .blendMode(.sourceAtop)
+                }
+                .onAppear { withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) { phase = 1.2 } }
+            }
+        }
+        .compositingGroup()
+    }
+}
+
+extension String {
+    func plural(_ n: Int) -> String { n == 1 ? self : self + "s" }
+}
+
+func countText(_ n: Int, _ noun: String) -> String { "\(n.formatted()) \(noun.plural(n))" }

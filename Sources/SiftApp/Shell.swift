@@ -1,0 +1,383 @@
+import SwiftUI
+import AppKit
+import SiftCore
+
+struct MainView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Sidebar().frame(width: 220)
+            Theme.hairline.frame(width: 0.5)
+            VStack(spacing: 0) {
+                Header()
+                Theme.hairline.frame(height: 0.5)
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background(WindowBackdrop())
+            if model.inspectorOpen {
+                Theme.hairline.frame(width: 0.5)
+                inspector.frame(width: 320).transition(.move(edge: .trailing))
+            }
+        }
+        .ignoresSafeArea()
+        .frame(minWidth: 880, minHeight: 560)
+        .tint(Theme.accent)
+        .clipped()
+    }
+
+    @ViewBuilder private var content: some View {
+        if model.searchActive || !model.query.isEmpty {
+            SearchResults().transition(.opacity)
+        } else {
+            switch model.pane {
+            case .inbox: InboxView()
+            case .folder(let u):
+                if let scan = model.scan(for: u) { ReviewView(scan: scan).id(u) } else { EmptyState(symbol: "folder", title: "Choose a folder.", message: "Add one from the sidebar.") }
+            case .allFiles: LibraryView(category: nil)
+            case .category(let c): LibraryView(category: c).id(c)
+            case .duplicates: DuplicatesView()
+            case .history: HistoryView()
+            case .rules: RulesView()
+            }
+        }
+    }
+
+    private var inspector: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Why this name").font(Theme.Typo.heading)
+                Spacer()
+                IconButton(symbol: "sidebar.trailing", help: "Hide (⌘I)") { withAnimation(Theme.Motion.glide) { model.inspectorOpen = false } }
+            }
+            .padding(.leading, Theme.Space.l).padding(.trailing, Theme.Space.s).frame(height: 52)
+            Theme.hairline.frame(height: 0.5)
+            if let url = model.selection {
+                InspectorView(url: url)
+            } else {
+                EmptyState(symbol: "sparkle.magnifyingglass", title: "Pick a file.", message: "Sift will show where each word in its name came from.")
+            }
+        }
+        .background(SurfaceFill(kind: .panel))
+    }
+}
+
+/// A material fill that goes solid under Reduce Transparency.
+struct SurfaceFill: View {
+    let kind: Surface
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    var body: some View {
+        if solid { Color(nsColor: .windowBackgroundColor) } else {
+            switch kind {
+            case .card: Rectangle().fill(.regularMaterial)
+            case .panel: Rectangle().fill(.thickMaterial)
+            case .bar: Rectangle().fill(.ultraThinMaterial)
+            }
+        }
+    }
+}
+
+// MARK: - Sidebar
+
+struct Sidebar: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 1) {
+                    SidebarRow(pane: .inbox, symbol: "tray", title: "Inbox", count: model.inbox.count, prominent: true)
+
+                    header("Sort")
+                    ForEach(model.scans) { scan in FolderSidebarRow(scan: scan) }
+                    Button { model.chooseFolder() } label: {
+                        HStack(spacing: Theme.Space.s) {
+                            Image(systemName: "plus").font(.system(size: 12, weight: .medium)).frame(width: 20)
+                            Text("Add Folder").font(Theme.Typo.body)
+                            Spacer()
+                        }
+                        .foregroundStyle(.secondary).padding(.horizontal, Theme.Space.s).frame(height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if !model.library.isEmpty {
+                        header("Library")
+                        SidebarRow(pane: .allFiles, symbol: "square.stack", title: "All Files", count: model.library.count)
+                        ForEach(categories, id: \.0) { name, n in
+                            SidebarRow(pane: .category(name), symbol: Theme.category(name).symbol, title: name, count: n)
+                        }
+                    }
+
+                    Color.clear.frame(height: Theme.Space.l)
+                    SidebarRow(pane: .duplicates, symbol: "square.on.square", title: "Duplicates", count: model.duplicates.count)
+                    SidebarRow(pane: .history, symbol: "clock.arrow.circlepath", title: "History", count: 0)
+                    SidebarRow(pane: .rules, symbol: "slider.horizontal.3", title: "Rules", count: 0)
+                }
+                .padding(.horizontal, Theme.Space.s)
+                .padding(.top, 52)
+            }
+            Theme.hairline.frame(height: 0.5)
+            HStack(spacing: Theme.Space.s) {
+                Image(systemName: "bolt.fill").font(.system(size: 12)).foregroundStyle(model.settings.autoSort ? Theme.accent : .secondary).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Auto-sort").font(Theme.Typo.name)
+                    Text(model.autoSortSubtitle).font(Theme.Typo.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                Toggle("Auto-sort", isOn: $model.settings.autoSort).toggleStyle(.switch).controlSize(.small).labelsHidden()
+            }
+            .padding(.horizontal, Theme.Space.l).frame(height: 52)
+        }
+        .background(WindowBackdrop(material: .sidebar))
+    }
+
+    private var categories: [(String, Int)] {
+        let counts = Dictionary(grouping: model.library, by: { $0.analysis.category }).mapValues(\.count)
+        let rank = ["Finance", "Travel", "Work", "Personal", "Screenshots", "Photos", "Audio", "Video", "Books", "Installers"]
+        return counts.filter { !$0.key.isEmpty }.sorted { (rank.firstIndex(of: $0.key) ?? 99, $0.key) < (rank.firstIndex(of: $1.key) ?? 99, $1.key) }.map { ($0.key, $0.value) }
+    }
+
+    private func header(_ t: String) -> some View {
+        Text(t).labelStyle().padding(.horizontal, Theme.Space.s).padding(.top, Theme.Space.l).padding(.bottom, Theme.Space.xs)
+    }
+}
+
+private struct FolderSidebarRow: View {
+    @ObservedObject var scan: FolderScan
+    @EnvironmentObject private var model: AppModel
+    var body: some View {
+        SidebarRow(pane: .folder(scan.folder), symbol: "folder", title: scan.name,
+                   count: scan.phase == .idle ? (scan.fileCount ?? 0) : scan.actionable.count, busy: scan.phase == .scanning)
+            .contextMenu {
+                Button("Read Again") { model.read(scan) }
+                Button("Show in Finder") { NSWorkspace.shared.open(scan.folder) }
+                Divider()
+                Button("Remove from Sift") { model.removeFolder(scan.folder) }
+            }
+            .onAppear { if scan.fileCount == nil { scan.refreshCount(settings: model.settings) } }
+    }
+}
+
+private struct SidebarRow: View {
+    let pane: Pane
+    let symbol: String
+    let title: String
+    let count: Int
+    var prominent = false
+    var busy = false
+    @EnvironmentObject private var model: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        let selected = model.pane == pane && model.query.isEmpty && !model.searchActive
+        Button {
+            model.query = ""; model.searchActive = false
+            model.pane = pane
+            model.selection = nil
+        } label: {
+            HStack(spacing: Theme.Space.s) {
+                Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(selected ? Theme.accent : .secondary).frame(width: 20)
+                Text(title).font(Theme.Typo.body).lineLimit(1)
+                Spacer()
+                if busy {
+                    ProgressView().controlSize(.mini)
+                } else if count > 0 {
+                    if prominent {
+                        Text("\(count)").font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 16).background(Theme.accent, in: Capsule())
+                    } else {
+                        Text(count.formatted()).font(Theme.Typo.count).foregroundStyle(.secondary).contentTransition(.numericText())
+                    }
+                }
+            }
+            .padding(.horizontal, Theme.Space.s).frame(height: 28)
+            .background(Color.primary.opacity(selected ? 0.10 : hover ? 0.05 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// MARK: - Header
+
+struct Header: View {
+    @EnvironmentObject private var model: AppModel
+    @FocusState private var searchFocus: Bool
+
+    var body: some View {
+        HStack(spacing: Theme.Space.m) {
+            HeaderTitle()
+            Spacer(minLength: Theme.Space.m)
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
+                TextField("Search by what it is", text: $model.query)
+                    .textFieldStyle(.plain).font(Theme.Typo.body)
+                    .focused($searchFocus)
+                    .onSubmit { if let h = model.hits.first { model.open(h.file.url) } }
+                    .onExitCommand { model.query = ""; searchFocus = false }
+                if !model.query.isEmpty {
+                    Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain)
+                } else {
+                    Text("⌘F").font(Theme.Typo.caption).foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.horizontal, Theme.Space.s).frame(width: 240, height: 28)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(searchFocus ? Theme.accent : Theme.hairline, lineWidth: searchFocus ? 1.5 : 0.5))
+            IconButton(symbol: "sparkle.magnifyingglass", help: "Why this name (⌘I)") { withAnimation(Theme.Motion.glide) { model.inspectorOpen.toggle() } }
+        }
+        .padding(.leading, Theme.Space.xl).padding(.trailing, Theme.Space.m)
+        .frame(height: 52)
+        .onChange(of: searchFocus) { _, f in withAnimation(Theme.Motion.fade) { model.searchActive = f || !model.query.isEmpty } }
+        .onChange(of: model.query) { _, q in if q.isEmpty && !searchFocus { model.searchActive = false } }
+        .onChange(of: model.searchFocus) { _, _ in searchFocus = true }
+    }
+}
+
+private struct HeaderTitle: View {
+    @EnvironmentObject private var model: AppModel
+    var body: some View {
+        if model.searchActive || !model.query.isEmpty {
+            Text("Search").font(Theme.Typo.heading)
+        } else if case .folder(let u) = model.pane, let scan = model.scan(for: u) {
+            FolderTitle(scan: scan)
+        } else {
+            let (title, caption) = plain
+            Text(title).font(Theme.Typo.heading)
+            if !caption.isEmpty { Text(caption).font(Theme.Typo.caption).foregroundStyle(.secondary) }
+        }
+    }
+
+    private var plain: (String, String) {
+        switch model.pane {
+        case .inbox: return ("Inbox", model.inbox.isEmpty ? "" : "\(countText(model.inbox.count, "file")) Sift was unsure about")
+        case .allFiles: return ("All Files", countText(model.library.count, "file"))
+        case .category(let c): return (c, countText(model.library.filter { $0.analysis.category == c }.count, "file"))
+        case .duplicates:
+            let extra = model.duplicates.reduce(0) { $0 + $1.files.count - 1 }
+            return ("Duplicates", model.duplicates.isEmpty ? "" : "\(countText(model.duplicates.count, "set")) · \(extra) extra \(extra == 1 ? "copy" : "copies")")
+        case .history: return ("History", "")
+        case .rules: return ("Rules", "")
+        case .folder(let u): return (u.lastPathComponent, "")
+        }
+    }
+}
+
+private struct FolderTitle: View {
+    @ObservedObject var scan: FolderScan
+    @EnvironmentObject private var model: AppModel
+    var body: some View {
+        Text(scan.name).font(Theme.Typo.heading)
+        switch scan.phase {
+        case .scanning:
+            HStack(spacing: Theme.Space.s) {
+                ProgressView(value: Double(scan.done), total: Double(max(scan.total, 1))).progressViewStyle(.circular).controlSize(.small).tint(Theme.accent)
+                Text("Reading \(scan.done) of \(scan.total)").font(Theme.Typo.caption).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
+                Button("Stop") { model.stop(scan) }.buttonStyle(QuietButtonStyle())
+            }
+        case .ready where !scan.items.isEmpty:
+            let n = scan.items.count, c = scan.toCheck
+            Text("\(countText(n, "file")) · \(c == 0 ? "all clear" : "\(c) to check")").font(Theme.Typo.caption).foregroundStyle(.secondary)
+            IconButton(symbol: "arrow.clockwise", help: "Read again (⌘R)") { model.read(scan) }
+        default: EmptyView()
+        }
+    }
+}
+
+// MARK: - Inbox
+
+struct InboxView: View {
+    @EnvironmentObject private var model: AppModel
+    var body: some View {
+        if model.inbox.isEmpty {
+            EmptyState(symbol: "tray", title: "Nothing needs you.", message: "Files Sift is unsure about will wait here.")
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(model.inbox) { p in
+                        ItemRow(item: ReviewItem(url: p.source, proposal: p, checked: true), mode: .inbox)
+                    }
+                }
+                .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.m).padding(.bottom, 76)
+            }
+            .overlay(alignment: .bottom) {
+                HStack(spacing: Theme.Space.s) {
+                    Text("Sift was not sure about these. Check the name, then file it.").font(Theme.Typo.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Leave All Alone") { model.dropFromInbox(model.inbox.map(\.source)) }.buttonStyle(QuietButtonStyle())
+                    Button("File \(model.inbox.count)") { model.fileInbox(model.inbox.map(\.source)) }.buttonStyle(PrimaryButtonStyle(large: true))
+                }
+                .padding(.horizontal, Theme.Space.xl).frame(height: 64).frame(maxWidth: .infinity)
+                .background(.ultraThinMaterial)
+                .overlay(alignment: .top) { Theme.hairline.frame(height: 0.5) }
+            }
+        }
+    }
+}
+
+// MARK: - Library (All Files and categories)
+
+struct FileRow: View {
+    let file: IndexedFile
+    var snippet: AttributedString?
+    @EnvironmentObject private var model: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        let selected = model.selection == file.url
+        HStack(spacing: Theme.Space.m) {
+            Thumb(url: file.url, kind: file.analysis.kind)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(file.url.lastPathComponent).font(Theme.Typo.name).lineLimit(1).truncationMode(.middle)
+                if let snippet {
+                    Text(snippet).font(Theme.Typo.caption).foregroundStyle(.secondary).lineLimit(1)
+                } else if file.originalName != file.url.lastPathComponent {
+                    Text("was \(file.originalName)").font(Theme.Typo.was).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            Spacer(minLength: Theme.Space.s)
+            if hover {
+                HStack(spacing: 0) {
+                    IconButton(symbol: "sparkle.magnifyingglass", help: "Why this name") { model.selection = file.url; withAnimation(Theme.Motion.glide) { model.inspectorOpen = true } }
+                    IconButton(symbol: "folder", help: "Reveal in Finder") { model.reveal(file.url) }
+                }
+            }
+            Text(shortLocation(file.url)).font(Theme.Typo.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .padding(.horizontal, Theme.Space.m).frame(height: 56)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                .fill(selected ? AnyShapeStyle(Theme.accentSoft) : hover ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(.clear))
+        }
+        .contentShape(Rectangle())
+        .onHover { h in withAnimation(Theme.Motion.snap) { hover = h } }
+        .onTapGesture(count: 2) { model.open(file.url) }
+        .onTapGesture { model.selection = file.url }
+        .draggable(file.url)
+        .contextMenu {
+            Button("Open") { model.open(file.url) }
+            Button("Quick Look") { QuickLook.shared.toggle(file.url) }
+            Button("Reveal in Finder") { model.reveal(file.url) }
+            Button("Why This Name") { model.selection = file.url; withAnimation(Theme.Motion.glide) { model.inspectorOpen = true } }
+        }
+    }
+}
+
+struct LibraryView: View {
+    let category: String?
+    @EnvironmentObject private var model: AppModel
+    var body: some View {
+        let files = model.library.filter { category == nil || $0.analysis.category == category }
+        if files.isEmpty {
+            EmptyState(symbol: "square.stack", title: "Nothing here yet.", message: "Files Sift has named and sorted will be listed here.")
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 0) { ForEach(files) { FileRow(file: $0) } }
+                    .padding(Theme.Space.m)
+            }
+        }
+    }
+}

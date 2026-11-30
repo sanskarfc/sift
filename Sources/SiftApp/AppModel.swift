@@ -1,0 +1,709 @@
+import SwiftUI
+import AppKit
+import Combine
+import SiftCore
+
+// MARK: - Review data
+
+typealias Band = Analysis.Band
+
+extension Proposal {
+    /// Kinds that are filed by type but keep their name.
+    var sortsOnly: Bool { [.archive, .installer, .audio, .video, .ebook].contains(analysis.kind) }
+    var folderLabel: String { goesToTrash ? "Trash" : category }
+}
+
+struct ReviewItem: Identifiable, Hashable {
+    let url: URL
+    var proposal: Proposal?
+    var checked = false
+    var edited = false
+    var forced = false
+    var dismissed = false
+    var resolvedAt: Date?
+    var failure: String?
+    var id: URL { url }
+
+    var band: Band { edited || forced ? .sure : (proposal?.analysis.band ?? .leftAlone) }
+
+    var leftAloneReason: String? {
+        guard let p = proposal else { return nil }
+        if dismissed { return "Left alone" }
+        if edited || forced { return nil }
+        let ruled = p.analysis.reasons.contains { $0.hasPrefix("A rule says") }
+        if ruled { return "Ignored by rule" }
+        if p.goesToTrash { return nil }
+        if p.analysis.kind == .code { return "Code stays put" }
+        if p.renames && p.analysis.band != .leftAlone { return nil }
+        if !p.category.isEmpty && (p.sortsOnly || p.analysis.band != .leftAlone) { return nil }
+        if Scanner.isInsideRepository(url.deletingLastPathComponent()) { return "Inside a project" }
+        if Namer.looksChosenByPerson(url.deletingPathExtension().lastPathComponent) { return "Already named" }
+        if p.analysis.excerpt.isEmpty && p.analysis.regions.isEmpty { return "Could not read" }
+        return "Not sure enough"
+    }
+
+    /// The specific doubt, in at most three words. Check band only.
+    var doubt: String? {
+        guard let p = proposal, band == .check, leftAloneReason == nil else { return nil }
+        guard let d = p.analysis.doubts.first else { return "Worth a look" }
+        switch d {
+        case "Two totals found": return "Two totals"
+        case "No total found": return "No total found"
+        case "Amount may be misread": return "Check the amount"
+        case "Several dates, none labelled": return "Several dates"
+        case "Couldn't tell who it's from": return "Sender unclear"
+        default: return d.split(separator: " ").prefix(3).joined(separator: " ")
+        }
+    }
+
+    var isActionable: Bool { proposal != nil && leftAloneReason == nil }
+    var defaultChecked: Bool { isActionable && (band == .sure || (proposal?.sortsOnly ?? false) || proposal?.goesToTrash == true) }
+}
+
+struct SortResult: Equatable {
+    var batchID: UUID?
+    var count = 0
+    var byCategory: [String] = []
+    var counts: [String: Int] = [:]
+    var leftAlone = 0
+    var inbox = 0
+    var waiting = 0
+    var failures: [String] = []
+    var revealURL: URL?
+    var renameOnly = false
+}
+
+@MainActor
+final class FolderScan: ObservableObject, Identifiable {
+    enum Phase: Equatable { case idle, scanning, ready, sorting, done }
+    enum Access: Equatable { case ok, denied, missing }
+
+    let folder: URL
+    @Published var phase: Phase = .idle
+    @Published var items: [ReviewItem] = []
+    @Published var done = 0
+    @Published var total = 0
+    @Published var result: SortResult?
+    @Published var filter: String?
+    @Published var fileCount: Int?
+    @Published var access: Access = .ok
+    @Published var landed: [String: Int] = [:]
+    @Published var showLeftAlone = false
+    var generation = 0
+
+    nonisolated var id: URL { folder }
+    init(folder: URL) { self.folder = folder }
+
+    var name: String { folder.lastPathComponent }
+    var actionable: [ReviewItem] { items.filter(\.isActionable) }
+    var checked: [ReviewItem] { items.filter { $0.isActionable && $0.checked } }
+    var leftAlone: [ReviewItem] { items.filter { $0.leftAloneReason != nil } }
+    var toCheck: Int { items.filter { $0.isActionable && $0.band == .check }.count }
+
+    /// Category names in shelf order with the number of files headed there.
+    var shelf: [(name: String, count: Int)] {
+        var order: [String] = [], counts: [String: Int] = [:]
+        for i in actionable {
+            guard let c = i.proposal?.folderLabel, !c.isEmpty else { continue }
+            if counts[c] == nil { order.append(c) }
+            counts[c, default: 0] += 1
+        }
+        let rank = ["Finance", "Travel", "Work", "Personal", "Screenshots", "Photos", "Audio", "Video", "Books", "Installers"]
+        return order.sorted { (rank.firstIndex(of: $0) ?? 99, $0) < (rank.firstIndex(of: $1) ?? 99, $1) }.map { ($0, counts[$0] ?? 0) }
+    }
+
+    func refreshCount(settings: Settings) {
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDir), isDir.boolValue else { access = .missing; return }
+        guard FileManager.default.isReadableFile(atPath: folder.path), (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else { access = .denied; return }
+        access = .ok
+        fileCount = Scanner.candidates(in: folder, settings: settings).count
+    }
+}
+
+// MARK: - App preferences (things the engine's Settings does not hold)
+
+struct Prefs: Codable {
+    var onboarded = false
+    var startAtLogin = false
+    var keptBoth: [String] = []
+
+    static var file: URL { Settings.directory.appendingPathComponent("app.json") }
+    static func load() -> Prefs { (try? JSONDecoder().decode(Prefs.self, from: Data(contentsOf: file))) ?? Prefs() }
+    func save() { try? JSONEncoder().encode(self).write(to: Prefs.file, options: .atomic) }
+}
+
+enum Pane: Hashable {
+    case inbox, folder(URL), allFiles, category(String), duplicates, history, rules
+}
+
+struct DuplicateSet: Identifiable, Hashable {
+    var id: String { files.map(\.path).joined(separator: "|") }
+    var files: [URL]
+    var keep: URL
+}
+
+// MARK: - The model
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
+    @Published var settings: Settings { didSet { if settings != oldValue { settings.save(); settingsChanged(oldValue) } } }
+    @Published var prefs: Prefs { didSet { prefs.save() } }
+    @Published var pane: Pane = .inbox
+    @Published var scans: [FolderScan] = []
+    @Published var selection: URL?
+    @Published var inspectorOpen = false
+    @Published var hoverField: Field?
+    @Published var zoomField: Field?
+    @Published var query = ""
+    @Published var searchFocus = 0
+    @Published var hits: [SearchHit] = []
+    @Published var history: [Batch] = []
+    @Published var library: [IndexedFile] = []
+    @Published var duplicates: [DuplicateSet] = []
+    @Published var duplicatesScanned = false
+    @Published var working: String?
+    @Published var workingProgress: Double = 0
+    @Published var inbox: [Proposal] = []
+    @Published var suggestions: [Learning.Suggestion] = []
+    @Published var lastTrash: UUID?
+    @Published var editing: URL?
+    @Published var transient: FolderScan?
+    @Published var searchActive = false
+
+    private var watcher: FolderWatcher?
+    private var bag = Set<AnyCancellable>()
+    private var searchTask: Task<Void, Never>?
+    private var recentAuto: (date: Date, batches: [UUID], counts: [String: Int])?
+
+    var folders: [URL] { settings.watchedFolders.map { URL(fileURLWithPath: $0) } }
+
+    private init() {
+        settings = Settings.load()
+        prefs = Prefs.load()
+        scans = folders.map { FolderScan(folder: $0) }
+        if let first = folders.first { pane = .folder(first) }
+        $query.removeDuplicates().debounce(for: .milliseconds(120), scheduler: RunLoop.main).sink { [weak self] q in self?.runSearch(q) }.store(in: &bag)
+        LocalEngine.shared.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &bag)
+        Task { await refreshHistory(); await refreshLibrary(); await refreshInbox(); await refreshSuggestions() }
+        restartWatcher()
+        if settings.engine == "local" { Task { await LocalEngine.shared.start() } }
+    }
+
+    // MARK: Engine
+
+    /// The chain the user chose: one namer (or none), then Kev's second opinion when it is on and running.
+    func refiner() async -> NameRefiner? {
+        var steps: [NameRefiner] = []
+        #if canImport(FoundationModels)
+        if settings.engine == "apple", #available(macOS 26, *), Engines.appleIntelligenceAvailable { steps.append(AppleIntelligenceRefiner()) }
+        #endif
+        if settings.engine == "local", LocalEngine.shared.state == .running { steps.append(LocalModelRefiner(endpoint: LocalEngine.shared.endpoint)) }
+        if settings.useKev, let u = URL(string: settings.kevEndpoint) {
+            let kev = KevRefiner(endpoint: u)
+            if await kev.isReachable() { steps.append(kev) }
+        }
+        return steps.isEmpty ? nil : steps.count == 1 ? steps[0] : ChainRefiner(steps: steps)
+    }
+
+    func chooseEngine(_ id: String) {
+        settings.engine = id
+        settings.useLocalModel = id == "local"
+        if id == "local" { Task { await LocalEngine.shared.start() } } else { LocalEngine.shared.stop() }
+    }
+
+    // MARK: Folders
+
+    func scan(for folder: URL) -> FolderScan? { scans.first { $0.folder.standardizedFileURL == folder.standardizedFileURL } }
+
+    func addFolder(_ url: URL, select: Bool = true) {
+        let u = url.standardizedFileURL
+        if scan(for: u) == nil {
+            settings.watchedFolders.append(u.path)
+            let s = FolderScan(folder: u)
+            scans.append(s)
+            s.refreshCount(settings: settings)
+        }
+        if select { pane = .folder(u) }
+    }
+
+    func chooseFolder() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = false
+        p.prompt = "Add Folder"
+        if p.runModal() == .OK, let u = p.url { addFolder(u) }
+    }
+
+    func removeFolder(_ url: URL) {
+        settings.watchedFolders.removeAll { URL(fileURLWithPath: $0).standardizedFileURL == url.standardizedFileURL }
+        scans.removeAll { $0.folder.standardizedFileURL == url.standardizedFileURL }
+        if case .folder(let f) = pane, f == url { pane = folders.first.map { .folder($0) } ?? .inbox }
+    }
+
+    private func settingsChanged(_ old: Settings) {
+        if old.autoSort != settings.autoSort || old.watchedFolders != settings.watchedFolders { restartWatcher() }
+    }
+
+    var autoSortSubtitle: String {
+        guard settings.autoSort else { return "Off" }
+        let names = folders.map(\.lastPathComponent)
+        switch names.count {
+        case 0: return "No folders yet"
+        case 1: return "Watching \(names[0])"
+        case 2: return "Watching \(names[0]) and \(names[1])"
+        default: return "Watching \(names.count) folders"
+        }
+    }
+
+    // MARK: Reading
+
+    func read(_ scan: FolderScan) {
+        scan.refreshCount(settings: settings)
+        guard scan.access == .ok else { return }
+        scan.generation += 1
+        let gen = scan.generation
+        let urls = Scanner.candidates(in: scan.folder, settings: settings)
+        scan.result = nil
+        scan.filter = nil
+        scan.landed = [:]
+        scan.items = urls.map { ReviewItem(url: $0) }
+        scan.done = 0; scan.total = urls.count
+        guard !urls.isEmpty else { scan.phase = .ready; return }
+        scan.phase = .scanning
+        working = "Reading \(scan.name)"
+        let settings = settings
+        Task {
+            let refiner = await self.refiner()
+            _ = await Scanner.scan(files: urls, settings: settings, refiner: refiner) { [weak self, weak scan] p, done, total in
+                await MainActor.run {
+                    guard let self, let scan, scan.generation == gen else { return }
+                    self.resolve(p, in: scan)
+                    scan.done = done; scan.total = total
+                    self.workingProgress = Double(done) / Double(max(total, 1))
+                }
+            }
+            guard scan.generation == gen else { return }
+            scan.phase = .ready
+            self.working = nil
+            let check = scan.toCheck
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: "\(scan.items.count) files read, \(check) need a look", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
+    }
+
+    func stop(_ scan: FolderScan) {
+        scan.generation += 1
+        scan.items.removeAll { $0.proposal == nil }
+        scan.phase = .ready
+        working = nil
+    }
+
+    private func resolve(_ p: Proposal, in scan: FolderScan) {
+        guard let i = scan.items.firstIndex(where: { $0.url == p.source }) else { return }
+        var item = scan.items[i]
+        item.proposal = p
+        item.resolvedAt = Date()
+        item.checked = item.defaultChecked
+        withAnimation(Theme.Motion.glide) { scan.items[i] = item }
+    }
+
+    // MARK: Editing items (review rows and the Inbox share this)
+
+    func item(_ url: URL) -> ReviewItem? {
+        for s in scans + [transient].compactMap({ $0 }) { if let i = s.items.first(where: { $0.url == url }) { return i } }
+        if let p = inbox.first(where: { $0.source == url }) { return ReviewItem(url: url, proposal: p, checked: true) }
+        return nil
+    }
+
+    func update(_ url: URL, _ change: (inout ReviewItem) -> Void) {
+        for s in scans + [transient].compactMap({ $0 }) {
+            if let i = s.items.firstIndex(where: { $0.url == url }) {
+                var item = s.items[i]
+                change(&item)
+                s.items[i] = item
+                return
+            }
+        }
+        if let i = inbox.firstIndex(where: { $0.source == url }) {
+            var item = ReviewItem(url: url, proposal: inbox[i])
+            change(&item)
+            if let p = item.proposal { inbox[i] = p; Task { await Inbox.shared.update(p) } }
+        }
+    }
+
+    func setField(_ field: Field, to value: String?, for url: URL) {
+        let v = value?.trimmingCharacters(in: .whitespaces)
+        let clean = (v?.isEmpty ?? true) ? nil : v
+        var correction: (String, String)?
+        update(url) { item in
+            guard var p = item.proposal else { return }
+            switch field {
+            case .who:
+                if let old = p.analysis.who, let new = clean, old != new { correction = (old, new) }
+                p.analysis.who = clean
+            case .what, .kind: p.analysis.what = clean
+            case .amount: p.analysis.amount = clean
+            case .place: p.analysis.place = clean
+            case .date:
+                if let clean { p.analysis.date = Parse.dates(in: clean).first?.0 ?? p.analysis.date } else { p.analysis.date = nil }
+            }
+            p.newName = Namer.name(for: p.analysis, original: p.source, settings: settings)
+            item.proposal = p
+            item.edited = true; item.checked = true; item.dismissed = false
+        }
+        if let (old, new) = correction { Task { await Learning.shared.corrected(.who, from: old, to: new); await refreshSuggestions() } }
+    }
+
+    func setName(_ name: String, for url: URL) {
+        let ext = url.pathExtension
+        var stem = Format.sanitize(name)
+        if !ext.isEmpty, stem.lowercased().hasSuffix("." + ext.lowercased()) { stem = String(stem.dropLast(ext.count + 1)) }
+        guard !stem.isEmpty else { return }
+        update(url) { item in
+            item.proposal?.newName = ext.isEmpty ? stem : "\(stem).\(ext)"
+            item.edited = true; item.checked = true; item.dismissed = false
+        }
+    }
+
+    func setCategory(_ category: String, for url: URL) {
+        var correction: (String, String)?
+        update(url) { item in
+            if let p = item.proposal, !category.isEmpty, p.category != category { correction = (p.analysis.kind.label, category) }
+            item.proposal?.category = category
+            item.edited = true; item.checked = true; item.dismissed = false
+        }
+        if let (kind, folder) = correction { Task { await Learning.shared.corrected(.kind, from: kind, to: folder); await refreshSuggestions() } }
+    }
+
+    func toggleChecked(_ url: URL) { update(url) { $0.checked.toggle() } }
+    func leaveAlone(_ url: URL) { withAnimation(Theme.Motion.glide) { update(url) { $0.dismissed = true; $0.checked = false } } }
+    func renameAnyway(_ url: URL) {
+        withAnimation(Theme.Motion.glide) {
+            update(url) { item in
+                item.dismissed = false; item.forced = true; item.checked = true
+            }
+        }
+        if let i = item(url), let p = i.proposal, !p.renames { editing = url }
+    }
+
+    var knownFolders: [String] {
+        var out = ["Finance", "Travel", "Work", "Personal", "Screenshots", "Photos", "Audio", "Video", "Books", "Installers"].map { settings.folderNames[$0] ?? $0 }
+        for r in settings.rules where !r.folder.isEmpty && !out.contains(r.folder) { out.append(r.folder) }
+        for s in scans { for i in s.items { if let p = i.proposal, !p.category.isEmpty, !p.goesToTrash, !out.contains(p.category) { out.append(p.category) } } }
+        return out
+    }
+
+    // MARK: Sorting
+
+    func sort(_ scan: FolderScan) {
+        let chosen = scan.checked
+        guard !chosen.isEmpty, scan.phase != .sorting else { return }
+        let proposals = chosen.compactMap(\.proposal).map { p -> Proposal in var p = p; p.included = true; return p }
+        let leftAlone = scan.leftAlone.count
+        scan.done = 0; scan.total = proposals.count
+        withAnimation(Theme.Motion.glide) { scan.phase = .sorting }
+        let settings = settings
+        let flight = Theme.Motion.reduced ? 0.3 : min(2.2, 0.75 + Double(min(proposals.count, 24)) * 0.04)
+        Task {
+            async let applied = Library.shared.apply(proposals, settings: settings, origin: .manual)
+            let ticks = 12
+            for t in 1...ticks {
+                try? await Task.sleep(for: .milliseconds(Int(flight * 1000) / ticks))
+                scan.done = proposals.count * t / ticks
+            }
+            let (batch, failures) = await applied
+            await self.index(batch)
+            var r = SortResult(batchID: batch?.id, count: batch?.moves.count ?? 0, leftAlone: leftAlone, inbox: inbox.count)
+            for m in batch?.moves ?? [] {
+                let c = m.toTrash ? "Trash" : m.category
+                if r.counts[c] == nil { r.byCategory.append(c) }
+                r.counts[c, default: 0] += 1
+            }
+            let rank = ["Finance", "Travel", "Work", "Personal", "Screenshots", "Photos", "Audio", "Video", "Books", "Installers"]
+            r.byCategory.sort { (rank.firstIndex(of: $0) ?? 99, $0) < (rank.firstIndex(of: $1) ?? 99, $1) }
+            r.waiting = scan.actionable.count - proposals.count
+            r.failures = failures.map { "\($0.0.originalName): \(Self.friendly($0.1))" }
+            r.revealURL = batch?.moves.first?.to.deletingLastPathComponent()
+            let failed = Set(failures.map { $0.0.source })
+            let moved = Set(proposals.map(\.source)).subtracting(failed)
+            if Theme.Motion.reduced == false { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default) }
+            if settings.playSound { NSSound(named: "Glass")?.play() }
+            withAnimation(Theme.Motion.glide) {
+                scan.items.removeAll { moved.contains($0.url) }
+                for i in scan.items.indices where failed.contains(scan.items[i].url) { scan.items[i].failure = "Could not be moved" }
+                scan.result = r
+                scan.phase = .done
+            }
+            scan.refreshCount(settings: settings)
+            await refreshHistory()
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: "\(r.count) files named and sorted", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
+    }
+
+    static func friendly(_ reason: String) -> String {
+        let l = reason.lowercased()
+        if l.contains("permission") { return "No permission" }
+        if l.contains("space") { return "Disk is full" }
+        if l.contains("gone") || l.contains("no such") { return "File is gone" }
+        return reason
+    }
+
+    private func index(_ batch: Batch?) async {
+        guard let batch else { return }
+        for m in batch.moves where !m.toTrash {
+            await SearchIndex.shared.record(m.analysis, text: m.analysis.excerpt, at: m.to, originalName: m.from.lastPathComponent)
+        }
+        await SearchIndex.shared.flush()
+        await refreshLibrary()
+    }
+
+    func dismissResult(_ scan: FolderScan) {
+        withAnimation(Theme.Motion.glide) {
+            scan.result = nil
+            scan.phase = scan.items.isEmpty ? .idle : .ready
+        }
+        scan.refreshCount(settings: settings)
+    }
+
+    // MARK: History and undo
+
+    func refreshHistory() async { history = await Library.shared.history() }
+    func refreshLibrary() async { library = await SearchIndex.shared.recent(limit: 5000) }
+    func refreshInbox() async { let all = await Inbox.shared.all(); withAnimation(Theme.Motion.glide) { inbox = all } }
+    func refreshSuggestions() async { suggestions = await Learning.shared.suggestions() }
+
+    private func refreshAll() async {
+        await refreshHistory(); await refreshLibrary()
+        for s in scans { s.refreshCount(settings: settings) }
+    }
+
+    func undo(batch id: UUID, announce: Bool = false) {
+        Task {
+            guard let b = history.first(where: { $0.id == id }) else { return }
+            _ = await Library.shared.undo(batch: id)
+            await refreshAll()
+            for s in scans where s.result?.batchID == id { dismissResult(s); read(s) }
+            if lastTrash == id { lastTrash = nil; findDuplicates() }
+            if announce {
+                Toasts.shared.show(.init(url: b.moves.first?.from, line1: "Put back", line2: b.moves.count == 1 ? b.moves[0].from.lastPathComponent : countText(b.moves.count, "file"), duration: 2))
+            }
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: "\(countText(b.moves.count, "file")) put back", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
+    }
+
+    func undoLast() { if let b = history.first(where: { !$0.isUndone }) { undo(batch: b.id) } }
+
+    func redo(batch id: UUID) {
+        Task {
+            _ = await Library.shared.redo(batch: id)
+            if let b = await Library.shared.history().first(where: { $0.id == id }) { await index(b) }
+            await refreshAll()
+        }
+    }
+
+    func redoLast() { if let b = history.first(where: { $0.isUndone }) { redo(batch: b.id) } }
+
+    func putBack(_ move: Move) {
+        Task {
+            _ = await Library.shared.undo(move: move.id)
+            await refreshAll()
+        }
+    }
+
+    func clearHistory() { Task { await Library.shared.clear(); await refreshHistory() } }
+
+    // MARK: Search
+
+    private func runSearch(_ q: String) {
+        searchTask?.cancel()
+        guard !q.trimmingCharacters(in: .whitespaces).isEmpty else { hits = []; return }
+        searchTask = Task {
+            let found = await SearchIndex.shared.search(q)
+            if !Task.isCancelled { hits = found }
+        }
+    }
+
+    func analysis(for url: URL) -> (analysis: Analysis, original: String)? {
+        if let p = item(url)?.proposal { return (p.analysis, p.originalName) }
+        if let f = library.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) { return (f.analysis, f.originalName) }
+        for b in history { if let m = b.moves.first(where: { $0.to == url }) { return (m.analysis, m.from.lastPathComponent) } }
+        return nil
+    }
+
+    // MARK: Inbox
+
+    func fileInbox(_ urls: [URL]) {
+        let chosen = inbox.filter { urls.contains($0.source) }.map { p -> Proposal in var p = p; p.included = true; return p }
+        guard !chosen.isEmpty else { return }
+        Task {
+            let (batch, _) = await Library.shared.apply(chosen, settings: settings, origin: .auto)
+            await Inbox.shared.remove(urls)
+            if selection.map(urls.contains) == true { selection = nil }
+            await index(batch)
+            await refreshInbox()
+            await refreshAll()
+        }
+    }
+
+    func dropFromInbox(_ urls: [URL]) {
+        Task { await Inbox.shared.remove(urls); await refreshInbox() }
+        if selection.map(urls.contains) == true { selection = nil }
+    }
+
+    // MARK: Auto-sort
+
+    func restartWatcher() {
+        watcher?.stop()
+        watcher = nil
+        guard settings.autoSort, !folders.isEmpty else { return }
+        let w = FolderWatcher { urls in Task { @MainActor in await AppModel.shared.arrived(urls) } }
+        w.settle = 2
+        w.watch(folders)
+        watcher = w
+    }
+
+    func arrived(_ urls: [URL]) async {
+        let watched = urls.filter { settings.autoSortFolders[$0.deletingLastPathComponent().path] != false }
+        guard !watched.isEmpty else { return }
+        working = "Reading \(countText(watched.count, "new file"))"
+        let result = await AutoSorter.handle(watched, settings: settings, refiner: await refiner(), origin: .auto)
+        working = nil
+        await refreshInbox()
+        await refreshAll()
+        if result.batch == nil, let p = result.held.first {
+            Toasts.shared.show(.init(url: p.source, line1: p.originalName, line2: "Sift is not sure about this one", button: "Review") {
+                AppDelegate.shared.showMain(); AppModel.shared.pane = .inbox; AppModel.shared.selection = p.source; AppModel.shared.inspectorOpen = true
+            })
+        }
+        guard let batch = result.batch else { return }
+        for m in batch.moves { watcher?.ignore(m.to) }
+        // Bursts within 3 seconds share one toast.
+        var ids = [batch.id], counts: [String: Int] = [:]
+        if let r = recentAuto, Date().timeIntervalSince(r.date) < 3 { ids += r.batches; counts = r.counts }
+        for m in batch.moves { counts[m.category, default: 0] += 1 }
+        recentAuto = (Date(), ids, counts)
+        let total = counts.values.reduce(0, +)
+        let undoAll: () -> Void = { for id in ids { AppModel.shared.undo(batch: id, announce: id == ids.first) } }
+        if total == 1, let m = batch.moves.first {
+            Toasts.shared.show(.init(url: m.to, line1: (m.to.lastPathComponent as NSString).deletingPathExtension, line2: "Filed in \(m.category)", button: "Undo", action: undoAll))
+        } else {
+            let line = counts.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: " · ")
+            Toasts.shared.show(.init(url: batch.moves.first?.to, line1: "\(total) new files sorted", line2: line, button: "Undo", action: undoAll))
+        }
+    }
+
+    // MARK: Finder services and drops
+
+    func handleIncoming(_ urls: [URL], sort: Bool) {
+        Task {
+            var files: [URL] = [], hadFolder = false
+            for u in urls {
+                var dir: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: u.path, isDirectory: &dir) else { continue }
+                if dir.boolValue, (try? u.resourceValues(forKeys: [.isPackageKey]))?.isPackage != true {
+                    hadFolder = true; files += Scanner.candidates(in: u, settings: settings)
+                } else { files.append(u) }
+            }
+            guard !files.isEmpty else { return }
+            working = "Reading \(countText(files.count, "file"))"
+            let raw = await Scanner.scan(files: files, settings: settings, refiner: await refiner())
+            working = nil
+            let items: [ReviewItem] = raw.map { r in
+                var i = ReviewItem(url: r.source, proposal: r)
+                if !sort { i.proposal?.category = "" }
+                i.checked = i.defaultChecked
+                return i
+            }
+            let actionable = items.filter(\.isActionable)
+            guard !actionable.isEmpty else {
+                Toasts.shared.show(.init(url: files.first, line1: "Sift left these alone", line2: "They already have clear names."))
+                return
+            }
+            if !hadFolder, actionable.count <= 5, actionable.allSatisfy({ $0.band == .sure }) {
+                await applyIncoming(actionable.compactMap(\.proposal).map { p in var p = p; p.included = true; return p }, sort: sort)
+            } else {
+                CompactPanel.shared.show(items: items, sort: sort)
+            }
+        }
+    }
+
+    func applyIncoming(_ proposals: [Proposal], sort: Bool) async {
+        var s = settings
+        if !sort { s.sortEnabled = false }
+        let (batch, failures) = await Library.shared.apply(proposals, settings: s, origin: .finder)
+        await index(batch)
+        await refreshHistory()
+        for sc in scans { sc.refreshCount(settings: settings) }
+        guard let batch, let first = batch.moves.first else {
+            if let f = failures.first { Toasts.shared.show(.init(url: f.0.source, line1: f.0.originalName, line2: "Could not be moved. \(Self.friendly(f.1)).")) }
+            return
+        }
+        let id = batch.id
+        let n = batch.moves.count
+        Toasts.shared.show(.init(url: first.to,
+                                 line1: n == 1 ? (first.to.lastPathComponent as NSString).deletingPathExtension : "\(n) files \(sort ? "sorted" : "renamed")",
+                                 line2: n == 1 ? (sort ? "Filed in \(first.category)" : "Renamed") : first.to.lastPathComponent,
+                                 button: "Undo") { AppModel.shared.undo(batch: id, announce: true) })
+    }
+
+    // MARK: Duplicates
+
+    func findDuplicates() {
+        let folders = folders, settings = settings, kept = Set(prefs.keptBoth)
+        let sorted = Set(library.map(\.path))
+        Task.detached(priority: .userInitiated) {
+            var urls: [URL] = []
+            for f in folders {
+                urls += Scanner.candidates(in: f, settings: settings)
+                let subs = (try? FileManager.default.contentsOfDirectory(at: f, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+                for s in subs where (try? s.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true && s.pathExtension.isEmpty {
+                    urls += Scanner.candidates(in: s, settings: settings)
+                }
+            }
+            let groups = Duplicates.groups(urls).map { g -> DuplicateSet in
+                let keep = g.first { sorted.contains($0.standardizedFileURL.path) } ?? g.first { Namer.looksChosenByPerson($0.deletingPathExtension().lastPathComponent) } ?? g[0]
+                return DuplicateSet(files: g.sorted { a, _ in a == keep }, keep: keep)
+            }.filter { !kept.contains($0.id) }.sorted { $0.files[0].lastPathComponent < $1.files[0].lastPathComponent }
+            await MainActor.run {
+                withAnimation(Theme.Motion.glide) { self.duplicates = groups; self.duplicatesScanned = true }
+            }
+        }
+    }
+
+    func trashDuplicates() {
+        let extras = duplicates.flatMap { set in set.files.filter { $0 != set.keep } }
+        Task {
+            let batch = await Library.shared.trash(extras)
+            lastTrash = batch?.id
+            withAnimation(Theme.Motion.glide) { duplicates = [] }
+            await refreshAll()
+        }
+    }
+
+    // MARK: Samples
+
+    static var samplesFolder: URL {
+        if let custom = ProcessInfo.processInfo.environment["SIFT_SAMPLES_DIR"] { return URL(fileURLWithPath: custom) }
+        return FileManager.default.temporaryDirectory.appendingPathComponent("Sift Samples", isDirectory: true)
+    }
+
+    @discardableResult
+    func makeSamples() -> URL? {
+        let dir = Self.samplesFolder
+        try? FileManager.default.removeItem(at: dir)
+        guard (try? Samples.make(in: dir)) != nil else { return nil }
+        addFolder(dir, select: true)
+        return dir
+    }
+
+    // MARK: File actions
+
+    func reveal(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    func open(_ url: URL) { NSWorkspace.shared.open(url) }
+    func openPrivacySettings() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!) }
+    func openKeyboardSettings() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!) }
+}

@@ -1,0 +1,272 @@
+import SwiftUI
+import AppKit
+import Carbon.HIToolbox
+import ServiceManagement
+import SiftCore
+
+final class ClosureItem: NSMenuItem {
+    private var handler: (() -> Void)?
+    convenience init(_ title: String, key: String = "", mods: NSEvent.ModifierFlags = .command, _ handler: @escaping () -> Void) {
+        self.init(title: title, action: #selector(run), keyEquivalent: key)
+        keyEquivalentModifierMask = mods
+        target = self
+        self.handler = handler
+    }
+    @objc private func run() { handler?() }
+}
+
+/// A hosting view that fills the whole window, title bar included, and never resizes it.
+@MainActor func hosting<V: View>(_ view: V) -> NSView {
+    let h = NSHostingView(rootView: view)
+    h.safeAreaRegions = []
+    h.sizingOptions = []
+    return h
+}
+
+final class PlainWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    static var shared: AppDelegate { NSApp.delegate as! AppDelegate }
+    let model = AppModel.shared
+    private var mainWindow: NSWindow?
+    private var onboardingWindow: NSWindow?
+    private var settingsWindow: NSWindow?
+    private(set) var statusBar: StatusBar?
+    private var serviceArrived = false
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.applicationIconImage = SiftIcon.image(points: 256)
+        NSApp.mainMenu = buildMenu()
+        NSApp.servicesProvider = self
+        NSUpdateDynamicServices()
+        statusBar = StatusBar()
+        HotKey.register { SearchPanel.shared.toggle() }
+        Debug.start()
+        if !model.prefs.onboarded {
+            showOnboarding()
+        } else if ProcessInfo.processInfo.environment["SIFT_BACKGROUND"] == nil {
+            // Give a Finder service a moment to arrive first: services launch Sift without a window.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if !self.serviceArrived { self.showMain() } }
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showMain(); return true }
+    func applicationWillTerminate(_ note: Notification) { LocalEngine.shared.stop() }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        serviceArrived = true
+        model.handleIncoming(urls, sort: true)
+    }
+
+    // MARK: Windows
+
+    private func present(_ w: NSWindow) {
+        NSApp.setActivationPolicy(.regular)
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func showMain() {
+        if model.prefs.onboarded == false, onboardingWindow?.isVisible == true { return }
+        if mainWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.title = "Sift"
+            w.minSize = NSSize(width: 880, height: 560)
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.contentView = hosting(MainView().environmentObject(model))
+            w.setContentSize(NSSize(width: 1120, height: 720))
+            w.center()
+            w.setFrameAutosaveName("SiftMain")
+            mainWindow = w
+        }
+        present(mainWindow!)
+    }
+
+    func showOnboarding() {
+        if onboardingWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 540), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.title = "Welcome to Sift"
+            w.isMovableByWindowBackground = true
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.standardWindowButton(.miniaturizeButton)?.isHidden = true
+            w.standardWindowButton(.zoomButton)?.isHidden = true
+            w.contentView = hosting(OnboardingView().environmentObject(model))
+            w.setContentSize(NSSize(width: 720, height: 540))
+            w.center()
+            onboardingWindow = w
+        }
+        present(onboardingWindow!)
+    }
+
+    func finishOnboarding(openMain: Bool = true) {
+        model.prefs.onboarded = true
+        onboardingWindow?.close()
+        onboardingWindow = nil
+        if openMain { showMain() }
+    }
+
+    func showSettings(tab: SettingsTab? = nil) {
+        if let tab { SettingsState.shared.tab = tab }
+        if settingsWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 480), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.titlebarAppearsTransparent = true
+            w.title = "Settings"
+            w.titleVisibility = .hidden
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.contentView = hosting(SettingsView().environmentObject(model))
+            w.setContentSize(NSSize(width: 560, height: 560))
+            w.center()
+            settingsWindow = w
+        }
+        present(settingsWindow!)
+    }
+
+    var windowNumbers: [String: Int] {
+        var out: [String: Int] = [:]
+        for (name, w) in [("main", mainWindow), ("onboarding", onboardingWindow), ("settings", settingsWindow)] { if let w, w.isVisible { out[name] = w.windowNumber } }
+        return out
+    }
+
+    func windowWillClose(_ note: Notification) {
+        let closing = note.object as? NSWindow
+        if closing === onboardingWindow, !model.prefs.onboarded { model.prefs.onboarded = true }
+        DispatchQueue.main.async {
+            let open = [self.mainWindow, self.onboardingWindow, self.settingsWindow].compactMap { $0 }.filter { $0.isVisible && $0 !== closing }
+            if open.isEmpty { NSApp.setActivationPolicy(.accessory) }
+        }
+    }
+
+    // MARK: Finder services
+
+    private func urls(from pboard: NSPasteboard) -> [URL] {
+        (pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+    }
+
+    @objc func renameWithSift(_ pboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        serviceArrived = true
+        model.handleIncoming(urls(from: pboard), sort: false)
+    }
+
+    @objc func sortWithSift(_ pboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        serviceArrived = true
+        model.handleIncoming(urls(from: pboard), sort: true)
+    }
+
+    // MARK: Menu
+
+    private var currentScan: FolderScan? { if case .folder(let u) = model.pane { return model.scan(for: u) }; return nil }
+
+    private func buildMenu() -> NSMenu {
+        let main = NSMenu()
+        func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
+            let m = NSMenu(title: title)
+            items.forEach(m.addItem)
+            let host = NSMenuItem(); host.submenu = m; main.addItem(host)
+            return m
+        }
+        let m = model
+        _ = menu("Sift", [
+            ClosureItem("About Sift") {
+                NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
+                NSApp.orderFrontStandardAboutPanel(options: [.applicationIcon: SiftIcon.image(points: 64), .applicationName: "Sift",
+                    .credits: NSAttributedString(string: "Every file, named for what it is.\nFree and open source. Your files never leave this Mac.", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])])
+            },
+            .separator(),
+            ClosureItem("Settings…", key: ",") { self.showSettings() },
+            .separator(),
+            NSMenuItem(title: "Hide Sift", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
+            .separator(),
+            NSMenuItem(title: "Quit Sift", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"),
+        ])
+        _ = menu("File", [
+            ClosureItem("Add Folder…", key: "n") { self.showMain(); m.chooseFolder() },
+            ClosureItem("Open", key: "o") { if let s = m.selection { m.open(s) } },
+            ClosureItem("Reveal in Finder", key: "r", mods: [.command, .shift]) { if let s = m.selection { m.reveal(s) } },
+            .separator(),
+            ClosureItem("Read Again", key: "r") { if let s = self.currentScan { m.read(s) } },
+            ClosureItem("Stop Reading", key: ".") { if let s = self.currentScan { m.stop(s) } },
+            ClosureItem("Sort Selected Files", key: "\r") {
+                if let s = self.currentScan, s.phase == .ready || s.phase == .scanning { m.sort(s) } else if m.pane == .inbox { m.fileInbox(m.inbox.map(\.source)) }
+            },
+            .separator(),
+            NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
+        ])
+        _ = menu("Edit", [
+            ClosureItem("Undo Last Sort", key: "z") { m.undoLast() },
+            ClosureItem("Redo", key: "z", mods: [.command, .shift]) { m.redoLast() },
+            .separator(),
+            NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
+            NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
+            NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
+            NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
+            .separator(),
+            ClosureItem("Find", key: "f") { self.showMain(); m.searchFocus += 1 },
+            ClosureItem("Leave Alone", key: "\u{8}") { if let s = m.selection { m.pane == .inbox ? m.dropFromInbox([s]) : m.leaveAlone(s) } },
+        ])
+        _ = menu("View", [
+            ClosureItem("Why This Name", key: "i") { withAnimation(Theme.Motion.glide) { m.inspectorOpen.toggle() } },
+            ClosureItem("Quick Look", key: "y") { if let s = m.selection { QuickLook.shared.toggle(s) } },
+        ])
+        let go: (Pane) -> Void = { p in self.showMain(); m.query = ""; m.searchActive = false; m.pane = p }
+        _ = menu("Go", [
+            ClosureItem("Inbox", key: "1") { go(.inbox) },
+            ClosureItem("First Folder", key: "2") { if let f = m.folders.first { go(.folder(f)) } },
+            ClosureItem("All Files", key: "3") { go(.allFiles) },
+            ClosureItem("Duplicates", key: "4") { go(.duplicates) },
+            ClosureItem("History", key: "5") { go(.history) },
+            ClosureItem("Rules", key: "6") { go(.rules) },
+            .separator(),
+            ClosureItem("Search Everywhere", key: "s", mods: [.control, .option]) { SearchPanel.shared.toggle() },
+        ])
+        let window = menu("Window", [
+            NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
+            NSMenuItem(title: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""),
+            .separator(),
+            ClosureItem("Sift", key: "0") { self.showMain() },
+        ])
+        NSApp.windowsMenu = window
+        _ = menu("Help", [
+            ClosureItem("Welcome to Sift") { self.model.prefs.onboarded = false; self.showOnboarding() },
+            ClosureItem("Try It on Sample Files") { self.showMain(); if self.model.makeSamples() != nil, let s = self.model.scans.last { self.model.read(s) } },
+        ])
+        return main
+    }
+}
+
+// MARK: - Global shortcut (⌃⌥S)
+
+enum HotKey {
+    nonisolated(unsafe) private static var handler: (() -> Void)?
+    nonisolated(unsafe) private static var ref: EventHotKeyRef?
+
+    static func register(_ action: @escaping () -> Void) {
+        handler = action
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+            DispatchQueue.main.async { HotKey.handler?() }
+            return noErr
+        }, 1, &spec, nil, nil)
+        let id = EventHotKeyID(signature: OSType(0x53494654), id: 1)
+        RegisterEventHotKey(UInt32(kVK_ANSI_S), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &ref)
+    }
+}
+
+enum LoginItem {
+    static func set(_ on: Bool) {
+        if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
+    }
+}

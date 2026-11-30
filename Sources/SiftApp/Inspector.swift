@@ -1,0 +1,417 @@
+import SwiftUI
+import AppKit
+import SiftCore
+
+// MARK: - Page with evidence boxes
+
+/// The real page, on white paper, with one highlight box per thing Sift read from it.
+struct EvidencePage: View {
+    let url: URL
+    let evidence: [Evidence]
+    var page = 0
+    var highlight: Field?
+    var zoom: Field?
+    var reveal = false
+    var maxPixel: CGFloat = 1400
+    var pickLines: [Evidence] = []
+    var onHover: (Field?) -> Void = { _ in }
+    var onPick: ((String) -> Void)?
+
+    @State private var image: NSImage?
+    @State private var sweep: CGFloat = -0.3
+    @State private var revealed = false
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var boxes: [(offset: Int, element: Evidence)] {
+        Array(evidence.filter { $0.page == page && $0.box != nil && $0.field != .kind || ($0.page == page && $0.box != nil) }
+            .sorted { ($0.box?.minY ?? 0) < ($1.box?.minY ?? 0) }.enumerated())
+    }
+
+    var body: some View {
+        let aspect: CGFloat = image.map { $0.size.width / max($0.size.height, 1) } ?? 0.77
+        let zoomBox = zoom.flatMap { z in evidence.first { $0.field == z && $0.page == page && $0.box != nil }?.box }
+        ZStack {
+            Theme.paper
+            if let image {
+                Image(nsImage: image).resizable().interpolation(.high)
+                    .transition(.opacity)
+            }
+            GeometryReader { g in
+                ZStack(alignment: .topLeading) {
+                    if onPick != nil {
+                        ForEach(Array(pickLines.filter { $0.page == page && $0.box != nil }.enumerated()), id: \.offset) { _, line in
+                            let r = rect(line.box ?? .zero, in: g.size)
+                            RoundedRectangle(cornerRadius: 3).fill(Theme.accent.opacity(0.10))
+                                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.accent.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                                .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                                .onTapGesture { onPick?(line.text) }
+                                .help(line.text)
+                        }
+                    }
+                    ForEach(boxes, id: \.offset) { i, e in
+                        let r = rect(e.box ?? .zero, in: g.size)
+                        EvidenceBox(field: e.field, state: highlight == nil ? .normal : (highlight == e.field || (highlight == .what && e.field == .kind) ? .lit : .dim),
+                                    animate: reveal && !revealed, delay: 0.25 + 0.9 * Double(max(0, min(1, e.box?.minY ?? 0))) + Double(i) * 0.02,
+                                    strokeWidth: contrast == .increased ? 2.5 : 1.5,
+                                    tag: r.maxX + (g.size.width < 300 ? 44 : 58) < g.size.width ? .side : r.minY < 14 ? .below : .above, small: g.size.width < 300)
+                            .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                            .onHover { onHover($0 ? e.field : nil) }
+                            .accessibilityElement()
+                            .accessibilityLabel("\(Theme.label(e.field)): \(e.text)")
+                    }
+                    if reveal, !revealed, !Theme.Motion.reduced, image != nil {
+                        // The reading band. Tinted so it shows on white paper.
+                        LinearGradient(stops: [.init(color: Theme.accent.opacity(0), location: 0), .init(color: Theme.accent.opacity(0.16), location: 0.85),
+                                               .init(color: Theme.accent.opacity(0.55), location: 0.985), .init(color: Theme.accent.opacity(0), location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: g.size.height * 0.22)
+                            .offset(y: sweep * g.size.height)
+                            .allowsHitTesting(false)
+                    }
+                }
+            }
+        }
+        .aspectRatio(aspect, contentMode: .fit)
+        .scaleEffect(zoomBox == nil ? 1 : 1.9, anchor: zoomBox.map { UnitPoint(x: $0.midX, y: $0.midY) } ?? .center)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.black.opacity(0.10), lineWidth: 0.5))
+        .pageShadow()
+        .animation(Theme.Motion.glide, value: zoom)
+        .task(id: "\(url.path)#\(page)") {
+            if let hit = PageRenderer.cached(url, page: page, maxPixel: maxPixel) { image = hit } else {
+                image = nil
+                let img = await PageRenderer.image(url, page: page, maxPixel: maxPixel)
+                withAnimation(Theme.Motion.glide) { image = img }
+            }
+            guard reveal, !revealed else { return }
+            sweep = -0.3
+            withAnimation(.linear(duration: 0.9).delay(0.2)) { sweep = 1.05 }
+            try? await Task.sleep(for: .milliseconds(1700))
+            revealed = true
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Page \(page + 1)")
+    }
+
+    private func rect(_ box: CGRect, in size: CGSize) -> CGRect {
+        CGRect(x: box.minX * size.width, y: box.minY * size.height, width: box.width * size.width, height: box.height * size.height).insetBy(dx: -2, dy: -2)
+    }
+}
+
+private struct EvidenceBox: View {
+    enum Mode { case normal, lit, dim }
+    let field: Field
+    let state: Mode
+    let animate: Bool
+    let delay: Double
+    let strokeWidth: CGFloat
+    let tag: Tag
+    let small: Bool
+    enum Tag { case side, above, below }
+    @State private var trim: CGFloat = 0
+    @State private var fill = false
+    @State private var tagShown = false
+
+    var body: some View {
+        let color = Theme.color(field)
+        let on = !animate
+        RoundedRectangle(cornerRadius: 3, style: .continuous)
+            .fill(color.opacity((fill || on) ? (state == .lit ? 0.30 : 0.16) : 0))
+            .overlay {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .trim(from: 0, to: on ? 1 : trim)
+                    .stroke(color, lineWidth: state == .lit ? max(2, strokeWidth) : strokeWidth)
+            }
+            .overlay(alignment: tag == .side ? .trailing : tag == .above ? .topTrailing : .bottomTrailing) {
+                Text(Theme.label(field)).font(.system(size: small ? 6 : 7.5, weight: .bold)).tracking(0.4).textCase(.uppercase)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, small ? 3 : 4).padding(.vertical, 1.5)
+                    .background(color, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    .fixedSize()
+                    .scaleEffect((tagShown || on) ? 1 : 0.4, anchor: tag == .side ? .leading : .trailing)
+                    .opacity((tagShown || on) ? 1 : 0)
+                    .alignmentGuide(.trailing) { d in tag == .side ? d[.leading] - 3 : d[.trailing] }
+                    .alignmentGuide(.top) { d in d[.bottom] + 2 }
+                    .alignmentGuide(.bottom) { d in d[.top] - 2 }
+            }
+            .opacity(state == .dim ? 0.35 : 1)
+            .animation(Theme.Motion.snap, value: state)
+            .contentShape(Rectangle())
+            .onAppear {
+                guard animate else { return }
+                withAnimation(.easeOut(duration: 0.25).delay(delay)) { trim = 1 }
+                withAnimation(.easeOut(duration: 0.15).delay(delay + 0.25)) { fill = true }
+                withAnimation(Theme.Motion.snap.delay(delay + 0.32)) { tagShown = true }
+            }
+    }
+}
+
+// MARK: - Why this name
+
+struct InspectorView: View {
+    let url: URL
+    var wide = false
+    @EnvironmentObject private var model: AppModel
+    @State private var page = 0
+    @State private var editingField: Field?
+    @State private var draft = ""
+    @State private var showText = false
+    @State private var showOthers = false
+    @State private var revealKey: URL?
+    @FocusState private var fieldFocus: Bool
+
+    var body: some View {
+        Group {
+            if let item = model.item(url), let p = item.proposal {
+                layout(name: p.newName, original: p.originalName, a: p.analysis, category: p.category, editable: true, doubt: item.doubt)
+            } else if let found = model.analysis(for: url) {
+                layout(name: url.lastPathComponent, original: found.original, a: found.analysis, category: found.analysis.category, editable: false, doubt: nil)
+            } else {
+                EmptyState(symbol: "eye.slash", title: "Sift could not read this file.", message: "It may have moved since Sift last saw it.") {
+                    Button("Open in Preview") { model.open(url) }.buttonStyle(QuietButtonStyle())
+                }
+            }
+        }
+        .onChange(of: url) { _, new in page = 0; editingField = nil; model.zoomField = nil }
+    }
+
+    @ViewBuilder
+    private func layout(name: String, original: String, a: Analysis, category: String, editable: Bool, doubt: String?) -> some View {
+        if wide {
+            HStack(alignment: .top, spacing: 0) {
+                pageSection(a, editable: editable).padding(Theme.Space.xl).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.primary.opacity(0.04))
+                ScrollView { details(name: name, original: original, a: a, category: category, editable: editable, doubt: doubt).padding(Theme.Space.xl) }
+                    .frame(width: 320)
+            }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Space.l) {
+                    pageSection(a, editable: editable)
+                    details(name: name, original: original, a: a, category: category, editable: editable, doubt: doubt)
+                }
+                .padding(Theme.Space.l)
+            }
+        }
+    }
+
+    private func pageSection(_ a: Analysis, editable: Bool) -> some View {
+        let pages = max(a.pageCount, PageRenderer.pageCount(url))
+        return VStack(spacing: Theme.Space.s) {
+            if PageRenderer.isPage(url) {
+                EvidencePage(url: url, evidence: a.evidence, page: page, highlight: model.hoverField, zoom: model.zoomField, reveal: true,
+                             pickLines: editingField == nil ? [] : a.regions,
+                             onHover: { f in withAnimation(Theme.Motion.snap) { model.hoverField = f } },
+                             onPick: editingField == nil ? nil : { text in draft = text; commit() })
+                    .id(url)
+                    .onTapGesture { model.zoomField = nil }
+            } else {
+                Thumb(url: url, kind: a.kind, width: 120, height: 120).frame(maxWidth: .infinity).padding(.vertical, Theme.Space.l)
+            }
+            if pages > 1 {
+                HStack(spacing: Theme.Space.m) {
+                    IconButton(symbol: "chevron.left", help: "Previous page") { page = max(0, page - 1) }.disabled(page == 0)
+                    Text("Page \(page + 1) of \(pages)").font(Theme.Typo.caption).foregroundStyle(.secondary).monospacedDigit()
+                    IconButton(symbol: "chevron.right", help: "Next page") { page = min(pages - 1, page + 1) }.disabled(page >= pages - 1)
+                }
+            }
+        }
+    }
+
+    private func details(name: String, original: String, a: Analysis, category: String, editable: Bool, doubt: String?) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.l) {
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                TokenName(url: url, name: name, analysis: a, source: editable ? url : url.deletingLastPathComponent().appendingPathComponent(original), interactive: editable, wraps: true, font: Theme.Typo.heading)
+                    .padding(.leading, -2)
+                if original != name {
+                    Text("was \(original)").font(Theme.Typo.was).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                HStack(spacing: Theme.Space.s) {
+                    HStack(spacing: 5) {
+                        Image(systemName: Theme.symbol(a.kind)).font(.system(size: 10, weight: .medium))
+                        Text(a.kind.label).font(Theme.Typo.caption)
+                    }
+                    .foregroundStyle(.secondary).padding(.horizontal, 7).frame(height: 20)
+                    .background(Color.primary.opacity(0.06), in: Capsule())
+                    if !category.isEmpty { CategoryChip(name: category) }
+                    if let doubt { DoubtChip(text: doubt) }
+                }
+                .padding(.top, Theme.Space.xs)
+            }
+
+            VStack(alignment: .leading, spacing: Theme.Space.m) {
+                fieldRow(.who, a.who, a, editable)
+                if let what = a.what { fieldRow(.what, what, a, editable) }
+                fieldRow(.date, a.date.map { Format.date($0, format: "d MMM yyyy") }, a, editable)
+                if a.amount != nil || [.invoice, .receipt, .bill].contains(a.kind) { fieldRow(.amount, a.amount, a, editable) }
+                if a.place != nil { fieldRow(.place, a.place, a, editable) }
+            }
+
+            if !a.reasons.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    Text("Why").labelStyle()
+                    ForEach(a.reasons, id: \.self) { r in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Circle().fill(Color.secondary.opacity(0.6)).frame(width: 4, height: 4).offset(y: -2)
+                            Text(r.hasSuffix(".") ? r : r + ".").font(Theme.Typo.body).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Text("Read with the \(a.engine.lowercased() == "built-in" ? "built-in engine" : a.engine). Nothing left this Mac.")
+                        .font(Theme.Typo.caption).foregroundStyle(.tertiary).padding(.top, 2)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                disclosure("All text Sift read", open: $showText) {
+                    let text = a.regions.isEmpty ? a.excerpt : a.regions.map(\.text).joined(separator: "\n")
+                    VStack(alignment: .trailing, spacing: Theme.Space.s) {
+                        Text(text.isEmpty ? "No text on this one." : text).font(Theme.Typo.was).foregroundStyle(.secondary).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).lineLimit(60)
+                        Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
+                            .buttonStyle(QuietButtonStyle()).disabled(text.isEmpty)
+                    }
+                    .padding(Theme.Space.m)
+                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+                }
+                if editable {
+                    disclosure("Other names", open: $showOthers) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(alternatives(a, current: name), id: \.self) { alt in
+                                Button { withAnimation(Theme.Motion.glide) { model.setName(alt, for: url) } } label: {
+                                    Text(alt).font(Theme.Typo.body).lineLimit(2).multilineTextAlignment(.leading)
+                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 6).contentShape(Rectangle())
+                                }
+                                .buttonStyle(HoverRowStyle())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func alternatives(_ a: Analysis, current: String) -> [String] {
+        var out: [String] = []
+        for t in ["{who} {what} {date} {amount}", "{date} {who} {what} {amount}", "{who} {what} {date}", "{what} {date}"] {
+            var s = model.settings; s.template = t
+            let n = Namer.name(for: a, original: url, settings: s)
+            if n != current, !out.contains(n) { out.append(n) }
+        }
+        if !out.contains(url.lastPathComponent), url.lastPathComponent != current { out.append(url.lastPathComponent) }
+        return Array(out.prefix(3))
+    }
+
+    private func disclosure<C: View>(_ title: String, open: Binding<Bool>, @ViewBuilder content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            Button { withAnimation(Theme.Motion.glide) { open.wrappedValue.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open.wrappedValue ? 90 : 0)).foregroundStyle(.tertiary)
+                    Text(title).font(Theme.Typo.body)
+                    Spacer()
+                }
+                .frame(minHeight: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open.wrappedValue { content().transition(.opacity.combined(with: .move(edge: .top))) }
+        }
+    }
+
+    private func confidence(_ f: Field, _ a: Analysis, has: Bool) -> Int {
+        guard has else { return 0 }
+        let c = a.confidence(for: f)
+        if c == 0 { return a.evidence.contains { $0.field == f } ? 2 : 1 }
+        return c >= 0.8 ? 3 : c >= 0.5 ? 2 : 1
+    }
+
+    private func commit() {
+        guard let f = editingField else { return }
+        withAnimation(Theme.Motion.glide) { model.setField(f, to: draft, for: url) }
+        editingField = nil
+    }
+
+    private func fieldRow(_ f: Field, _ value: String?, _ a: Analysis, _ editable: Bool) -> some View {
+        let color = Theme.color(f)
+        let bars = confidence(f, a, has: value != nil)
+        let ev = a.evidence.first { $0.field == f }
+        let lit = model.hoverField == f
+        let others = candidates(f, in: a).prefix(2)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 3, height: 9)
+                    Text(Theme.label(f)).labelStyle()
+                }
+                Spacer()
+                HStack(spacing: 2) {
+                    ForEach(0..<3, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 1).fill(i < bars ? (bars == 1 ? Theme.warn : color) : Color.primary.opacity(0.12)).frame(width: 4, height: 10)
+                    }
+                }
+                .accessibilityLabel(["Not found", "Low confidence", "Medium confidence", "High confidence"][bars])
+            }
+            if editingField == f {
+                TextField(Theme.label(f), text: $draft)
+                    .textFieldStyle(.plain).font(Theme.Typo.body)
+                    .padding(.horizontal, 8).frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
+                    .focused($fieldFocus)
+                    .onSubmit { commit() }
+                    .onExitCommand { editingField = nil }
+                Text("Type, or click any text on the page.").font(Theme.Typo.caption).foregroundStyle(.tertiary)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(value ?? "Not found").font(Theme.Typo.body).foregroundStyle(value == nil ? .tertiary : .primary)
+                        .contentTransition(f == .amount ? .numericText() : .interpolate)
+                    if f == .amount, let ev, let ctx = context(ev, value: value) {
+                        Text("· “\(ctx)”").font(Theme.Typo.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                if value != nil, !others.isEmpty {
+                    Text("also seen: " + others.map(\.text).joined(separator: ", "))
+                        .font(Theme.Typo.caption).foregroundStyle(.tertiary).lineLimit(2)
+                }
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(color.opacity(lit ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.horizontal, -8).padding(.vertical, -6)
+        .contentShape(Rectangle())
+        .onHover { h in withAnimation(Theme.Motion.snap) { model.hoverField = h ? f : (model.hoverField == f ? nil : model.hoverField) } }
+        .onTapGesture(count: 2) {
+            guard editable else { return }
+            draft = f == .date ? (a.date.map { Format.date($0, format: "yyyy-MM-dd") } ?? "") : (value ?? "")
+            editingField = f; fieldFocus = true
+        }
+        .onTapGesture {
+            if let ev, ev.box != nil {
+                page = ev.page
+                model.zoomField = model.zoomField == f ? nil : f
+            }
+        }
+        .contextMenu {
+            if editable {
+                Button("Edit \(Theme.label(f))") { draft = value ?? ""; editingField = f; fieldFocus = true }
+                Button("Remove from Name") { model.setField(f, to: nil, for: url) }.disabled(value == nil)
+            }
+        }
+        .help(editable ? "Click to find it on the page. Double-click to change it." : "Click to find it on the page.")
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The words around a value on the page, e.g. the label "Total" next to an amount.
+    private func context(_ e: Evidence, value: String?) -> String? {
+        guard let value else { return nil }
+        var t = e.text
+        for piece in [value, value.replacingOccurrences(of: ",", with: "")] { t = t.replacingOccurrences(of: piece, with: "", options: .caseInsensitive) }
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: " :-·,.").union(.whitespacesAndNewlines))
+        return t.isEmpty || t.count > 28 || t.count == e.text.count ? nil : t
+    }
+}
+
+struct HoverRowStyle: ButtonStyle {
+    @State private var hover = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Color.primary.opacity(configuration.isPressed ? 0.12 : hover ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .onHover { hover = $0 }
+    }
+}
