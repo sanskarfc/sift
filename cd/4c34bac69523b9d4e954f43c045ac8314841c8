@@ -1,0 +1,23 @@
+Sources/SiftCore/Commands+Sorting.swift
+  s_ddb45590150710::t_7b0117e5a4f8cb 5-53
+Sources/SiftCore/Tidy/FolderTidy.swift
+  s_ddb45590150710::t_8fc99311d0dfc5 1-184
+Tests/SiftCoreTests/Sorting/TidyTests.swift
+  s_ddb45590150710::t_d87d7a7c5ce515 1-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "cd4c34bac69523b9d4e954f43c045ac8314841c8",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
