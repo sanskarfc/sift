@@ -1,0 +1,45 @@
+docs/qa/2026-11-30-cli-evidence.txt
+  s_8020ab2e6bd695::t_be59415207613e 1-52
+docs/qa/2026-11-30-click-through.md
+  s_8020ab2e6bd695::t_53937fd3330d28 1-47
+Sources/SiftCore/DuplicateSets.swift
+  s_ddb45590150710::t_3d47aae2668a8e 42-46,51-59,108-119
+Sources/SiftCore/Extraction.swift
+  s_ddb45590150710::t_3ac7727f76ef76 126,159-186
+Sources/SiftCore/Library.swift
+  s_ddb45590150710::t_23ec9644d31cde 90-92
+Sources/SiftCore/Parse.swift
+  s_ddb45590150710::t_141eaf1e39ed5e 40-45
+Sources/sift/main.swift
+  s_ddb45590150710::t_ba669b6a73c99e 85-94,96,119,158-161,181,214,273
+Tests/SiftCoreTests/DumpTests.swift
+  s_ddb45590150710::t_50478857cf67cf 2,11-36
+Tests/SiftCoreTests/SiftCoreTests.swift
+  s_ddb45590150710::t_25e438571e15ff 104,253-255,257
+docs/agents.md
+  s_ddb45590150710::t_b7b135682f6108 69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "75d3258ba18eea02fb9ff353a81db8323d64b757",
+  "prompts": {},
+  "sessions": {
+    "s_8020ab2e6bd695": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22c44-6b53-7383-82aa-fa81c5a03566",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    },
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
