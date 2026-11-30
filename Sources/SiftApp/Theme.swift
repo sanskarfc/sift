@@ -119,6 +119,7 @@ enum Theme {
         case .report: name = "doc.richtext"
         case .screenshot: name = "camera.viewfinder"
         case .photo: name = "photo"
+        case .image: name = "photo.artframe"
         case .scan: name = "doc.viewfinder"
         case .audio: name = "waveform"
         case .video: name = "film"
@@ -141,10 +142,12 @@ enum Theme {
         case "Personal": ("person.text.rectangle", .pink)
         case "Screenshots": ("camera.viewfinder", .purple)
         case "Photos": ("photo", .orange)
+        case "Images": ("photo.artframe", .teal)
         case "Audio": ("waveform", .red)
         case "Video": ("film", .yellow)
         case "Books": ("book.closed", .brown)
-        case "Installers", "Archives": ("shippingbox", .gray)
+        case "Installers": ("shippingbox", .gray)
+        case "Archives": ("doc.zipper", .gray)
         case "Trash": ("trash", .gray)
         default: ("folder", accent)
         }

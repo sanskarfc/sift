@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds a release Sift.app into dist/, signs it ad hoc and registers its Finder services.
 set -euo pipefail
+# Fail loudly: a failed build must never produce a stale app.
 cd "$(dirname "$0")/.."
 
 VERSION="${SIFT_VERSION:-0.1.0}"
