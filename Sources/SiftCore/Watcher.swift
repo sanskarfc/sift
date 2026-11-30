@@ -24,7 +24,8 @@ public final class FolderWatcher: @unchecked Sendable {
         queue.async { [self] in
             stopLocked()
             self.folders = folders
-            for f in folders { known[f.path] = Set(Self.names(in: f)) }
+            let settings = Settings.load()
+            for f in folders { known[f.path] = Self.paths(in: f, settings) }
             guard !folders.isEmpty else { return }
             var ctx = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
             let cb: FSEventStreamCallback = { _, info, _, _, _, _ in
@@ -54,19 +55,23 @@ public final class FolderWatcher: @unchecked Sendable {
 
     /// Mark a path as already handled (e.g. Sift just moved something there).
     public func ignore(_ url: URL) {
-        queue.async { [self] in known[url.deletingLastPathComponent().path, default: []].insert(url.lastPathComponent) }
+        queue.async { [self] in
+            for f in folders where url.path.hasPrefix(f.path + "/") { known[f.path, default: []].insert(url.path) }
+        }
     }
 
     private func changed() {
+        let settings = Settings.load()
         for f in folders {
-            let now = Set(Self.names(in: f))
+            let now = Self.paths(in: f, settings)
             let before = known[f.path] ?? []
-            for n in now.subtracting(before) {
-                let p = f.appendingPathComponent(n).path
-                if pending[p] == nil { pending[p] = (Self.size(p), Date()) }
-            }
+            for p in now.subtracting(before) where pending[p] == nil { pending[p] = (Self.size(p), Date()) }
             known[f.path] = before.intersection(now)
         }
+    }
+
+    static func paths(in folder: URL, _ settings: Settings) -> Set<String> {
+        Set(Scanner.candidates(in: folder, settings: settings).map(\.path))
     }
 
     private func tick() {
@@ -79,14 +84,11 @@ public final class FolderWatcher: @unchecked Sendable {
             if Date().timeIntervalSince(v.seen) >= settle {
                 pending[p] = nil
                 let u = URL(fileURLWithPath: p)
-                known[u.deletingLastPathComponent().path, default: []].insert(u.lastPathComponent)
+                for f in folders where p.hasPrefix(f.path + "/") { known[f.path, default: []].insert(p) }
                 ready.append(u)
             }
         }
-        let settings = Settings.load()
-        let files = ready.filter { u in
-            Scanner.candidates(in: u.deletingLastPathComponent(), settings: settings).contains { $0.standardizedFileURL == u.standardizedFileURL }
-        }
+        let files = ready.filter { FileManager.default.fileExists(atPath: $0.path) }
         if !files.isEmpty { handler(files) }
     }
 

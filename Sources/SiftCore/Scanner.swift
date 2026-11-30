@@ -3,20 +3,44 @@ import Foundation
 public enum Scanner {
     static let partialExtensions: Set<String> = ["download", "crdownload", "part", "partial", "tmp", "opdownload", "icloud"]
 
-    /// Loose files at the top of a folder that Sift may sort.
+    /// Loose files in a folder that Sift may sort: the top level, plus subfolders when enabled for that folder.
+    /// Folders Sift files into (Finance, Travel…) are never rescanned.
     public static func candidates(in folder: URL, settings: Settings) -> [URL] {
-        let fm = FileManager.default
         if isInsideRepository(folder) { return [] }
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isPackageKey, .isHiddenKey, .isAliasFileKey, .fileSizeKey]
+        let recurse = settings.includeSubfolders[folder.standardizedFileURL.path] ?? false
+        return files(in: folder, settings: settings, depth: recurse ? 3 : 0)
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    static func sortedFolderNames(_ settings: Settings) -> Set<String> {
+        var names = Set(DocKind.allCases.map(\.defaultCategory).filter { !$0.isEmpty })
+        names.formUnion(settings.folderNames.values)
+        for r in settings.rules { if let first = r.folder.split(separator: "/").first { names.insert(String(first)) } }
+        return Set(names.map { $0.lowercased() })
+    }
+
+    static func files(in folder: URL, settings: Settings, depth: Int) -> [URL] {
+        let fm = FileManager.default
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isPackageKey, .isHiddenKey, .isAliasFileKey, .isSymbolicLinkKey, .fileSizeKey]
         guard let items = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return [] }
-        return items.filter { url in
-            guard let v = try? url.resourceValues(forKeys: Set(keys)) else { return false }
-            if v.isHidden == true || v.isAliasFile == true { return false }
+        let skipDirs = sortedFolderNames(settings)
+        var out: [URL] = []
+        for url in items {
+            guard let v = try? url.resourceValues(forKeys: Set(keys)) else { continue }
+            if v.isHidden == true || v.isAliasFile == true || v.isSymbolicLink == true { continue }
             let ext = url.pathExtension.lowercased()
-            if partialExtensions.contains(ext) { return false }
-            if v.isPackage == true { return ["key", "numbers", "pages", "rtfd"].contains(ext) }
-            return v.isRegularFile == true && (v.fileSize ?? 0) > 0
-        }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            if v.isDirectory == true && v.isPackage != true {
+                if depth > 0, !skipDirs.contains(url.lastPathComponent.lowercased()),
+                   !fm.fileExists(atPath: url.appendingPathComponent(".git").path) {
+                    out += files(in: url, settings: settings, depth: depth - 1)
+                }
+                continue
+            }
+            if partialExtensions.contains(ext) { continue }
+            if v.isPackage == true { if ["key", "numbers", "pages", "rtfd"].contains(ext) { out.append(url) }; continue }
+            if v.isRegularFile == true && (v.fileSize ?? 0) > 0 { out.append(url) }
+        }
+        return out
     }
 
     /// Sift never sorts inside a git repository or a bundle.

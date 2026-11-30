@@ -256,3 +256,45 @@ final class NewAPITests: XCTestCase {
         XCTAssertEqual(similar.map { $0.members[$0.keep].url.lastPathComponent }, "IMG_5019.PNG")
     }
 }
+
+final class SubfolderTests: XCTestCase {
+    func testSubfoldersOnlyWhenEnabledAndNeverSortedFolders() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sift-sub-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir.appendingPathComponent("Trip/Day1"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: dir.appendingPathComponent("Finance"), withIntermediateDirectories: true)
+        try "a".write(to: dir.appendingPathComponent("top.txt"), atomically: true, encoding: .utf8)
+        try "b".write(to: dir.appendingPathComponent("Trip/Day1/deep.txt"), atomically: true, encoding: .utf8)
+        try "c".write(to: dir.appendingPathComponent("Finance/done.txt"), atomically: true, encoding: .utf8)
+        var s = Settings()
+        XCTAssertEqual(Scanner.candidates(in: dir, settings: s).map(\.lastPathComponent), ["top.txt"])
+        s.includeSubfolders[dir.standardizedFileURL.path] = true
+        XCTAssertEqual(Set(Scanner.candidates(in: dir, settings: s).map(\.lastPathComponent)), ["top.txt", "deep.txt"])
+    }
+}
+
+final class WatcherTests: XCTestCase {
+    func testReportsSettledArrivalOnce() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sift-watch-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try "old".write(to: dir.appendingPathComponent("old.txt"), atomically: true, encoding: .utf8)
+        let got = expectation(description: "arrival")
+        let seen = Box()
+        let w = FolderWatcher { urls in seen.add(urls.map(\.lastPathComponent)); got.fulfill() }
+        w.settle = 0.5
+        w.watch([dir])
+        try await Task.sleep(for: .milliseconds(600))
+        try "new".write(to: dir.appendingPathComponent("new.txt"), atomically: true, encoding: .utf8)
+        await fulfillment(of: [got], timeout: 8)
+        w.stop()
+        XCTAssertEqual(seen.items, ["new.txt"])
+    }
+}
+
+final class Box: @unchecked Sendable {
+    private let lock = NSLock(); private var _items: [String] = []
+    func add(_ x: [String]) { lock.lock(); _items += x; lock.unlock() }
+    var items: [String] { lock.lock(); defer { lock.unlock() }; return _items }
+}
