@@ -1,0 +1,43 @@
+#!/bin/bash
+# App launch → first frame of the main window, median of N runs. The release app is wrapped in a throwaway
+# bundle (its own bundle id, no services) and opened through LaunchServices like a Dock click, with a scratch
+# data folder holding the bench corpus as a watched folder and the index a `scripts/bench <label>` run built.
+#   scripts/bench-launch [label] [runs]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+label="${1:-run}"; runs="${2:-7}"
+dir="${SIFT_BENCH_DIR:-${TMPDIR:-/tmp}/sift-bench}"
+corpus=$(ls -d "$dir"/corpus-* | head -1)
+scripts/toolchain swift build -c release --scratch-path .build-rel-app --product SiftApp
+bin=$(scripts/toolchain swift build -c release --scratch-path .build-rel-app --show-bin-path)
+app="$dir/SiftBench-$label.app"
+rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$bin/SiftApp" "$app/Contents/MacOS/SiftBench"
+[[ -d "$bin/Sift_SiftCore.bundle" ]] && cp -R "$bin/Sift_SiftCore.bundle" "$app/Contents/Resources/"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>SiftBench</string>
+  <key>CFBundleIdentifier</key><string>dev.sift.bench</string>
+  <key>CFBundleExecutable</key><string>SiftBench</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+</dict></plist>
+PLIST
+codesign -s - --force "$app" >/dev/null 2>&1 || true
+data="$dir/launch-$label"
+times=()
+for i in $(seq "$runs"); do
+  rm -rf "$data"; mkdir -p "$data"
+  [[ -f "$dir/data-$label/index.sqlite" ]] && cp "$dir/data-$label/index.sqlite" "$data/"
+  printf '{"onboarded":true}' > "$data/app.json"
+  printf '{"watchedFolders":["%s"]}' "$corpus" > "$data/settings.json"
+  out="$data.ms"; rm -f "$out"
+  open -n --env SIFT_DATA_DIR="$data" --env SIFT_PERF_LAUNCH="$out" "$app"
+  for _ in $(seq 100); do [[ -f "$out" ]] && break; sleep 0.1; done
+  pkill -f "$app/Contents/MacOS/SiftBench" 2>/dev/null || true
+  sleep 0.5
+  [[ -f "$out" ]] && { cat "$out" >&2; echo >&2; times+=("$(cut -d" " -f1 "$out")"); }
+done
+printf '%s\n' "${times[@]}" | sort -n | awk '{a[NR]=$1} END {printf "launch_to_first_frame_ms median %.1f (n=%d, min %.1f, max %.1f)\n", a[int((NR+1)/2)], NR, a[1], a[NR]}'

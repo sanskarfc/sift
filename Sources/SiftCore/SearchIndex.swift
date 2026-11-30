@@ -187,7 +187,7 @@ public actor SearchIndex {
         if let passages {
             try db.run("DELETE FROM chunks WHERE file_id = ?", [.int(fileID)])
             for (i, p) in passages.enumerated() {
-                let v = chunkVectors && i < 24 ? VectorCodec.encode(Embedder.vector(p.text)) : nil
+                let v = chunkVectors && i < 24 ? VectorCodec.encode(Perf.measure("index.embedChunks") { Embedder.vector(p.text) }) : nil
                 try db.run("INSERT INTO chunks(file_id, ord, page, t0, t1, text, lines, vector) VALUES (?,?,?,?,?,?,?,?)",
                            [.int(fileID), .int(Int64(i + 1)), .int(Int64(p.page)), .real(p.t0), .real(p.t1), .text(p.text),
                             .data(try? JSONEncoder().encode(p.lines)), .data(v)])
@@ -233,7 +233,7 @@ public actor SearchIndex {
     public func observe(_ x: Extraction, _ a: Analysis, at url: URL) {
         let path = url.standardizedFileURL.path
         guard db != nil, !isExcluded(path) else { return }
-        let lines = Chunker.fullLines(x)
+        let lines = Perf.measure("index.fullText") { Chunker.fullLines(x) }
         let text = lines.map(\.text).joined(separator: "\n")
         let labels = Array(Set(x.imageLabels + a.sceneLabels)).sorted()
         var a = a
@@ -246,10 +246,12 @@ public actor SearchIndex {
             existingState = IndexState(rawValue: $0.text(0)) ?? .seen
             added = Date(timeIntervalSinceReferenceDate: $0.double(1))
         }
-        let feature = x.type?.conforms(to: .image) == true ? Visual.featurePrint(url) : nil
+        let feature = x.type?.conforms(to: .image) == true ? Perf.measure("index.featurePrint") { Visual.featurePrint(url) } : nil
+        let vector = Perf.measure("index.embed") { Embedder.vector(Self.describe(a, name: name, text: text, isImage: x.type?.conforms(to: .image) == true)) }
         let row = Row(path: path, originalName: url.lastPathComponent, analysis: a, state: existingState, text: text, labels: labels,
-                      vector: Embedder.vector(Self.describe(a, name: name, text: text, isImage: x.type?.conforms(to: .image) == true)), feature: feature, size: st.size, mtime: st.mtime, added: added)
-        store(row, passages: Chunker.chunks(lines, path: path), header: Chunker.header(a, url: url, originalName: url.lastPathComponent, labels: labels))
+                      vector: vector, feature: feature, size: st.size, mtime: st.mtime, added: added)
+        let passages = Perf.measure("index.chunk") { Chunker.chunks(lines, path: path) }
+        Perf.measure("index.store") { store(row, passages: passages, header: Chunker.header(a, url: url, originalName: url.lastPathComponent, labels: labels)) }
     }
 
     /// A file Sift filed. Keeps the full text read earlier when the scan observed it under its old name.

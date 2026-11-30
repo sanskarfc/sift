@@ -47,7 +47,7 @@ public enum Extractor {
     public static func extract(_ url: URL) async -> Extraction {
         var x = Extraction(url: url)
         if IWorkReader.isIWork(url) { await IWorkReader.read(url, into: &x); return x }
-        if let office = OfficeReader.read(url), office.lines.contains(where: { $0.text.count > 2 }) {
+        if let office = Perf.measure("extract.office", { OfficeReader.read(url) }), office.lines.contains(where: { $0.text.count > 2 }) {
             x.lines = office.lines; x.pageCount = office.pages
             return x
         }
@@ -57,11 +57,11 @@ public enum Extractor {
         } else if type.conforms(to: .image) {
             await readImage(url, into: &x)
         } else if type.conforms(to: .audiovisualContent) {
-            await readMedia(url, into: &x)
+            await Perf.measure("extract.media") { await readMedia(url, into: &x) }
         } else if type.conforms(to: .plainText) || type.conforms(to: .sourceCode) || type.conforms(to: .json) || type.conforms(to: .commaSeparatedText) {
-            readPlainText(url, into: &x)
+            Perf.measure("extract.text") { readPlainText(url, into: &x) }
         } else if ["rtf", "rtfd", "doc", "docx", "odt", "html", "htm", "webarchive"].contains(url.pathExtension.lowercased()) {
-            readRichText(url, into: &x)
+            Perf.measure("extract.richText") { readRichText(url, into: &x) }
         }
         return x
     }
@@ -69,13 +69,14 @@ public enum Extractor {
     // MARK: PDF
 
     static func readPDF(_ url: URL, into x: inout Extraction) {
-        guard let doc = PDFDocument(url: url) else { return }
+        guard let doc = Perf.measure("extract.pdfOpen", { PDFDocument(url: url) }) else { return }
         readPDF(doc, into: &x)
     }
 
     static func readPDF(_ doc: PDFDocument, into x: inout Extraction) {
         x.pageCount = doc.pageCount
         var total = 0
+        Perf.measure("extract.pdfText") {
         for i in 0..<min(doc.pageCount, 3) {
             guard let page = doc.page(at: i) else { continue }
             let bounds = page.bounds(for: .mediaBox)
@@ -93,12 +94,13 @@ public enum Extractor {
             }
             if total > textLimit { break }
         }
+        }
         x.lines = Indic.fixVisualOrder(x.lines)
         // Scanned PDF: no text layer — render and OCR the first page.
         if !x.hasText, let page = doc.page(at: 0) {
-            let img = page.thumbnail(of: CGSize(width: 1800, height: 1800), for: .mediaBox)
+            let img = Perf.measure("extract.pdfRender") { page.thumbnail(of: CGSize(width: 1800, height: 1800), for: .mediaBox) }
             if let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                x.lines = ocr(cg, page: 0)
+                x.lines = Perf.measure("extract.ocr") { ocr(cg, page: 0) }
             }
         }
     }
@@ -131,10 +133,11 @@ public enum Extractor {
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                      kCGImageSourceThumbnailMaxPixelSize: 2400,
                                      kCGImageSourceCreateThumbnailWithTransform: true]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return }
+        guard let cg = Perf.measure("extract.imageDecode", { CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) }) else { return }
         x.pageCount = 1
-        x.lines = recheckAmounts(ocr(cg, page: 0), in: cg)
-        x.imageLabels = classify(cg)
+        let read = Perf.measure("extract.ocr") { ocr(cg, page: 0) }
+        x.lines = Perf.measure("extract.ocrRecheck") { recheckAmounts(read, in: cg) }
+        x.imageLabels = Perf.measure("extract.classify") { classify(cg) }
     }
 
     static func hasScreenCaptureFlag(_ url: URL) -> Bool {

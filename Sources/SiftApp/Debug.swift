@@ -13,6 +13,18 @@ enum Debug {
     nonisolated(unsafe) static var increaseContrast = ProcessInfo.processInfo.environment["SIFT_INCREASE_CONTRAST"] != nil
     private static var timer: Timer?
 
+    /// SIFT_PERF_LAUNCH=<file>: once the main window has drawn its first frame, write the milliseconds since
+    /// the process started to <file> and quit (scripts/bench-launch).
+    static func firstFrame(_ w: NSWindow) {
+        guard let path = ProcessInfo.processInfo.environment["SIFT_PERF_LAUNCH"] else { return }
+        RunLoop.main.perform {
+            w.displayIfNeeded()
+            CATransaction.flush()
+            try? String(format: "%.1f", Perf.msSinceProcessStart()).write(toFile: path, atomically: true, encoding: .utf8)
+            exit(0)
+        }
+    }
+
     static func start() {
         guard let path = ProcessInfo.processInfo.environment["SIFT_DEBUG"] else { return }
         pinPanels = true

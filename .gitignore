@@ -6,3 +6,5 @@ dist/
 .build-core/
 .xcodegen/
 build-xcode/
+.build-rel/
+.build-rel-app/

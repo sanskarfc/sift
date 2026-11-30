@@ -1,0 +1,15 @@
+#!/bin/bash
+# Repeatable performance benchmark on a synthetic corpus (never your real folders).
+#   scripts/bench [label] [files]      e.g. scripts/bench baseline 500
+# Builds `sift` in release, generates ~500 mixed files once into $SIFT_BENCH_DIR (default /tmp/sift-bench),
+# and runs `sift bench` with SIFT_DATA_DIR pointing at a fresh scratch folder. Results: $SIFT_BENCH_DIR/bench-<label>.json
+set -euo pipefail
+cd "$(dirname "$0")/.."
+label="${1:-run}"
+files="${2:-500}"
+dir="${SIFT_BENCH_DIR:-${TMPDIR:-/tmp}/sift-bench}"
+mkdir -p "$dir"
+SIFT_CORE_ONLY=1 scripts/toolchain swift build -c release --scratch-path .build-rel --product sift
+data="$dir/data-$label"
+rm -rf "$data"; mkdir -p "$data"
+SIFT_DATA_DIR="$data" SIFT_SAMPLES_DIR="$dir/samples" .build-rel/release/sift bench "$dir" --files "$files" --label "$label"

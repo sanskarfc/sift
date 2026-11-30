@@ -104,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         applyMinimum(inspector: model.inspectorOpen)
         present(mainWindow!)
+        Debug.firstFrame(mainWindow!)
     }
 
     func showOnboarding() {
