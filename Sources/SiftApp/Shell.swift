@@ -72,7 +72,7 @@ struct SurfaceFill: View {
     let kind: Surface
     @Environment(\.accessibilityReduceTransparency) private var solid
     var body: some View {
-        if solid { Color(nsColor: .windowBackgroundColor) } else {
+        if solid || Debug.reduceTransparency { Color(nsColor: .windowBackgroundColor) } else {
             switch kind {
             case .card: Rectangle().fill(.regularMaterial)
             case .panel: Rectangle().fill(.thickMaterial)
@@ -126,7 +126,7 @@ struct Sidebar: View {
             }
             Theme.hairline.frame(height: 0.5)
             HStack(spacing: Theme.Space.s) {
-                Image(systemName: "bolt.fill").font(.system(size: 12)).foregroundStyle(model.settings.autoSort ? Theme.accent : .secondary).frame(width: 20)
+                Image(systemName: "bolt.fill").font(.system(size: 12)).foregroundStyle(model.settings.autoSort ? Theme.accent : .secondary).frame(width: 20).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Auto-sort").typo(.name)
                     Text(model.autoSortSubtitle).typo(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -230,6 +230,7 @@ struct Header: View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
                 TextField("Search by what it is", text: $model.query)
+                    .accessibilityLabel("Search by what it is")
                     .textFieldStyle(.plain).typo(.body)
                     .focused($searchFocus)
                     .simultaneousGesture(TapGesture().onEnded { withAnimation(Theme.Motion.fade) { model.searchActive = true } })
@@ -305,7 +306,7 @@ private struct FolderTitle: View {
                 Text("Reading \(scan.done) of \(scan.total)").typo(.caption).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
                 Button("Stop") { model.stop(scan) }.buttonStyle(QuietButtonStyle())
             }
-        case .ready where !scan.items.isEmpty:
+        case .ready where !scan.items.isEmpty, .done where !scan.items.isEmpty:
             let n = scan.items.count, c = scan.toCheck
             Text("\(countText(n, "file")) · \(c == 0 ? "all clear" : "\(c) to check")").typo(.caption).foregroundStyle(.secondary)
             IconButton(symbol: "arrow.clockwise", help: "Read again (⌘R)") { model.read(scan) }
@@ -329,17 +330,15 @@ struct InboxView: View {
                     }
                 }
                 .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.m).padding(.bottom, 76)
+                .listColumn()
             }
             .overlay(alignment: .bottom) {
-                HStack(spacing: Theme.Space.s) {
-                    Text("Sift was not sure about these. Check the name, then file it.").typo(.caption).foregroundStyle(.secondary)
-                    Spacer()
+                ActionBar {
+                    BarStatus(title: "\(countText(model.inbox.count, "file")) to check", detail: "Sift was not sure about these. Check the name, then file it.")
+                } trailing: {
                     Button("Leave All Alone") { model.dropFromInbox(model.inbox.map(\.source)) }.buttonStyle(QuietButtonStyle())
-                    Button("File \(model.inbox.count)") { model.fileInbox(model.inbox.map(\.source)) }.buttonStyle(PrimaryButtonStyle(large: true))
+                    Button("File \(countText(model.inbox.count, "File"))") { model.fileInbox(model.inbox.map(\.source)) }.buttonStyle(PrimaryButtonStyle(large: true))
                 }
-                .padding(.horizontal, Theme.Space.xl).frame(height: 64).frame(maxWidth: .infinity)
-                .background(.ultraThinMaterial)
-                .overlay(alignment: .top) { Theme.hairline.frame(height: 0.5) }
             }
         }
     }

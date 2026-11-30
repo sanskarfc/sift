@@ -257,6 +257,7 @@ struct CommandBarView: View {
     @ObservedObject private var state = CommandBarState.shared
     @FocusState private var focus: Bool
     @Environment(\.colorSchemeContrast) private var contrast
+    @State private var pointer = NSEvent.mouseLocation
 
     var body: some View {
         let sections = state.sections
@@ -292,6 +293,13 @@ struct CommandBarView: View {
                                         BarRowView(row: row, selected: i == state.selected, strong: contrast == .increased)
                                             .id(row.id)
                                             .onTapGesture { state.run(row) }
+                                            // One highlight, not two: moving the pointer moves the selection, as the arrow keys do.
+                                            .onContinuousHover { phase in
+                                                // Only a pointer that actually moved: a bar that opens under a resting pointer keeps its first row selected.
+                                                guard case .active = phase, NSEvent.mouseLocation != pointer else { return }
+                                                pointer = NSEvent.mouseLocation
+                                                if state.selected != i { state.selected = i }
+                                            }
                                     }
                                 }
                             }
@@ -322,8 +330,9 @@ struct CommandBarView: View {
         }
         .frame(width: 640, height: 500, alignment: .top)
         .tint(Theme.accent)
-        .onAppear { focus = true }
-        .onChange(of: state.focusToken) { _, _ in focus = true }
+        .onAppear { focus = true; pointer = NSEvent.mouseLocation }
+        .onChange(of: state.focusToken) { _, _ in focus = true; pointer = NSEvent.mouseLocation }
+        .onChange(of: state.selected) { _, _ in pointer = NSEvent.mouseLocation }
         .onChange(of: state.query) { _, _ in state.selected = 0 }
         .task(id: state.query) {
             let q = state.query.trimmingCharacters(in: .whitespaces)
@@ -365,7 +374,6 @@ private struct BarRowView: View {
     let row: BarRow
     let selected: Bool
     let strong: Bool
-    @State private var hover = false
 
     var body: some View {
         HStack(spacing: Theme.Space.m) {
@@ -380,7 +388,8 @@ private struct BarRowView: View {
             case .command(let c):
                 chip(c.symbol)
                 Text(c.title).typo(.body).foregroundStyle(c.blocked == nil ? .primary : .secondary)
-                Text(c.group).typo(.caption).foregroundStyle(.tertiary)
+                // The menu a command lives in, unless its title already starts with that word ("Sort Desk").
+                if !c.title.hasPrefix(c.group) { Text(c.group).typo(.caption).foregroundStyle(.tertiary) }
                 Spacer(minLength: 0)
                 if let why = c.blocked { Text(why).typo(.caption).foregroundStyle(.secondary) } else if !c.keys.isEmpty { KeyCaps(keys: c.keys) }
             case .ask(let q):
@@ -394,11 +403,10 @@ private struct BarRowView: View {
         .frame(minHeight: { if case .file = row { return 48 }; return 36 }())
         .background {
             RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .fill(selected ? AnyShapeStyle(Theme.accentSoft) : hover ? AnyShapeStyle(Color.primary.opacity(0.05)) : AnyShapeStyle(.clear))
+                .fill(selected ? AnyShapeStyle(Theme.accentSoft) : AnyShapeStyle(.clear))
         }
         .overlay { if selected && strong { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5) } }
         .contentShape(Rectangle())
-        .onHover { hover = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }

@@ -302,6 +302,40 @@ struct SearchResults: View {
 struct HistoryView: View {
     @EnvironmentObject private var model: AppModel
     @State private var open: Set<UUID> = []
+    /// Keyboard position: "b:<batch>" or "m:<move>".
+    @State private var cursor: String?
+    @FocusState private var listFocus: Bool
+
+    /// Every row a key can land on, top to bottom.
+    private var order: [(id: String, batch: Batch, move: Move?)] {
+        model.history.flatMap { b in [("b:\(b.id)", b, nil as Move?)] + (open.contains(b.id) ? b.moves.map { ("m:\($0.id)", b, $0 as Move?) } : []) }
+    }
+
+    private func keys(_ press: KeyPress) -> KeyPress.Result {
+        let all = order
+        guard !all.isEmpty else { return .ignored }
+        let i = all.firstIndex { $0.id == cursor }
+        switch press.key {
+        case .downArrow: cursor = all[i.map { min($0 + 1, all.count - 1) } ?? 0].id; return .handled
+        case .upArrow: cursor = all[i.map { max($0 - 1, 0) } ?? 0].id; return .handled
+        case .rightArrow: if let i, all[i].move == nil { withAnimation(Theme.Motion.glide) { _ = open.insert(all[i].batch.id) } }; return .handled
+        case .leftArrow:
+            if let i { withAnimation(Theme.Motion.glide) { _ = open.remove(all[i].batch.id) }; cursor = "b:\(all[i].batch.id)" }
+            return .handled
+        case .return:
+            if let i, all[i].move == nil { withAnimation(Theme.Motion.glide) { if open.contains(all[i].batch.id) { open.remove(all[i].batch.id) } else { open.insert(all[i].batch.id) } } }
+            return .handled
+        case .space:
+            if let i, let m = all[i].move { QuickLook.shared.toggle(m.undone ? m.from : m.to) }
+            return .handled
+        case .delete:
+            guard let i else { return .ignored }
+            if let m = all[i].move { if !m.undone { model.putBack(m) } }
+            else if all[i].batch.isUndone { model.redo(batch: all[i].batch.id) } else { model.undo(batch: all[i].batch.id) }
+            return .handled
+        default: return .ignored
+        }
+    }
 
     var body: some View {
         if model.history.isEmpty {
@@ -315,9 +349,11 @@ struct HistoryView: View {
                     }
                 }
                 .padding(Theme.Space.xl)
-                .frame(maxWidth: 760).frame(maxWidth: .infinity)
+                .readingColumn(alignment: .center)
             }
-            .onAppear { if open.isEmpty, let first = model.history.first, first.moves.count <= 12 { open.insert(first.id) } }
+            .focusable().focusEffectDisabled().focused($listFocus)
+            .onKeyPress { keys($0) }
+            .onAppear { listFocus = true; if open.isEmpty, let first = model.history.first, first.moves.count <= 12 { open.insert(first.id) } }
         }
     }
 
@@ -329,6 +365,13 @@ struct HistoryView: View {
             if out.last?.0 == label { out[out.count - 1].1.append(b) } else { out.append((label, [b])) }
         }
         return out
+    }
+
+    /// "Finance 3 · Travel 2", in the words the rest of the app uses for each move: a ZIP Sift made is Created, not Renamed.
+    private func summary(_ b: Batch) -> String {
+        var order: [String] = [], counts: [String: Int] = [:]
+        for m in b.moves { let l = m.toTrash ? "Trash" : m.label; if counts[l] == nil { order.append(l) }; counts[l, default: 0] += 1 }
+        return order.map { "\($0) \(counts[$0] ?? 0)" }.joined(separator: " · ")
     }
 
     private func title(_ b: Batch) -> String {
@@ -360,7 +403,7 @@ struct HistoryView: View {
                         Text(title(b)).typo(.name).strikethrough(b.isUndone, color: .secondary).foregroundStyle(b.isUndone ? .secondary : .primary)
                     }
                     if b.origin != .duplicates {
-                        Text(b.categoryCounts.map { "\($0.0.isEmpty ? "Renamed" : $0.0) \($0.1)" }.joined(separator: " · ")).typo(.caption).foregroundStyle(.secondary)
+                        Text(summary(b)).typo(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
@@ -370,15 +413,20 @@ struct HistoryView: View {
                 } else {
                     Button("Undo") { model.undo(batch: b.id) }.buttonStyle(QuietButtonStyle())
                 }
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.tertiary).rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 16, height: 28)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.tertiary).rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 16, height: 28).accessibilityHidden(true)
             }
             .padding(Theme.Space.m)
+            .background { if cursor == "b:\(b.id)" { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accentSoft).padding(Theme.Space.xs) } }
             .contentShape(Rectangle())
-            .onTapGesture { withAnimation(Theme.Motion.glide) { if expanded { open.remove(b.id) } else { open.insert(b.id) } } }
+            .onTapGesture { cursor = "b:\(b.id)"; listFocus = true; withAnimation(Theme.Motion.glide) { if expanded { open.remove(b.id) } else { open.insert(b.id) } } }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(title(b)), \(b.date.formatted(date: .omitted, time: .shortened))\(b.isUndone ? ", undone" : "")")
             if expanded {
                 Theme.hairline.frame(height: 0.5)
                 VStack(spacing: 0) {
-                    ForEach(b.moves) { m in moveRow(m) }
+                    ForEach(b.moves) { m in
+                        HistoryMoveRow(move: m, selected: cursor == "m:\(m.id)") { cursor = "m:\(m.id)"; listFocus = true }
+                    }
                 }
                 .padding(.vertical, Theme.Space.xs)
                 .transition(.opacity)
@@ -387,28 +435,51 @@ struct HistoryView: View {
         .surface(.card, radius: Theme.Radius.card)
         .cardShadow()
     }
+}
 
-    private func moveRow(_ m: Move) -> some View {
+/// One file in a batch. Its Put Back appears when the row is pointed at or selected, so a long batch reads as a list of files, not a column of buttons.
+private struct HistoryMoveRow: View {
+    let move: Move
+    let selected: Bool
+    let select: () -> Void
+    @EnvironmentObject private var model: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        let m = move
         let here = m.undone ? m.from : m.to
-        return HStack(spacing: Theme.Space.m) {
+        let name = m.toTrash ? m.from.lastPathComponent : m.to.lastPathComponent
+        let trail = m.toTrash ? "\(shortLocation(m.from).split(separator: "/").last.map(String.init) ?? "") → Trash"
+            : "was \(m.from.lastPathComponent) · \(m.from.deletingLastPathComponent().lastPathComponent) → \(shortLocation(m.to))"
+        HStack(spacing: Theme.Space.m) {
             Thumb(url: here, kind: m.analysis.kind, width: 26, height: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(m.toTrash ? m.from.lastPathComponent : m.to.lastPathComponent).typo(.body).lineLimit(1).truncationMode(.middle)
-                    .foregroundStyle(m.undone ? .secondary : .primary)
-                Text(m.toTrash ? "\(shortLocation(m.from).split(separator: "/").last.map(String.init) ?? "") → Trash"
-                     : "was \(m.from.lastPathComponent) · \(m.from.deletingLastPathComponent().lastPathComponent) → \(shortLocation(m.to))")
-                    .typo(.was).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(name).typo(.body).lineLimit(1).truncationMode(.middle).foregroundStyle(m.undone ? .secondary : .primary)
+                Text(trail).typo(.was).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
             if let p = m.problem { Text(p).typo(.caption).foregroundStyle(Theme.warn).lineLimit(1) }
             if m.undone {
                 Text("Put back").typo(.caption).foregroundStyle(.tertiary)
-            } else {
-                Button("Put Back") { model.putBack(m) }.buttonStyle(QuietButtonStyle())
+            } else if hover || selected {
+                Button("Put Back") { model.putBack(m) }.buttonStyle(QuietButtonStyle()).transition(.opacity)
             }
         }
-        .padding(.horizontal, Theme.Space.m).frame(height: 46)
-        .contextMenu { Button("Reveal in Finder") { model.reveal(here) } }
+        .padding(.horizontal, Theme.Space.m).frame(minHeight: 46)
+        .background { if selected || hover { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(selected ? AnyShapeStyle(Theme.accentSoft) : AnyShapeStyle(Color.primary.opacity(0.05))).padding(.horizontal, Theme.Space.xs) } }
+        .contentShape(Rectangle())
+        .onHover { h in withAnimation(Theme.Motion.fade) { hover = h } }
+        .onTapGesture(perform: select)
+        .contextMenu {
+            if !m.undone { Button("Put Back") { model.putBack(m) } }
+            Button("Quick Look") { QuickLook.shared.toggle(here) }
+            Button("Reveal in Finder") { model.reveal(here) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name). \(trail.replacingOccurrences(of: "→", with: "to"))\(m.undone ? ". Put back" : "")")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction(named: "Put Back") { if !m.undone { model.putBack(m) } }
+        .accessibilityAction(named: "Reveal in Finder") { model.reveal(here) }
     }
 }
 
@@ -417,6 +488,8 @@ struct HistoryView: View {
 struct DuplicatesView: View {
     @EnvironmentObject private var model: AppModel
     @State private var focused: String?
+    @State private var cursor: URL?
+    @FocusState private var listFocus: Bool
     /// Where the extras go this time; starts from Settings › Folders.
     @State private var toTrash = AppModel.shared.settings.sorting.duplicatesAction == "trash"
 
@@ -482,15 +555,18 @@ struct DuplicatesView: View {
                             .padding(.horizontal, Theme.Space.s).frame(minHeight: 48)
                             .contentShape(Rectangle())
                             .onTapGesture {
-                                focused = set.id
+                                focused = set.id; cursor = m.url
                                 if let k = model.duplicates.firstIndex(where: { $0.id == set.id }) { withAnimation(Theme.Motion.snap) { model.duplicates[k].keep = i } }
                             }
                             .contextMenu {
                                 Button("Quick Look") { QuickLook.shared.show([m.url]) }
                                 Button("Reveal in Finder") { model.reveal(m.url) }
                             }
-                            .accessibilityElement(children: .combine)
-                            .accessibilityAddTraits(keep ? .isSelected : [])
+                            .background { if cursor == m.url { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accentSoft).padding(.horizontal, Theme.Space.xs) } }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(m.url.lastPathComponent), \(meta(m)), \(keep ? "kept" : toTrash ? "goes to Trash" : "goes to Duplicates")")
+                            .accessibilityAddTraits(keep ? [.isSelected, .isButton] : .isButton)
+                            .accessibilityAction(named: "Keep This One") { if let k = model.duplicates.firstIndex(where: { $0.id == set.id }) { model.duplicates[k].keep = i } }
                         }
                         Color.clear.frame(height: Theme.Space.xs)
                     }
@@ -499,28 +575,43 @@ struct DuplicatesView: View {
                 }
             }
             .padding(Theme.Space.xl).padding(.bottom, 64)
-            .frame(maxWidth: 760).frame(maxWidth: .infinity)
+            .readingColumn(alignment: .center)
         }
-        .focusable().focusEffectDisabled()
-        .onKeyPress(.space) {
-            if let set = model.duplicates.first(where: { $0.id == focused }) ?? model.duplicates.first { compare(set) }
-            return .handled
+        .focusable().focusEffectDisabled().focused($listFocus)
+        .onAppear { listFocus = true }
+        .onKeyPress { press in
+            // ↑ ↓ walk every copy; Return keeps the one under the cursor; Space compares its set.
+            let all = model.duplicates.flatMap { set in set.members.indices.map { (set: set.id, index: $0, url: set.members[$0].url) } }
+            guard !all.isEmpty else { return .ignored }
+            let i = all.firstIndex { $0.url == cursor }
+            func go(_ n: Int) { cursor = all[n].url; focused = all[n].set }
+            switch press.key {
+            case .downArrow: go(i.map { min($0 + 1, all.count - 1) } ?? 0); return .handled
+            case .upArrow: go(i.map { max($0 - 1, 0) } ?? 0); return .handled
+            case .return:
+                guard press.modifiers.isEmpty, let i, let k = model.duplicates.firstIndex(where: { $0.id == all[i].set }) else { return .ignored }
+                withAnimation(Theme.Motion.snap) { model.duplicates[k].keep = all[i].index }
+                return .handled
+            case .space:
+                if let set = model.duplicates.first(where: { $0.id == focused }) ?? model.duplicates.first { compare(set) }
+                return .handled
+            default: return .ignored
+            }
         }
         .overlay(alignment: .bottom) {
-            HStack(spacing: Theme.Space.s) {
-                Text(toTrash ? "Copies go to the Trash. Nothing is deleted." : "Copies go to a Duplicates folder beside the one Sift keeps. Nothing is deleted.").typo(.caption).foregroundStyle(.secondary).lineLimit(2)
-                Spacer()
-                Menu {
-                    Button("Move to a Duplicates Folder") { withAnimation(Theme.Motion.snap) { toTrash = false } }
-                    Button("Move to Trash Instead") { withAnimation(Theme.Motion.snap) { toTrash = true } }
-                } label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary).frame(width: 28, height: 28).contentShape(Rectangle()) }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Choose where the copies go").accessibilityLabel("Where the copies go")
+            ActionBar(column: Theme.Layout.column) {
+                BarStatus(title: "\(countText(extra, "copy").replacingOccurrences(of: "copys", with: "copies")) in \(countText(model.duplicates.count, "set"))",
+                          detail: toTrash ? "To the Trash. Nothing is deleted." : "To a Duplicates folder beside the kept file.")
+            } trailing: {
+                Picker("Where the copies go", selection: $toTrash) {
+                    Text("Duplicates").tag(false)
+                    Text("Trash").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize().help("Choose where the copies go")
                 Button("Keep All") { withAnimation(Theme.Motion.glide) { model.prefs.keptBoth += model.duplicates.map(\.id); model.duplicates = [] } }.buttonStyle(QuietButtonStyle())
-                Button("Move \(extra) \(extra == 1 ? "Copy" : "Copies") to \(toTrash ? "Trash" : "Duplicates")") { model.moveDuplicates(toTrash: toTrash) }.buttonStyle(PrimaryButtonStyle(large: true))
+                Button("Move \(extra) \(extra == 1 ? "Copy" : "Copies")") { model.moveDuplicates(toTrash: toTrash) }
+                    .buttonStyle(PrimaryButtonStyle(large: true)).keyboardShortcut(.return, modifiers: .command).disabled(extra == 0)
             }
-            .padding(.horizontal, Theme.Space.xl).frame(height: 64).frame(maxWidth: .infinity)
-            .background(.ultraThinMaterial)
-            .overlay(alignment: .top) { Theme.hairline.frame(height: 0.5) }
         }
     }
 
@@ -547,7 +638,7 @@ final class CompareWindow {
                         styleMask: [.titled, .closable, .fullSizeContentView, .utilityWindow], backing: .buffered, defer: false)
         w.titlebarAppearsTransparent = true; w.title = "Compare"
         w.isReleasedWhenClosed = false
-        w.contentView = hosting(CompareView(set: set).background(.thickMaterial).tint(Theme.accent))
+        w.contentView = hosting(CompareView(set: set).modifier(SurfaceModifier(kind: .panel, shape: Rectangle(), stroke: false)).tint(Theme.accent))
         w.center()
         window?.close(); window = w
         w.makeKeyAndOrderFront(nil)
@@ -581,27 +672,25 @@ private struct CompareView: View {
 struct RulesView: View {
     @EnvironmentObject private var model: AppModel
 
+    @ViewBuilder private var byHand: some View {
+        Button("Name: Call a Sender Something Else") { add(.alias("", to: "")) }
+        Button("Route: File Matching Files Under a Folder") { add(.route(.from, "", to: "")) }
+        Button("Ignore: Never Touch Some Files") { add(.ignore(.inFolder, "")) }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                HStack {
-                    if !(model.settings.rules.isEmpty && model.suggestions.isEmpty) {
-                        Text("Rules run before Sift's own choices. The first match wins.").typo(.body).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Menu {
-                        Button("Name: call a sender something else") { add(.alias("", to: "")) }
-                        Button("Route: file matching files under a folder") { add(.route(.from, "", to: "")) }
-                        Button("Ignore: never touch some files") { add(.ignore(.inFolder, "")) }
-                    } label: {
-                        Label("New Rule", systemImage: "plus").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 14).frame(height: 28).background(Theme.accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                if !(model.settings.rules.isEmpty && model.suggestions.isEmpty) {
+                    Text("Rules run before Sift's own choices. The first match wins.").typo(.body).foregroundStyle(.secondary).padding(.bottom, Theme.Space.s)
                 }
-                .padding(.bottom, Theme.Space.s)
-
-                if EngineHub.rules.isAvailable { PlainRuleField().padding(.bottom, Theme.Space.s) }
+                // One place to add a rule: say it, or pick its shape from the same field's menu.
+                if EngineHub.rules.isAvailable {
+                    PlainRuleField { byHand }.padding(.bottom, Theme.Space.s)
+                } else {
+                    Menu { byHand } label: { Label("New Rule", systemImage: "plus") }
+                        .menuStyle(.button).buttonStyle(QuietButtonStyle()).menuIndicator(.hidden).fixedSize().padding(.bottom, Theme.Space.s)
+                }
 
                 if !model.suggestions.isEmpty {
                     Text("Suggested").labelStyle().padding(.top, Theme.Space.s)
@@ -632,7 +721,7 @@ struct RulesView: View {
                 section("Ignore", .ignore)
             }
             .padding(Theme.Space.xl)
-            .frame(maxWidth: 760).frame(maxWidth: .infinity)
+            .readingColumn(alignment: .center)
         }
     }
 

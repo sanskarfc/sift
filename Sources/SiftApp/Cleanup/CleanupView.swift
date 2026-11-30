@@ -66,6 +66,7 @@ struct CleanupResult: Equatable {
     func look() {
         let m = AppModel.shared
         guard phase != .looking, phase != .working, !m.folders.isEmpty else { return }
+        // What was found last time stays on screen while Sift looks again (4.0: never blank a list to refresh it).
         result = nil
         withAnimation(Theme.Motion.fade) { phase = .looking }
         let hidden = Set(m.prefs.cleanupHidden), months = m.settings.sorting.unopenedMonths, folders = m.folders
@@ -75,7 +76,8 @@ struct CleanupResult: Equatable {
                 withAnimation(Theme.Motion.glide) {
                     items = found
                     // Only installers are checked for the user: the app is provably installed.
-                    checked = Set(found.filter { $0.section == .installers }.map(\.url))
+                    let known = Set(items.map(\.url)), kept = checked
+                    checked = Set(found.filter { $0.section == .installers && !known.contains($0.url) }.map(\.url)).union(kept.intersection(found.map(\.url)))
                     keep = Dictionary(found.filter { $0.best }.compactMap { i in i.set.map { ($0, i.url) } }, uniquingKeysWith: { a, _ in a })
                     phase = .ready
                 }
@@ -92,7 +94,21 @@ struct CleanupResult: Equatable {
 
     func keepShot(_ item: CleanupItem) {
         guard let set = item.set else { return }
-        withAnimation(Theme.Motion.snap) { keep[set] = item.url; checked.remove(item.url) }
+        // One choice per set: which shot stays. If the set is going, the old keeper goes with the rest.
+        let others = items.filter { $0.set == set && $0.url != item.url }.map(\.url)
+        let going = others.contains(where: checked.contains)
+        withAnimation(Theme.Motion.snap) { keep[set] = item.url; checked.remove(item.url); if going { checked.formUnion(others) } }
+    }
+
+    /// Whether a set's other shots are going.
+    func setChecked(_ set: String) -> Bool {
+        let others = items.filter { $0.set == set && $0.url != keep[set] }.map(\.url)
+        return !others.isEmpty && others.allSatisfy(checked.contains)
+    }
+
+    func toggleSet(_ set: String) {
+        let others = items.filter { $0.set == set && $0.url != keep[set] }.map(\.url)
+        withAnimation(Theme.Motion.snap) { if setChecked(set) { checked.subtract(others) } else { checked.formUnion(others) } }
     }
 
     func notThis(_ item: CleanupItem) {
@@ -102,16 +118,19 @@ struct CleanupResult: Equatable {
 
     func apply() {
         let list = chosen
-        guard phase == .ready, !list.isEmpty else { return }
+        guard phase == .ready || phase == .done, !list.isEmpty else { return }
         let action = action
+        let before = items, chosenURLs = Set(list.map(\.url))
         phase = .working
+        // The rows leave as the button is pressed; the files follow. Anything that could not move comes back.
+        withAnimation(Theme.Motion.glide) { items.removeAll { chosenURLs.contains($0.url) }; checked.subtract(chosenURLs); result = nil }
         Task {
             do {
                 let r = try await EngineHub.cleanup.apply(list.map(\.url), action: action)
                 let moved = Set(r.batch?.moves.map(\.from) ?? [])
                 let bytes = list.filter { moved.contains($0.url) }.reduce(Int64(0)) { $0 + $1.size }
                 withAnimation(Theme.Motion.glide) {
-                    items.removeAll { moved.contains($0.url) }; checked.subtract(moved)
+                    if moved != chosenURLs { items = before.filter { !moved.contains($0.url) }; checked.formUnion(chosenURLs.subtracting(moved)) }
                     result = CleanupResult(batch: r.batch?.id, count: moved.count, bytes: bytes, action: action, failures: r.failures)
                     phase = .done
                 }
@@ -119,9 +138,12 @@ struct CleanupResult: Equatable {
                 for s in AppModel.shared.scans { s.refreshCount(settings: AppModel.shared.settings) }
                 NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                                      userInfo: [.announcement: L("%@ moved, %@ recovered", countText(moved.count, "file"), byteText(bytes)), .priority: NSAccessibilityPriorityLevel.medium.rawValue])
-            } catch { phase = .failed(error.localizedDescription) }
+            } catch { withAnimation(Theme.Motion.glide) { items = before; checked.formUnion(chosenURLs) }; phase = .failed(error.localizedDescription) }
         }
     }
+
+    /// Back to the list after a result, keeping what is still there.
+    func dismiss() { withAnimation(Theme.Motion.glide) { result = nil; phase = .ready } }
 
     func undo() {
         guard let id = result?.batch else { return }
@@ -136,16 +158,11 @@ struct CleanupTitle: View {
     @EnvironmentObject private var model: AppModel
     var body: some View {
         Text(L("Cleanup")).typo(.heading)
-        switch state.phase {
-        case .looking:
-            HStack(spacing: Theme.Space.s) {
-                ProgressView().controlSize(.small)
-                Text(L("Looking through %@", ListFormatter.localizedString(byJoining: model.folders.map(\.lastPathComponent)))).typo(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-        case .ready where !state.items.isEmpty:
+        if state.phase == .looking {
+            LookingNote(text: L("Looking through %@", ListFormatter.localizedString(byJoining: model.folders.map(\.lastPathComponent))))
+        } else if !state.items.isEmpty {
             Text(L("%@ · %@ could be recovered", countText(state.fileCount, "file"), byteText(state.totalBytes))).typo(.caption).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
             IconButton(symbol: "arrow.clockwise", help: L("Look again (⌘R)")) { state.look() }
-        default: EmptyView()
         }
     }
 }
@@ -165,10 +182,10 @@ struct CleanupView: View {
                 EmptyState(symbol: "exclamationmark.triangle", title: L("Sift could not look for things to clean up."), message: why) {
                     Button(L("Try Again")) { state.phase = .idle; state.look() }.buttonStyle(QuietButtonStyle())
                 }
-            } else if state.phase == .done, let r = state.result {
+            } else if state.phase == .done, let r = state.result, state.items.isEmpty || !r.failures.isEmpty {
                 resultCard(r).transition(.opacity.combined(with: .scale(scale: 0.96)))
-            } else if state.phase == .looking || state.phase == .idle {
-                looking
+            } else if (state.phase == .looking || state.phase == .idle) && state.items.isEmpty {
+                SkeletonRows(label: L("Looking for things you no longer need")).listColumn()
             } else if state.items.isEmpty {
                 EmptyState(symbol: "checkmark.circle", title: L("Nothing to clean up."),
                            message: L("Sift looks for installers you have installed, old screenshots, files you have not opened, the largest files and near-identical photos."))
@@ -177,17 +194,10 @@ struct CleanupView: View {
             }
         }
         .onAppear { if state.phase == .idle { state.look() } }
-    }
-
-    private var looking: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            ForEach(CleanupSection.allCases, id: \.self) { s in
-                Text(s.title).labelStyle().padding(.top, Theme.Space.m)
-                RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Color.primary.opacity(0.06)).frame(height: 44).modifier(Shimmer())
-            }
+        // Undone from somewhere else (⌘Z, History, the menu bar): the outcome in the bar is no longer true.
+        .onChange(of: model.history.first { $0.id == state.result?.batch }?.isUndone) { _, undone in
+            if undone == true { state.result = nil; state.phase = .idle; state.look() }
         }
-        .padding(Theme.Space.xl).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .accessibilityElement(children: .ignore).accessibilityLabel(L("Looking for things you no longer need"))
     }
 
     private var sections: [CleanupSection] { CleanupSection.allCases.filter { !state.section($0).isEmpty && (state.filter == nil || state.filter == $0) } }
@@ -208,6 +218,7 @@ struct CleanupView: View {
                     }
                 }
                 .padding(.horizontal, Theme.Space.m).padding(.top, 64).padding(.bottom, 84)
+                .listColumn()
             }
             .onChange(of: state.cursor) { _, c in if let c { withAnimation(Theme.Motion.snap) { proxy.scrollTo(c, anchor: .center) } } }
         }
@@ -229,7 +240,12 @@ struct CleanupView: View {
         case .space: if let i { QuickLook.shared.toggle(all[i].url) }; return .handled
         default: break
         }
-        if press.characters == "x", let i { withAnimation(Theme.Motion.snap) { state.toggle(all[i].url) }; return .handled }
+        if press.characters == "x", let i {
+            // In a photo set X decides whether the others go; Return picks the keeper.
+            if let set = all[i].set { state.toggleSet(set) } else { withAnimation(Theme.Motion.snap) { state.toggle(all[i].url) } }
+            return .handled
+        }
+        if press.key == .return, press.modifiers.isEmpty, let i, all[i].set != nil { state.keepShot(all[i]); return .handled }
         return .ignored
     }
 
@@ -259,9 +275,8 @@ struct CleanupView: View {
             }
             .padding(.horizontal, Theme.Space.xl).padding(.vertical, Theme.Space.s)
         }
-        .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .bottom) { Theme.hairline.frame(height: 0.5) }
+        .listColumn()
+        .barBackground(edge: .bottom)
     }
 
     private func header(_ s: CleanupSection) -> some View {
@@ -277,7 +292,7 @@ struct CleanupView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(L("Not opened in %d months", model.settings.sorting.unopenedMonths)).labelStyle()
-                        Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
@@ -293,15 +308,18 @@ struct CleanupView: View {
 
     private func photoSet(_ key: String, _ shots: [CleanupItem]) -> some View {
         let kept = state.keep[key]
+        let going = state.setChecked(key)
         return VStack(spacing: 0) {
-            HStack(spacing: Theme.Space.s) {
-                Text(L("%d shots", shots.count)).typo(.name)
+            HStack(spacing: Theme.Space.m) {
+                // One checkbox for the set, one radio per shot: pick the keeper, and say whether the rest go.
+                Checkbox(on: going) { state.toggleSet(key) }
+                    .accessibilityLabel(L("Remove the other %@", countText(shots.count - 1, "shot")))
+                Text(going ? L("%d shots · keeping 1", shots.count) : L("%d shots", shots.count)).typo(.name).contentTransition(.numericText())
                 Spacer()
                 Button(L("Compare")) { QuickLook.shared.show(shots.map(\.url)) }.buttonStyle(QuietButtonStyle())
-                Button(L("Check the Rest")) { withAnimation(Theme.Motion.snap) { state.checked.formUnion(shots.map(\.url).filter { $0 != kept }) } }.buttonStyle(QuietButtonStyle())
             }
             .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.s)
-            ForEach(shots) { CleanupRow(item: $0, keeping: kept == $0.url, inSet: true).id($0.id) }
+            ForEach(shots) { CleanupRow(item: $0, keeping: kept == $0.url, inSet: true, going: going).id($0.id) }
             Color.clear.frame(height: Theme.Space.xs)
         }
         .surface(.card, radius: Theme.Radius.card).cardShadow().padding(.vertical, Theme.Space.xs)
@@ -310,47 +328,35 @@ struct CleanupView: View {
     private var actionBar: some View {
         let list = state.chosen
         let n = list.count
-        return HStack(spacing: Theme.Space.m) {
-            Text(n == 0 ? L("Nothing selected · nothing has moved yet") : L("%d selected · %@ · nothing has moved yet", n, byteText(list.reduce(0) { $0 + $1.size })))
-                .typo(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
-            Spacer()
+        return ActionBar {
+            if n == 0, state.phase == .done, let r = state.result {
+                BarOutcome(text: r.action == .trash ? L("%@ moved to Trash", countText(r.count, "file")) : L("%@ held in Cleanup", countText(r.count, "file")),
+                           detail: r.action == .trash ? L("%@ recovered once you empty the Trash.", byteText(r.bytes)) : L("%@, in a Cleanup folder beside where they were.", byteText(r.bytes)), undo: r.batch == nil ? nil : { state.undo() }, dismiss: { state.dismiss() })
+            } else {
+                BarStatus(title: n == 0 ? L("Nothing selected") : L("%d selected · %@", n, byteText(list.reduce(0) { $0 + $1.size })))
+            }
+        } trailing: {
             Picker(L("Where they go"), selection: $state.action) {
                 Text(L("Trash")).tag(CleanupAction.trash)
                 Text(L("Hold")).tag(CleanupAction.hold)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             .help(L("Hold moves them into a Cleanup folder beside where they were, so you can decide later."))
-            Button(state.action == .trash ? L("Move %@ to Trash", countText(n, "File")) : L("Hold %@", countText(n, "File"))) { state.apply() }
-                .buttonStyle(PrimaryButtonStyle(large: true)).disabled(n == 0 || state.phase == .working)
+            Button(state.action == .trash ? (n == 0 ? L("Move to Trash") : L("Move %@ to Trash", countText(n, "File"))) : (n == 0 ? L("Hold") : L("Hold %@", countText(n, "File")))) {
+                state.apply()
+            }
+            .buttonStyle(PrimaryButtonStyle(large: true)).disabled(n == 0 || state.phase == .working)
         }
-        .padding(.horizontal, Theme.Space.xl).frame(height: 64).frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) { Theme.hairline.frame(height: 0.5) }
+        .animation(Theme.Motion.glide, value: state.result)
     }
 
     private func resultCard(_ r: CleanupResult) -> some View {
-        VStack(spacing: Theme.Space.l) {
-            VStack(spacing: Theme.Space.s) {
-                Text(byteText(r.bytes)).typo(.bigNumber)
-                Text(r.count == 0 ? L("Nothing was moved") : r.action == .trash ? L("%@ moved to Trash", countText(r.count, "file")) : L("%@ held in Cleanup", countText(r.count, "file"))).typo(.heading)
-                Text(r.action == .trash ? L("They stay in the Trash until you empty it.") : L("They are in a Cleanup folder beside where they were.")).typo(.caption).foregroundStyle(.secondary)
-            }
-            if !r.failures.isEmpty {
-                VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                    Label(L("%@ could not be moved.", countText(r.failures.count, "file")), systemImage: "exclamationmark.triangle.fill").typo(.name).foregroundStyle(Theme.warn)
-                    ForEach(r.failures.prefix(4), id: \.self) { Text($0).typo(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
-                }
-                .padding(Theme.Space.m).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.warn.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-            }
-            HStack(spacing: Theme.Space.s) {
-                if r.batch != nil { Button(L("Undo")) { state.undo() }.buttonStyle(QuietButtonStyle()) }
-                Button(L("Done")) { withAnimation(Theme.Motion.glide) { state.result = nil; state.phase = .ready } }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(Theme.Space.xxl).frame(width: 420)
-        .surface(.card, radius: Theme.Radius.sheet).cardShadow()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        OutcomeCard(number: byteText(r.bytes),
+                    headline: r.count == 0 ? L("Nothing was moved") : r.action == .trash ? L("%@ moved to Trash", countText(r.count, "file")) : L("%@ held in Cleanup", countText(r.count, "file")),
+                    note: r.action == .trash ? L("They stay in the Trash until you empty it.") : L("They are in a Cleanup folder beside where they were."),
+                    failures: r.failures,
+                    undo: r.batch == nil ? nil : { state.undo() },
+                    done: { state.dismiss() })
     }
 }
 
@@ -358,6 +364,8 @@ private struct CleanupRow: View {
     let item: CleanupItem
     var keeping = false
     var inSet = false
+    /// In a photo set: the set's other shots are checked to go.
+    var going = false
     @ObservedObject private var state = CleanupState.shared
     @EnvironmentObject private var model: AppModel
     @Environment(\.colorSchemeContrast) private var contrast
@@ -372,8 +380,9 @@ private struct CleanupRow: View {
                     Image(systemName: keeping ? "largecircle.fill.circle" : "circle").font(.system(size: 15)).foregroundStyle(keeping ? Theme.accent : .secondary).frame(width: 28, height: 28).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help(L("Keep this one")).accessibilityLabel(keeping ? L("Kept") : L("Keep this one"))
+            } else {
+                Checkbox(on: on) { withAnimation(Theme.Motion.snap) { state.toggle(item.url) } }.accessibilityLabel(on ? L("Selected for cleanup") : L("Not selected"))
             }
-            if keeping { Color.clear.frame(width: 28, height: 28) } else { Checkbox(on: on) { withAnimation(Theme.Motion.snap) { state.toggle(item.url) } }.accessibilityLabel(on ? L("Selected for cleanup") : L("Not selected")) }
             Thumb(url: item.url, kind: item.section == .installers ? .installer : item.section == .screenshots ? .screenshot : .document)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.url.lastPathComponent).typo(.name).lineLimit(1).truncationMode(.middle)
@@ -393,6 +402,7 @@ private struct CleanupRow: View {
             }
             .opacity(hover ? 1 : 0).allowsHitTesting(hover).accessibilityHidden(!hover)
             Text(keeping ? L("Keep") : byteText(item.size)).typo(.count).foregroundStyle(keeping ? Theme.accent : .secondary).frame(minWidth: 64, alignment: .trailing)
+                .opacity(inSet && !keeping && !going ? 0.6 : 1)
         }
         .padding(.horizontal, Theme.Space.m).frame(minHeight: 56)
         .background {
@@ -401,7 +411,7 @@ private struct CleanupRow: View {
         }
         .contentShape(Rectangle())
         .onHover { h in withAnimation(Theme.Motion.snap) { hover = h } }
-        .onTapGesture { state.cursor = item.id; model.selection = item.url }
+        .onTapGesture { state.cursor = item.id; model.selection = item.url; if inSet, !keeping { state.keepShot(item) } }
         .draggable(item.url)
         .contextMenu {
             Button(L("Quick Look")) { QuickLook.shared.toggle(item.url) }
@@ -409,7 +419,8 @@ private struct CleanupRow: View {
             Button(L("Not This")) { state.notThis(item) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.url.lastPathComponent). \(item.reason). \(byteText(item.size)). \(keeping ? L("Best shot, kept") : on ? L("Selected for cleanup") : L("Not selected"))")
+        .accessibilityLabel([item.url.lastPathComponent, item.reason.trimmingCharacters(in: CharacterSet(charactersIn: ". ")), byteText(item.size), keeping ? L("Kept") : on ? L("Selected for cleanup") : L("Not selected")].joined(separator: ". "))
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction(named: inSet ? L("Keep This One") : L("Check or Uncheck")) { if inSet { state.keepShot(item) } else { state.toggle(item.url) } }
     }
 }

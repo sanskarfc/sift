@@ -124,9 +124,10 @@ struct AskView: View {
                 if state.phase != .empty { earlier }
             }
             .padding(Theme.Space.xl)
-            .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+            .readingColumn()
         }
-        .onAppear { focus = .field }
+        // Deferred a beat: focus set in the same pass the pane appears in does not take, and ⌘7 must land in the field.
+        .onAppear { DispatchQueue.main.async { focus = .field } }
         .onChange(of: state.focusToken) { _, _ in focus = .field }
     }
 
@@ -168,8 +169,8 @@ struct AskView: View {
     private var empty: some View {
         VStack(spacing: Theme.Space.m) {
             Image(systemName: "questionmark.bubble").font(.system(size: 40, weight: .light)).foregroundStyle(.tertiary)
-            Text(L("Ask about your files.")).typo(.title)
-            Text(L("Sift answers from what it has read, and shows where each answer came from.")).typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            Text(L("Answers, with the page they came from.")).typo(.title).multilineTextAlignment(.center)
+            Text(L("Sift answers only from files it has read, and says so when it cannot find something.")).typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             let tries = examples
             if !tries.isEmpty {
                 Text(L("Try")).labelStyle().padding(.top, Theme.Space.m)
@@ -182,7 +183,8 @@ struct AskView: View {
 
     private func asking(_ q: String) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            Text(q).typo(.heading)
+            // The question sits exactly where it will sit above the answer, so nothing jumps when the answer lands.
+            Text(q).typo(.caption).foregroundStyle(.secondary)
             RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.10)).frame(width: 260, height: 14).modifier(Shimmer())
             RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.10)).frame(width: 180, height: 14).modifier(Shimmer())
             Text(L("Looking through %@", countText(state.searched, "file"))).typo(.caption).foregroundStyle(.secondary)
@@ -339,10 +341,10 @@ private struct AnswerView: View {
                 ForEach(sorted) { r in
                     Theme.hairline.frame(height: 0.5).gridCellColumns(5)
                     GridRow {
-                        Text(r.date.map { Format.date($0) } ?? "—").typo(.body).monospacedDigit()
+                        Text(r.date.map { Format.date($0) } ?? "—").typo(.body).monospacedDigit().lineLimit(1).fixedSize()
                         Text(r.who.isEmpty ? "—" : r.who).typo(.body).lineLimit(1)
                         Text(r.what).typo(.body).lineLimit(1)
-                        Text(r.amount.isEmpty ? "—" : r.amount).typo(.body).monospacedDigit()
+                        Text(r.amount.isEmpty ? "—" : r.amount).typo(.body).monospacedDigit().lineLimit(1).fixedSize()
                         if let n = r.citation, let c = answer.citations.first(where: { $0.id == n }) {
                             Button { open(c) } label: { mark(n) }.buttonStyle(.plain).help(L("Show where this came from"))
                         } else { Color.clear.frame(width: 28, height: 1) }
