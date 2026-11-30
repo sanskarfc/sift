@@ -38,6 +38,8 @@ public struct TidyPlan: Codable, Sendable {
     public var groups: [TidyGroup]
     /// Sibling folders Tidy leaves where they are.
     public var untouched: [String]
+
+    public init(folder: String, groups: [TidyGroup], untouched: [String]) { self.folder = folder; self.groups = groups; self.untouched = untouched }
 }
 
 public struct TidyResult: Codable, Sendable {
@@ -82,6 +84,9 @@ public enum FolderTidy {
         flush(name.endIndex)
         return out
     }
+
+    /// Folder names (lowercased) Tidy never groups: the ones Sift files into, plus Duplicates, Cleanup and the home folders.
+    public static func leavesAlone(settings: Settings) -> Set<String> { Scanner.sortedFolderNames(settings).union(reserved) }
 
     /// Plan groups for the folders directly inside `folder`. Reads names only; changes nothing.
     public static func plan(_ folder: URL, settings: Settings = Settings()) -> TidyPlan {

@@ -119,6 +119,27 @@ final class IndexTests: IntelligenceTestCase {
         XCTAssertLessThan(ms, 150, "search took \(Int(ms)) ms")
     }
 
+    func testFolderStatsAndMovedFolder() async throws {
+        let index = SearchIndex(directory: data)
+        let a = try write("a.txt", "Brightwave electricity bill for October", in: dir.appendingPathComponent("paper-era-web"))
+        let b = try write("b.txt", "Brightwave electricity bill for November", in: dir.appendingPathComponent("paper-era-web/src"))
+        let c = try write("c.txt", "Lumen Studio invoice")
+        for u in [a, b, c] { await observe(u, into: index) }
+        let web = dir.appendingPathComponent("paper-era-web")
+        let st = await index.stats(under: web)
+        XCTAssertEqual(st.files, 2)
+        XCTAssertGreaterThan(st.bytes, 0)
+        let to = dir.appendingPathComponent("paper-era/paper-era-web")
+        try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: web, to: to)
+        await index.moved(folder: web, to: to)
+        let moved = await index.stats(under: to), left = await index.stats(under: web)
+        XCTAssertEqual(moved.files, 2)
+        XCTAssertEqual(left.files, 0)
+        let e = await index.entry(for: to.appendingPathComponent("src/b.txt"))
+        XCTAssertNotNil(e)
+    }
+
     func testForgetFolderRemovesRowsAndVectors() async throws {
         let index = SearchIndex(directory: data)
         let keep = try write("keep.txt", "Brightwave electricity bill for October")

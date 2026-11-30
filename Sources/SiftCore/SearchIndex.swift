@@ -292,6 +292,13 @@ public actor SearchIndex {
         invalidate()
     }
 
+    /// A whole folder moved (Tidy): every file indexed inside it follows.
+    public func moved(folder from: URL, to: URL) {
+        let old = from.standardizedFileURL.path, new = to.standardizedFileURL.path
+        let paths = (try? db?.rows("SELECT path FROM files WHERE path LIKE ? ESCAPE '\\'", [.text(Self.likePrefix(old))]) { $0.text(0) }) ?? []
+        for p in paths { moved(from: URL(fileURLWithPath: p), to: URL(fileURLWithPath: new + p.dropFirst(old.count))) }
+    }
+
     /// Writes go straight to SQLite; kept so 0.1 callers still compile.
     public func flush() {}
 
@@ -575,6 +582,15 @@ public actor SearchIndex {
             same = $0.int(0) == st.size && abs($0.double(1) - st.mtime) < 1
         }
         return !same
+    }
+
+    /// Files indexed inside a folder (at any depth) and their size on disk, for Settings → Privacy.
+    public func stats(under folder: URL) -> (files: Int, bytes: Int64) {
+        var out: (files: Int, bytes: Int64) = (0, 0)
+        try? db?.each("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE path LIKE ? ESCAPE '\\'", [.text(Self.likePrefix(folder.standardizedFileURL.path))]) {
+            out = (Int($0.int(0)), Int64($0.int(1)))
+        }
+        return out
     }
 
     public func status() -> IndexStatus {
