@@ -198,6 +198,9 @@ enum Debug {
         case "textsize": m.settings.appearance.textSize = Double(arg) ?? 1
         case "engine": m.settings.engine = arg
         case "dupes": m.pane = .duplicates
+        case "hitches": if arg == "stop" { Hitches.stop() } else { Hitches.start(arg) }
+        case "scroll": Hitches.scroll(ticks: Int(arg) ?? 200)
+        case "bartype": Hitches.type(arg)
         case "dump": dump()
         case "quit": NSApp.terminate(nil)
         default: break

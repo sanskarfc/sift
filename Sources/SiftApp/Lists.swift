@@ -29,8 +29,10 @@ struct SearchChip: Hashable, Identifiable {
         let words = query.lowercased().split(separator: " ").map(String.init)
         let months = Calendar.current.monthSymbols.map { $0.lowercased() }
         let year = words.compactMap { w -> Int? in w.count == 4 ? Int(w).flatMap { (1990...2100).contains($0) ? $0 : nil } : nil }.first
-        let senders = Set(library.compactMap(\.analysis.who))
-        let categories = MainActor.assumeIsolated { Set(AppModel.shared.libraryFolders.map(\.0)) }
+        let (senders, categories) = MainActor.assumeIsolated { () -> (Set<String>, Set<String>) in
+            let m = AppModel.shared
+            return (library.count == m.library.count ? m.librarySenders : Set(library.compactMap(\.analysis.who)), Set(m.libraryFolders.map(\.0)))
+        }
         var usedYear = false
         for w in words where w.count >= 3 {
             if let m = months.firstIndex(where: { $0 == w || $0.prefix(3) == w }) {

@@ -1,0 +1,70 @@
+#!/bin/bash
+# Main-thread hitches while scrolling a 500-file review list and typing in ⌘K, with an xctrace Time Profiler
+# recording of the same stretch. Uses the bench corpus (scripts/bench) and a throwaway app bundle.
+#   scripts/bench-ui [label]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+label="${1:-run}"
+dir="${SIFT_BENCH_DIR:-${TMPDIR:-/tmp}/sift-bench}"
+corpus=$(ls -d "$dir"/corpus-* | head -1)
+scripts/toolchain swift build -c release --scratch-path .build-rel-app --product SiftApp
+bin=$(scripts/toolchain swift build -c release --scratch-path .build-rel-app --show-bin-path)
+app="$dir/SiftUI-$label.app"
+rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$bin/SiftApp" "$app/Contents/MacOS/SiftUI"
+[[ -d "$bin/Sift_SiftCore.bundle" ]] && cp -R "$bin/Sift_SiftCore.bundle" "$app/Contents/Resources/"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>SiftUI</string>
+  <key>CFBundleIdentifier</key><string>dev.sift.bench-ui</string>
+  <key>CFBundleExecutable</key><string>SiftUI</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+</dict></plist>
+PLIST
+codesign -s - --force "$app" >/dev/null 2>&1 || true
+data="$dir/ui-$label"; work="$dir/ui-work"
+pkill -f "$app/Contents/MacOS/SiftUI" 2>/dev/null || true
+rm -rf "$data" "$work"; mkdir -p "$data"; cp -R "$corpus" "$work"
+printf '{"onboarded":true}' > "$data/app.json"
+printf '{"watchedFolders":["%s"]}' "$work" > "$data/settings.json"
+# Outside the data folder: the app watches that folder and would reload on every command.
+cmd="$dir/ui-$label.cmd"; : > "$cmd"; rm -f "$cmd.hitches"
+send() { echo "$1" >> "$cmd"; sleep "${2:-0.5}"; }
+trace="$dir/ui-$label.trace"; rm -rf "$trace"
+if [[ -n "${SIFT_UI_TRACE:-}" ]]; then
+  # Under xctrace Time Profiler (frames come out unsymbolicated on this setup; `sample` can't attach then).
+  scripts/toolchain xctrace record --template 'Time Profiler' --instrument Hangs --time-limit 100s --output "$trace" \
+    --env SIFT_DATA_DIR="$data" --env SIFT_DEBUG="$cmd" --launch -- "$app/Contents/MacOS/SiftUI" >/dev/null 2>&1 &
+  xt=$!
+else
+  open -n --env SIFT_DATA_DIR="$data" --env SIFT_DEBUG="$cmd" ${SIFT_UI_ENV:+--env "$SIFT_UI_ENV"} "$app"
+  xt=""
+fi
+sleep 4
+send "main" 1
+send "hitches reading" 0.3
+pid=$(pgrep -n -f "$app/Contents/MacOS/SiftUI")
+send "read" 8           # cold read of the 500 files; the list fills in as they arrive
+at="${SIFT_UI_SAMPLE_AT:-0}"; sleep "$at"
+if [[ -n "${SIFT_UI_SAMPLE:-}" ]]; then sample "$pid" 10 -file "$dir/ui-$label-reading.sample.txt" >/dev/null 2>&1 || true; else sleep 10; fi
+sleep $((42 - at))
+send "hitches stop" 1
+# SIFT_UI_SAMPLE=1: also `sample` the windows for symbolicated main-thread call trees (it perturbs the timings).
+send "hitches scroll" 0.2
+send "scroll 240" 0
+if [[ -n "${SIFT_UI_SAMPLE:-}" ]]; then sample "$pid" 5 -file "$dir/ui-$label-scroll.sample.txt" >/dev/null 2>&1 || true; else sleep 5; fi
+sleep 1
+send "hitches stop"
+send "hitches typing" 0.2
+send "bartype invoice nimbus electricity bill" 0
+if [[ -n "${SIFT_UI_SAMPLE:-}" ]]; then sample "$pid" 4 -file "$dir/ui-$label-typing.sample.txt" >/dev/null 2>&1 || true; else sleep 4; fi
+sleep 1
+send "hitches stop"
+send "closepanels" 0.5
+send "quit" 1
+[[ -n "$xt" ]] && { wait $xt || true; }
+cat "$cmd.hitches"
+[[ -n "${SIFT_UI_TRACE:-}" ]] && echo "trace: $trace"
