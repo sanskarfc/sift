@@ -4,7 +4,7 @@ export const BREW_CMD = "brew install --cask sift";
 /** Hidden until the Homebrew cask exists (spec §6). */
 export const SHOW_BREW = false;
 /** Set NEXT_PUBLIC_SITE_URL in Vercel once the domain is chosen. */
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://sift.vercel.app").replace(/\/$/, "");
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://siftfiles.vercel.app").replace(/\/$/, "");
 export const BLOB = `${REPO_URL}/blob/main/`;
 export const ISSUES_NEW = `${REPO_URL}/issues/new`;
 export const RELEASES_URL = `${REPO_URL}/releases`;
