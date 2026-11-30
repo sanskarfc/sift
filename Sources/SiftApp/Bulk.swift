@@ -370,7 +370,7 @@ struct PlainRuleField<ByHand: View>: View {
 
     private func pill(_ s: String, value: Bool = false) -> some View {
         Text(s).typo(.name).padding(.horizontal, 8).frame(height: 24)
-            .background(value ? AnyShapeStyle(Theme.accentSoft) : AnyShapeStyle(Color.primary.opacity(0.07)), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).fixedSize()
+            .background(value ? AnyShapeStyle(Theme.accentSoft) : AnyShapeStyle(Color.primary.opacity(0.07)), in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)).fixedSize()
     }
     private func word(_ s: String) -> some View { Text(s).typo(.body).foregroundStyle(.secondary).fixedSize().frame(height: 24) }
 
@@ -402,7 +402,7 @@ struct PlainRuleField<ByHand: View>: View {
             switch r.section {
             case .names:
                 word("Call"); pill(r.value, value: true)
-                Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).frame(height: 24)
+                Image(systemName: "arrow.right").glyph(.mark).foregroundStyle(.secondary).frame(height: 24)
                 if case .callAs(let s) = r.action { pill(s, value: true) }
             case .ignore:
                 word("Never"); pill(r.action == .neverRename ? "rename" : "touch"); word("files"); pill(subject(r.subject, ignore: true)); pill(r.value, value: true)

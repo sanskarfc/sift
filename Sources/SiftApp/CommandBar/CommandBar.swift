@@ -267,15 +267,15 @@ struct CommandBarView: View {
             VStack(spacing: 0) {
                 HStack(spacing: Theme.Space.m) {
                     Image(systemName: raw.hasPrefix(">") ? "command" : raw.hasPrefix("?") || looksLikeQuestion(raw) ? "questionmark.bubble" : "magnifyingglass")
-                        .font(.system(size: 18, weight: .medium)).foregroundStyle(.secondary).frame(width: 24)
+                        .glyph(.large).foregroundStyle(.secondary).frame(width: 24)
                     TextField(L("Search, ask, or run a command"), text: $state.query)
-                        .textFieldStyle(.plain).font(.system(size: 20))
+                        .textFieldStyle(.plain).typo(.field)
                         .focused($focus)
                         .onKeyPress { press in key(press, rows) }
                         .onExitCommand { if state.query.isEmpty { CommandBar.shared.hide() } else { state.query = "" } }
                         .accessibilityLabel(L("Command bar"))
                     Text("esc").typo(.caption).foregroundStyle(.tertiary)
-                        .padding(.horizontal, 6).frame(height: 20).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .padding(.horizontal, 6).frame(height: 20).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
                 }
                 .padding(.horizontal, Theme.Space.l).frame(height: 60)
                 Theme.hairline.frame(height: 0.5)
@@ -413,7 +413,7 @@ private struct BarRowView: View {
 
     private func chip(_ symbol: String) -> some View {
         Image(systemName: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) == nil ? "command" : symbol)
-            .font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
+            .glyph(.small).foregroundStyle(.secondary)
             .frame(width: 22, height: 22)
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
     }

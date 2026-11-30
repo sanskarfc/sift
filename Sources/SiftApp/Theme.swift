@@ -28,7 +28,7 @@ enum Theme {
     static let paper = Color.white
 
     enum Radius {
-        static let thumb: CGFloat = 4, chip: CGFloat = 6, button: CGFloat = 8, control: CGFloat = 10, buttonLarge: CGFloat = 12, card: CGFloat = 14, sheet: CGFloat = 20, hero: CGFloat = 28
+        static let line: CGFloat = 1.5, tag: CGFloat = 3, thumb: CGFloat = 4, chip: CGFloat = 6, button: CGFloat = 8, control: CGFloat = 10, buttonLarge: CGFloat = 12, card: CGFloat = 14, sheet: CGFloat = 20, hero: CGFloat = 28
     }
 
     enum Space {
@@ -48,7 +48,17 @@ enum Theme {
         static let bigNumber = Font.system(size: 44, weight: .semibold, design: .rounded).monospacedDigit()
     }
 
-    enum TypoToken { case display, title, heading, name, body, was, caption, label, count, bigNumber }
+    enum TypoToken { case display, title, heading, name, body, was, caption, label, count, bigNumber, field, answer, badge, key }
+
+    /// Sizes for SF Symbols used as controls and marks. Like type, they scale with the user's text size.
+    enum Glyph {
+        case chevron, mark, small, body, control, large, hero
+        var size: CGFloat { switch self { case .chevron: 8; case .mark: 10; case .small: 12; case .body: 13; case .control: 15; case .large: 18; case .hero: 40 } }
+        var weight: Font.Weight { switch self { case .chevron: .bold; case .mark: .semibold; case .small, .large: .medium; case .body, .control: .regular; case .hero: .light } }
+    }
+
+    /// Field tags drawn on the page itself. The page does not scale with text size, so neither do they.
+    static func tag(small: Bool = false) -> Font { .system(size: small ? 6 : 7.5, weight: .bold) }
 
     /// A type token at the user's text size. `scale` comes from `@ScaledMetric`.
     static func font(_ t: TypoToken, scale: CGFloat) -> Font {
@@ -63,6 +73,10 @@ enum Theme {
         case .label: .system(size: 10 * scale, weight: .semibold)
         case .count: .system(size: 13 * scale, weight: .semibold, design: .rounded).monospacedDigit()
         case .bigNumber: .system(size: 44 * scale, weight: .semibold, design: .rounded).monospacedDigit()
+        case .field: .system(size: 20 * scale)
+        case .answer: .system(size: 15 * scale)
+        case .badge: .system(size: 11 * scale, weight: .semibold, design: .rounded).monospacedDigit()
+        case .key: .system(size: 12 * scale, weight: .medium, design: .rounded)
         }
     }
 
@@ -206,6 +220,7 @@ struct ScaledFont: ViewModifier {
 
 extension View {
     func typo(_ token: Theme.TypoToken) -> some View { modifier(ScaledTypo(token: token)) }
+    func glyph(_ g: Theme.Glyph) -> some View { modifier(ScaledFont(size: g.size, weight: g.weight)) }
 
     func surface(_ kind: Surface, radius: CGFloat, stroke: Bool = true) -> some View {
         modifier(SurfaceModifier(kind: kind, shape: RoundedRectangle(cornerRadius: radius, style: .continuous), stroke: stroke))
@@ -308,10 +323,10 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
+                .modifier(ScaledFont(size: Theme.Glyph.body.size, weight: .medium))
                 .foregroundStyle(hover ? Theme.accent : .secondary)
                 .frame(width: 28, height: 28)
-                .background(Color.primary.opacity(hover ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(Color.primary.opacity(hover ? 0.08 : 0), in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -329,7 +344,7 @@ struct EmptyState<Actions: View>: View {
     @ViewBuilder var actions: Actions
     var body: some View {
         VStack(spacing: Theme.Space.m) {
-            Image(systemName: symbol).font(.system(size: 40, weight: .light)).foregroundStyle(.tertiary)
+            Image(systemName: symbol).glyph(.hero).foregroundStyle(.tertiary)
             Text(title).typo(.title).multilineTextAlignment(.center)
             Text(message).typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             HStack(spacing: Theme.Space.s) { actions }.padding(.top, Theme.Space.s)

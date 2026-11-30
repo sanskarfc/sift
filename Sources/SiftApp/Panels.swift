@@ -92,7 +92,7 @@ struct MenuBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.Space.s) {
-                Image(systemName: "bolt.fill").font(.system(size: 13)).foregroundStyle(model.settings.autoSort ? Theme.accent : .secondary).frame(width: 22)
+                Image(systemName: "bolt.fill").glyph(.body).foregroundStyle(model.settings.autoSort ? Theme.accent : .secondary).frame(width: 22)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Auto-sort").typo(.name)
                     Text(model.settings.autoSort ? model.autoSortDetail : "Off. New files stay where they land.").lineLimit(2).typo(.caption).foregroundStyle(.secondary)
@@ -367,7 +367,7 @@ struct ToastView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { pressed = false; if toasts.current?.id == c.id { toasts.dismiss() } }
                     } label: {
                         Group { if pressed { Image(systemName: "checkmark") } else { Text(b) } }
-                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                            .typo(.name).foregroundStyle(.white)
                             .padding(.horizontal, 12).frame(minWidth: 52, minHeight: 28)
                             .background(Color.white.opacity(0.16), in: Capsule())
                             .contentShape(Rectangle())

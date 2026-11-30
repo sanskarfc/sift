@@ -181,7 +181,7 @@ With Reduce Transparency on, every material becomes `Color(nsColor: .windowBackg
 
 ### Shape, spacing, shadow
 
-- Radii (all `style: .continuous`): 6 chip · 8 button · 10 control and row · 12 large button · 14 card · 20 sheet and panel · 28 onboarding hero. Thumbnails radius 4.
+- Radii (all `style: .continuous`): 1.5 line (field ticks) · 3 tag (labels on the page) · 4 thumb · 6 chip · 8 button · 10 control and row · 12 large button · 14 card · 20 sheet and panel · 28 onboarding hero. Thumbnails radius 4.
 - Spacing scale: 2, 4, 8, 12, 16, 24, 32, 48. Row padding 12 horizontal, 8 vertical. Card padding 16. Window content margins 24.
 - Shadows: `card` black 6%, radius 8, y 2 · `lifted` black 18%, radius 24, y 12 (flying files, dragged items) · `page` black 12%, radius 16, y 6 (document preview). Dark mode: same values, opacity × 1.6.
 - Minimum hit target 28 × 28.
@@ -201,6 +201,15 @@ With Reduce Transparency on, every material becomes `Color(nsColor: .windowBackg
 | `label` | `.system(size: 10, weight: .semibold)` + `.tracking(0.6)` + uppercase | Field labels, section headers |
 | `count` | `.system(size: 13, weight: .semibold, design: .rounded)` + `.monospacedDigit()` | Badges, shelf counts |
 | `bigNumber` | `.system(size: 44, weight: .semibold, design: .rounded)` + `.monospacedDigit()` | Totals on Done screens |
+
+| `field` | `.system(size: 20)` | The command bar's field |
+| `answer` | `.system(size: 15)` | An answer's sentence in Ask |
+| `badge` | `.system(size: 11, weight: .semibold, design: .rounded)` + `.monospacedDigit()` | Counts in capsules and citation marks |
+| `key` | `.system(size: 12, weight: .medium, design: .rounded)` | Key caps |
+
+**Glyphs.** SF Symbols used as controls and marks take one of seven sizes through `.glyph(_:)`, and scale with text size like type: `chevron` 8 bold (disclosure chevrons, small plus and close marks) · `mark` 10 semibold (inline marks, checkbox ticks, arrows) · `small` 12 medium (sidebar and field glyphs) · `body` 13 (row glyphs) · `control` 15 (radios, option glyphs) · `large` 18 medium (the command bar and Settings tabs) · `hero` 40 light (empty states). Field tags drawn on the page use `Theme.tag(small:)` (7.5 or 6 pt bold) and do not scale, because the page does not.
+
+No view writes a font size or a corner radius. The only literals left are sizes derived from a parameter (a glyph that fills a chip of a given size) and the app icon's geometry in section 7.
 
 Serif is for headlines only, at most one per screen. New names are proportional and medium; old names are small and monospaced, so the before and after read differently at a glance. Amounts and dates in lists use `.monospacedDigit()`.
 
@@ -475,6 +484,8 @@ Opens with ⌘I, the Why hover button, or by selecting a row while it is open. 3
 - **All text Sift read:** selectable monospaced text, with `Copy`.
 - Photos show the image, detected scene labels as chips, and a 120 pt map snapshot when a location exists. Audio shows a waveform and the transcript excerpt Sift used.
 - States: loading shows the page with a shimmer band; unreadable shows `Sift could not read this file.` with the reason and `Open in Preview`.
+
+**Where the `What` box goes.** When a heading says what the page is (`INVOICE`), the box is on the heading. When the kind is inferred from phrases in the body, the box goes on the matching line that reads most like words, not on a row of figures: a receipt is evidenced by `Thank you! Visit again`, not by `Sub total 1,415.00`, where a `What` box looks as if it were pointing at the amount. The first match wins ties, and the reason names the phrase used (`It mentions “visit again”.`).
 
 ### 4.6 Search
 
@@ -915,8 +926,8 @@ Five lists of things that are probably no longer needed. Sift only suggests; not
 
 | State | Content |
 |---|---|
-| Looking, first time | `SkeletonRows` (4.0). Header: `Looking through Downloads`. No section titles until Sift knows which sections exist |
-| Looking again | The last list stays, checks included, and is replaced when the new one is ready. Installers found for the first time arrive checked |
+| Looking, first time | `SkeletonRows` (4.0) until the first finder reports something. Then **sections fill in as each finder finishes**: installers, screenshots, not opened and largest as soon as the folders are listed, similar photos last because it reads pixels. Under what has arrived, one quiet line with a small spinner names what is still running: `Still looking: similar photos`. A section title appears only once its finder has found something. Header: `Looking through Downloads` |
+| Looking again | The last list stays, checks included; each section is replaced as its finder reports. Installers found for the first time arrive checked |
 | Ready | As wireframe |
 | Nothing found | `checkmark.circle` glyph, title `Nothing to clean up.`, body `Sift looks for installers you have installed, old screenshots, files you have not opened, the largest files and near-identical photos.` |
 | No folders | title `Add a folder first.`, body `Cleanup looks in the folders Sift sorts.`, button `Add Folder…` |
@@ -926,6 +937,7 @@ Five lists of things that are probably no longer needed. Sift only suggests; not
 | Partial failure | Result card `warn` section as in 4.3 |
 
 - Keys: ↑ ↓ rows · X check · Space Quick Look · ⌘↩ primary action · ⌘⇧R reveal · ⌘R look again.
+- Engine: `Cleanup.report(_:options:onSection:)` calls back once per finder, in display order, empty or not; the app's `CleanupEngine.find` is an `AsyncThrowingStream` of those sections.
 
 ### 4.18 Tidy
 
@@ -1083,6 +1095,9 @@ All movement becomes a 0.2 s cross-fade. Files and folders do not fly: rows and 
 | ⌘O | Open the file |
 | ⌘A, ⌘-click, ⇧-click | Select several files (search, All Files) |
 | ⌘] / ⌘[ | Tidy: send the folder to the next / previous group |
+| ↩ | Duplicates and similar photos: keep the one under the cursor |
+| → ← | History: open or close a batch |
+| ⌫ | History: undo the batch, or put the file back · Tidy: take the folder out of its group |
 | ⌘, | Settings |
 | ⌘. | Stop reading |
 
@@ -1094,6 +1109,7 @@ Every action is also in the menu bar menus (File, Edit, View, Go, Window, Help) 
 - **Evidence:** the page is an image labelled `Page 1 of 3`; each highlight box is a child element (`From: Nimbus Cloud Services`). The field list is the primary, fully equivalent path, so nothing depends on seeing the boxes.
 - **Announcements:** post on scan complete (`148 files read, 3 need a look`), on sort complete, and on undo. The notch toast posts an announcement and its Undo is reachable from the menu bar popover, since the panel never takes focus.
 - **Colour:** field and category colours are always paired with a text label or symbol. Check uses a dot plus words. All text meets 4.5:1; the accent meets it on both appearances.
+- **Rules editor.** Every field says which part of the rule it is (`Name on the page`, `Call it`, `Sender is`, `File under`, `Files in`), and each menu says what it chooses (`Condition: sender is`, `What to do: file under`).
 - **Order.** An action bar is drawn over its list but read after it (`accessibilitySortPriority(-1)`): VoiceOver meets the files before the button that moves them. Decorative glyphs (the Auto-sort bolt, chevrons, arrows) are hidden. A menu chip is one element, not one per glyph inside it. Section checkboxes say what they check (`Include everything in Finance`, `Include group paper-era`). The toolbar search field is labelled.
 - **Checking without changing the Mac.** `SIFT_REDUCE_MOTION`, `SIFT_INCREASE_CONTRAST` and `SIFT_REDUCE_TRANSPARENCY` (and the debug commands `reducemotion`, `contrast`, `reducetransparency`) stand in for the system settings in one instance.
 - **Increase Contrast:** hairlines go to 30% opacity, highlight strokes to 2.5 pt, materials become solid. Route, `Suggested` and `Best shot` chips gain a 1 pt stroke in their text colour.

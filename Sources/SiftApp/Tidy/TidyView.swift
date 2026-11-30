@@ -126,9 +126,9 @@ struct TidyTitle: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(state.root?.lastPathComponent ?? model.folders[0].lastPathComponent).typo(.name)
-                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").glyph(.chevron).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 8).frame(height: 24).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).contentShape(Rectangle())
+                .padding(.horizontal, 8).frame(height: 24).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)).contentShape(Rectangle())
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel(L("Folder to tidy"))
@@ -262,6 +262,11 @@ struct TidyView: View {
             return .handled
         case .return: if let group { state.renaming = group.id; return .handled }
         case .delete, .deleteForward: if let c = state.cursor, group != nil { state.move(c, to: nil); return .handled }
+        default: break
+        }
+        // The Delete key arrives as U+007F, which is not always matched as `.delete`.
+        if press.characters == "\u{7F}" || press.characters == "\u{08}", let c = state.cursor, group != nil { state.move(c, to: nil); return .handled }
+        switch press.key {
         case .space: if let c = state.cursor { QuickLook.shared.toggle(c); return .handled }
         default: break
         }
@@ -321,8 +326,8 @@ private struct TidyShelf: View {
                     TextField(L("Group name"), text: $draft)
                         .textFieldStyle(.plain).typo(.heading)
                         .padding(.horizontal, 8).frame(height: 28).frame(maxWidth: 280)
-                        .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
+                        .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
                         .focused($nameFocus)
                         .onAppear { draft = group.name; nameFocus = true }
                         .onSubmit { commit() }
@@ -332,7 +337,7 @@ private struct TidyShelf: View {
                     Button { state.renaming = group.id } label: {
                         HStack(spacing: 5) {
                             Text(group.name + "/").typo(.heading)
-                            Image(systemName: "pencil").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+                            Image(systemName: "pencil").glyph(.mark).foregroundStyle(.tertiary)
                         }
                         .contentShape(Rectangle())
                     }
@@ -387,10 +392,10 @@ private struct FolderTile: View {
     var body: some View {
         let selected = state.cursor == folder.url
         HStack(spacing: 6) {
-            Image(systemName: "folder").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+            Image(systemName: "folder").glyph(.small).foregroundStyle(.secondary)
             Text(folder.url.lastPathComponent).typo(.name).lineLimit(1)
             if folder.isRepository {
-                Image(systemName: "arrow.triangle.branch").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                Image(systemName: "arrow.triangle.branch").glyph(.mark).foregroundStyle(.secondary)
                     .help(L("Git repository. It moves as one.")).accessibilityLabel(L("Git repository"))
             }
         }

@@ -197,7 +197,7 @@ struct PrivacyTab: View {
             Text(L("Forget a file")).labelStyle()
             SettingsCard {
                 HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Image(systemName: "magnifyingglass").glyph(.small).foregroundStyle(.secondary)
                     TextField(L("Find a file Sift has read"), text: $find).textFieldStyle(.plain).typo(.body)
                 }
                 .padding(.horizontal, Theme.Space.l).frame(height: 40)

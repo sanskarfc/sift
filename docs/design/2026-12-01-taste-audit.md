@@ -136,6 +136,38 @@ Left: rule fields in the Rules editor expose a value but no label (`Nimbus Cloud
 - On the Daily Basket sample receipt the `What` box lands on `Sub total` and the `From` box covers half the shop name. Evidence geometry, engine side.
 - An isolated instance reports the second opinion as `Running`: it found something already listening on 127.0.0.1:8009 on this Mac.
 
+## Round 3 · after the perf merge (branch `ux/sweep`)
+
+### Token sweep
+
+About 55 literal font sizes and 38 literal corner radii in views are now tokens. Symbols get a seven-step glyph scale (`.glyph(.chevron … .hero)`) that scales with text size, which they did not before. Four type tokens were added (`field`, `answer`, `badge`, `key`) and two radii (`line`, `tag`). Sizes that were one point apart were folded together on purpose: 7, 8 and 9 pt chevrons are all 8; 5 and 6 pt radii are 6; 7 and 8 are 8. What is left is by design: two glyphs sized from a parameter, and the app icon's geometry. Checked on screen in Review, Ask, Rules, the command bar, Settings and the sheets; nothing moved that I could see, but I did not diff pixels.
+
+### Cleanup streams
+
+`Cleanup.report` takes an `onSection` callback, called once per finder in display order, empty or not. `CleanupEngine.find` is now a stream of sections, and the pane fills in as they arrive, with one line under the list naming what is still running. A core test covers the callback (order, empty sections, switched-off finders, same result with and without it).
+
+On the synthetic folders a whole look takes under half a second, so on screen the sections arrive nearly together: one captured frame shows three sections with `Still looking: similar photos` beneath them. The benefit on a real, large folder is expected but not measured here.
+
+Fixed on the way: since round 2, installers were no longer checked for the user on a first look (the "already known" set was computed after the list was replaced).
+
+### The three "seen, not fixed" items
+
+- **Rules editor:** every field and menu now has a label (`Name on the page`, `Call it`, `Sender is`, `Condition: sender is`, `What to do: file under`). Read back from the AX tree.
+- **Settings › Shortcuts:** lists ↩ (keep this one), → ← and ⌫ for History, and describes ⌘↩ as the pane's main action.
+- **`What` box on `Sub total`:** not a geometry bug. The kind was inferred from body phrases and the box went on whichever phrase came first in the list. It now goes on the matching line with the fewest digits, so the sample receipt's box is on `Thank you! Visit again`. Kinds and names are unchanged; only the box and its reason move. The other half of that note, the `From` box covering half the shop name, is untouched.
+
+### Re-checked from round 2
+
+| Item | Result |
+|---|---|
+| Finder panel | Name has the row's width, doubt chip under it, `Sort` disabled at zero. |
+| Bulk sheets | `Rename` and `Move` (disabled) at zero. |
+| ⌘↩ with a result in the bar | ⌘↩ sorted 7 of 8; with `7 files sorted` showing, X then ⌘↩ sorted the last one. |
+| History ⌫ | **Was broken.** The Delete key was not matched as `.delete`. It is now matched by character: ⌫ on a batch undid 7 files, ⌫ on a file put it back. Tidy had the same fault and the same fix. |
+| Reading order | In Review the row precedes `7 files sorted`, `Undo` and `Sort` in the AX tree. |
+
+The command bar oddity from round 2 (`nimbus` returning photos) did not reproduce on this branch.
+
 ## Latency perception
 
 Measured by eye on synthetic folders, so small numbers. Reading eight files resolves in well under a second per file with rows shimmering in place: good, honest, no change. Sort is optimistic already (flights start at once, moves run alongside). Ask answered in under 200 ms on 15 indexed files, faster than its skeleton can be seen. Cleanup and Tidy were the two places that blocked on the engine with a spinner; both now show their own list or skeleton rows instead. Nothing here was verified at 5,000 files; the perf track owns that.

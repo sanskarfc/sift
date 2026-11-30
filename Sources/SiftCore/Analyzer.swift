@@ -226,10 +226,18 @@ public enum Analyzer {
         }
         a.alternatives += whoCands.dropFirst().prefix(3).map { Evidence(field: .who, text: $0.text, page: $0.line.page, box: $0.line.box) }
 
-        if let hit = kindHit, let l = x.lines.first(where: { $0.text.lowercased().contains(hit) }) {
-            a.evidence.append(Evidence(field: .kind, text: l.text, page: l.page, box: l.box))
-            let isTitle = largestLines(x, count: 4).contains(l)
-            a.reasons.append(isTitle ? "The word \(l.text.trimmingCharacters(in: .whitespaces).uppercased()) is a heading on the page." : "It mentions \u{201C}\(hit)\u{201D}.")
+        if let first = kindHit {
+            // Several phrases can say what a page is. The box goes on the line that reads most like words: a kind box on
+            // "Sub total 1,415.00" looks like it is pointing at the amount. The first hit wins ties, so a heading stays.
+            let phrases = [first] + (signals.first { $0.kind == a.kind }?.phrases ?? []).filter { $0 != first }
+            let found = phrases.compactMap { p in x.lines.first { $0.text.lowercased().contains(p) }.map { (phrase: p, line: $0) } }
+            func digits(_ t: String) -> Int { t.reduce(0) { $0 + ($1.isNumber ? 1 : 0) } }
+            if let pick = found.min(by: { digits($0.line.text) < digits($1.line.text) }) {
+                let l = pick.line
+                a.evidence.append(Evidence(field: .kind, text: l.text, page: l.page, box: l.box))
+                let isTitle = largestLines(x, count: 4).contains(l)
+                a.reasons.append(isTitle ? "The word \(l.text.trimmingCharacters(in: .whitespaces).uppercased()) is a heading on the page." : "It mentions \u{201C}\(pick.phrase)\u{201D}.")
+            }
         }
 
         let needsTitle: Set<DocKind> = [.document, .scan, .screenshot, .report, .letter, .contract, .itinerary, .resume, .spreadsheet, .presentation, .tax]

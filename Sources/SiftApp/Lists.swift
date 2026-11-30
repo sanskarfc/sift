@@ -109,7 +109,7 @@ struct SearchResults: View {
         if EngineHub.ask.isAvailable, looksLikeQuestion(q) {
             Button { CommandBar.shared.hide(); model.ask(q) } label: {
                 HStack(spacing: Theme.Space.m) {
-                    Image(systemName: "questionmark.bubble").font(.system(size: 14)).foregroundStyle(Theme.accent).frame(width: 34)
+                    Image(systemName: "questionmark.bubble").glyph(.body).foregroundStyle(Theme.accent).frame(width: 34)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Ask “%@”", q)).typo(.name).lineLimit(1)
                         Text(L("Sift answers from your files and shows where the answer came from.")).typo(.caption).foregroundStyle(.secondary)
@@ -133,7 +133,7 @@ struct SearchResults: View {
                             Button { remove(chip) } label: {
                                 HStack(spacing: 5) {
                                     Text(chip.label).typo(.caption)
-                                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+                                    Image(systemName: "xmark").glyph(.chevron).foregroundStyle(.secondary)
                                 }
                                 .padding(.horizontal, 9).frame(height: 24)
                                 .background(Theme.accentSoft, in: Capsule())
@@ -192,7 +192,7 @@ struct SearchResults: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "plus").font(.system(size: 8, weight: .bold))
+                Image(systemName: "plus").glyph(.chevron)
                 Text("Filter").typo(.caption)
             }
             .foregroundStyle(.secondary).padding(.horizontal, 9).frame(height: 24)
@@ -315,6 +315,13 @@ struct HistoryView: View {
         let all = order
         guard !all.isEmpty else { return .ignored }
         let i = all.firstIndex { $0.id == cursor }
+        // The Delete key arrives as U+007F, which is not always matched as `.delete`.
+        if press.characters == "\u{7F}" || press.characters == "\u{08}" {
+            guard let i else { return .ignored }
+            if let m = all[i].move { if !m.undone { model.putBack(m) } }
+            else if all[i].batch.isUndone { model.redo(batch: all[i].batch.id) } else { model.undo(batch: all[i].batch.id) }
+            return .handled
+        }
         switch press.key {
         case .downArrow: cursor = all[i.map { min($0 + 1, all.count - 1) } ?? 0].id; return .handled
         case .upArrow: cursor = all[i.map { max($0 - 1, 0) } ?? 0].id; return .handled
@@ -398,8 +405,8 @@ struct HistoryView: View {
                 Text(b.date.formatted(date: .omitted, time: .shortened)).typo(.caption).foregroundStyle(.secondary).monospacedDigit().frame(width: 62, alignment: .leading).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
-                        if b.origin == .auto { Image(systemName: "bolt.fill").font(.system(size: 10)).foregroundStyle(Theme.accent) }
-                        if b.origin == .cli { Image(systemName: "terminal").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.accent).help("Done through the sift command or an MCP agent") }
+                        if b.origin == .auto { Image(systemName: "bolt.fill").glyph(.mark).foregroundStyle(Theme.accent) }
+                        if b.origin == .cli { Image(systemName: "terminal").glyph(.mark).foregroundStyle(Theme.accent).help("Done through the sift command or an MCP agent") }
                         Text(title(b)).typo(.name).strikethrough(b.isUndone, color: .secondary).foregroundStyle(b.isUndone ? .secondary : .primary)
                     }
                     if b.origin != .duplicates {
@@ -413,7 +420,7 @@ struct HistoryView: View {
                 } else {
                     Button("Undo") { model.undo(batch: b.id) }.buttonStyle(QuietButtonStyle())
                 }
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.tertiary).rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 16, height: 28).accessibilityHidden(true)
+                Image(systemName: "chevron.right").glyph(.mark).foregroundStyle(.tertiary).rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 16, height: 28).accessibilityHidden(true)
             }
             .padding(Theme.Space.m)
             .background { if cursor == "b:\(b.id)" { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accentSoft).padding(Theme.Space.xs) } }
@@ -542,7 +549,7 @@ struct DuplicatesView: View {
                         ForEach(Array(set.members.enumerated()), id: \.element.url) { i, m in
                             let keep = i == set.keep
                             HStack(spacing: Theme.Space.m) {
-                                Image(systemName: keep ? "largecircle.fill.circle" : "circle").font(.system(size: 15)).foregroundStyle(keep ? Theme.accent : .secondary).frame(width: 28, height: 28)
+                                Image(systemName: keep ? "largecircle.fill.circle" : "circle").glyph(.control).foregroundStyle(keep ? Theme.accent : .secondary).frame(width: 28, height: 28)
                                 Thumb(url: m.url, width: 26, height: 34)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(m.url.lastPathComponent).font(keep ? Theme.Typo.name : Theme.Typo.body).lineLimit(1).truncationMode(.middle)
@@ -772,7 +779,7 @@ private struct RuleRow: View {
                 sentence
                 Spacer(minLength: Theme.Space.s)
                 if hover {
-                    Image(systemName: "line.3.horizontal").font(.system(size: 11)).foregroundStyle(.tertiary).help("Drag to reorder. The first matching rule wins.")
+                    Image(systemName: "line.3.horizontal").glyph(.small).foregroundStyle(.tertiary).help("Drag to reorder. The first matching rule wins.").accessibilityHidden(true)
                     IconButton(symbol: "trash", help: "Delete rule", action: delete)
                 }
                 Toggle("Enabled", isOn: $rule.enabled).toggleStyle(.switch).controlSize(.mini).labelsHidden()
@@ -797,20 +804,21 @@ private struct RuleRow: View {
         switch rule.section {
         case .names:
             word("Call")
-            InlineField(text: $rule.value, placeholder: "name on the page")
-            Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-            InlineField(text: actionText, placeholder: "short name")
+            InlineField(text: $rule.value, placeholder: "name on the page", label: "Name on the page")
+            Image(systemName: "arrow.right").glyph(.mark).foregroundStyle(.secondary).accessibilityHidden(true)
+            InlineField(text: actionText, placeholder: "short name", label: "Call it")
         case .routes:
             word("When")
             subjectMenu([.from, .kind, .category, .nameContains, .textContains, .amountOver, .amountUnder, .olderThanDays])
-            InlineField(text: $rule.value, placeholder: placeholder)
+            InlineField(text: $rule.value, placeholder: placeholder, label: label(rule.subject).capitalizedFirst)
             Menu {
                 Button("file under") { rule.action = .fileUnder(rule.folder) }
                 Button("name with") { rule.action = .nameWith("{who} {what} {date}") }
                 Button("move to Trash") { rule.action = .moveToTrash }
             } label: { pill(actionLabel) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            if case .moveToTrash = rule.action {} else { InlineField(text: actionText, placeholder: "Work/Clients") }
+            .accessibilityElement(children: .combine).accessibilityLabel("What to do: \(actionLabel)")
+            if case .moveToTrash = rule.action {} else { InlineField(text: actionText, placeholder: "Work/Clients", label: actionLabel.capitalizedFirst) }
         case .ignore:
             word("Never")
             Menu {
@@ -818,9 +826,10 @@ private struct RuleRow: View {
                 Button("rename") { rule.action = .neverRename }
             } label: { pill(rule.action == .neverRename ? "rename" : "touch") }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityElement(children: .combine).accessibilityLabel("Never \(rule.action == .neverRename ? "rename" : "touch")")
             word("files")
             subjectMenu([.inFolder, .from, .kind, .nameContains])
-            InlineField(text: $rule.value, placeholder: placeholder)
+            InlineField(text: $rule.value, placeholder: placeholder, label: "Files \(label(rule.subject))")
         }
     }
 
@@ -864,10 +873,10 @@ private struct RuleRow: View {
     private func pill(_ s: String) -> some View {
         HStack(spacing: 4) {
             Text(s).typo(.name)
-            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+            Image(systemName: "chevron.down").glyph(.chevron).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 8).frame(height: 24)
-        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -876,6 +885,7 @@ private struct RuleRow: View {
             ForEach(options, id: \.self) { s in Button(label(s)) { rule.subject = s } }
         } label: { pill(label(rule.subject)) }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .accessibilityElement(children: .combine).accessibilityLabel("Condition: \(label(rule.subject))")
     }
 
     private func label(_ s: Rule.Subject) -> String {
@@ -895,15 +905,22 @@ private struct RuleRow: View {
 struct InlineField: View {
     @Binding var text: String
     let placeholder: String
+    /// What the field is, for VoiceOver: a value alone ("Nimbus") does not say which part of the rule it is.
+    var label: String? = nil
     @FocusState private var focus: Bool
     var body: some View {
         TextField(placeholder, text: $text)
+            .accessibilityLabel(label ?? placeholder)
             .textFieldStyle(.plain).typo(.name)
             .padding(.horizontal, 8).frame(height: 24)
             .frame(minWidth: 60, maxWidth: 220)
             .fixedSize(horizontal: true, vertical: false)
-            .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(focus ? Theme.accent : .clear, lineWidth: 1.5))
+            .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).strokeBorder(focus ? Theme.accent : .clear, lineWidth: 1.5))
             .focused($focus)
     }
+}
+
+extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

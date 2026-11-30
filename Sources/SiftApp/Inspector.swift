@@ -52,8 +52,8 @@ struct EvidencePage: View {
                     if onPick != nil {
                         ForEach(Array(pickLines.filter { $0.page == page && $0.box != nil }.enumerated()), id: \.offset) { _, line in
                             let r = rect(line.box ?? .zero, in: g.size)
-                            RoundedRectangle(cornerRadius: 3).fill(Theme.accent.opacity(0.10))
-                                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.accent.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                            RoundedRectangle(cornerRadius: Theme.Radius.tag).fill(Theme.accent.opacity(0.10))
+                                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tag).strokeBorder(Theme.accent.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                                 .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
                                 .onTapGesture { onPick?(line.text) }
                                 .help(line.text)
@@ -72,11 +72,11 @@ struct EvidencePage: View {
                     }
                     if let cite {
                         let r = rect(cite, in: g.size)
-                        RoundedRectangle(cornerRadius: 3).fill(Theme.accent.opacity(0.18))
-                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.accent, lineWidth: contrast == .increased ? 2.5 : 2))
+                        RoundedRectangle(cornerRadius: Theme.Radius.tag).fill(Theme.accent.opacity(0.18))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tag).strokeBorder(Theme.accent, lineWidth: contrast == .increased ? 2.5 : 2))
                             .overlay(alignment: .topLeading) {
-                                Text(L("Cited")).font(.system(size: 7, weight: .bold)).tracking(0.4).textCase(.uppercase).foregroundStyle(Theme.onAccent)
-                                    .padding(.horizontal, 3).frame(height: 10).background(Theme.accent, in: RoundedRectangle(cornerRadius: 3)).fixedSize()
+                                Text(L("Cited")).font(Theme.tag(small: true)).tracking(0.4).textCase(.uppercase).foregroundStyle(Theme.onAccent)
+                                    .padding(.horizontal, 3).frame(height: 10).background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.Radius.tag)).fixedSize()
                                     .offset(y: r.minY < 14 ? r.height + 2 : -12)
                             }
                             .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
@@ -103,8 +103,8 @@ struct EvidencePage: View {
             .onEnded { _ in withAnimation(Theme.Motion.snap) { pinchBase = min(4, max(1, pinchBase * pinchLive)); pinchLive = 1 } })
         .onTapGesture(count: 2) { withAnimation(Theme.Motion.glide) { pinchBase = pinchBase > 1 ? 1 : 2 } }
         .onChange(of: page) { _, _ in pinchBase = 1 }
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.black.opacity(0.10), lineWidth: 0.5))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).strokeBorder(Color.black.opacity(0.10), lineWidth: 0.5))
         .pageShadow()
         .animation(Theme.Motion.glide, value: zoom)
         .animation(Theme.Motion.glide, value: cite)
@@ -153,18 +153,18 @@ private struct EvidenceBox: View {
     var body: some View {
         let color = Theme.color(field)
         let on = !animate
-        RoundedRectangle(cornerRadius: 3, style: .continuous)
+        RoundedRectangle(cornerRadius: Theme.Radius.tag, style: .continuous)
             .fill(color.opacity((fill || on) ? (state == .lit ? 0.30 : 0.16) : 0))
             .overlay {
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.Radius.tag, style: .continuous)
                     .trim(from: 0, to: on ? 1 : trim)
                     .stroke(color, lineWidth: state == .lit ? max(2, strokeWidth) : strokeWidth)
             }
             .overlay(alignment: tag == .side ? .trailing : tag == .above ? .topTrailing : .bottomTrailing) {
-                Text(Theme.label(field)).font(.system(size: small ? 6 : 7.5, weight: .bold)).tracking(0.4).textCase(.uppercase)
+                Text(Theme.label(field)).font(Theme.tag(small: small)).tracking(0.4).textCase(.uppercase)
                     .foregroundStyle(.white)
                     .padding(.horizontal, small ? 3 : 4).padding(.vertical, 1.5)
-                    .background(color, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    .background(color, in: RoundedRectangle(cornerRadius: Theme.Radius.tag, style: .continuous))
                     .fixedSize()
                     .scaleEffect((tagShown || on) ? 1 : 0.4, anchor: tag == .side ? .leading : .trailing)
                     .opacity((tagShown || on) && state != .dim ? 1 : 0)
@@ -291,7 +291,7 @@ struct InspectorView: View {
                 }
                 HStack(spacing: Theme.Space.s) {
                     HStack(spacing: 5) {
-                        Image(systemName: Theme.symbol(a.kind)).font(.system(size: 10, weight: .medium))
+                        Image(systemName: Theme.symbol(a.kind)).glyph(.mark)
                         Text(a.kind.label).typo(.caption)
                     }
                     .foregroundStyle(.secondary).padding(.horizontal, 7).frame(height: 20)
@@ -386,7 +386,7 @@ struct InspectorView: View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             Button { withAnimation(Theme.Motion.glide) { open.wrappedValue.toggle() } } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open.wrappedValue ? 90 : 0)).foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.right").glyph(.chevron).rotationEffect(.degrees(open.wrappedValue ? 90 : 0)).foregroundStyle(.tertiary)
                     Text(title).typo(.body)
                     Spacer()
                 }
@@ -419,13 +419,13 @@ struct InspectorView: View {
         return VStack(alignment: .leading, spacing: 3) {
             HStack {
                 HStack(spacing: 5) {
-                    RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 3, height: 9)
+                    RoundedRectangle(cornerRadius: Theme.Radius.line).fill(color).frame(width: 3, height: 9)
                     Text(Theme.label(f)).labelStyle()
                 }
                 Spacer()
                 HStack(spacing: 2) {
                     ForEach(0..<3, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 1).fill(i < bars ? (bars == 1 ? Theme.warn : color) : Color.primary.opacity(0.12)).frame(width: 4, height: 10)
+                        RoundedRectangle(cornerRadius: Theme.Radius.line).fill(i < bars ? (bars == 1 ? Theme.warn : color) : Color.primary.opacity(0.12)).frame(width: 4, height: 10)
                     }
                 }
                 .accessibilityLabel(["Not found", "Low confidence", "Medium confidence", "High confidence"][bars])
@@ -434,7 +434,7 @@ struct InspectorView: View {
                 TextField(Theme.label(f), text: $draft)
                     .textFieldStyle(.plain).typo(.body)
                     .padding(.horizontal, 8).frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
                     .focused($fieldFocus)
                     .onSubmit { commit() }
                     .onExitCommand { editingField = nil }
@@ -454,7 +454,7 @@ struct InspectorView: View {
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(color.opacity(lit ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(color.opacity(lit ? 0.10 : 0), in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
         .padding(.horizontal, -8).padding(.vertical, -6)
         .contentShape(Rectangle())
         .onHover { h in withAnimation(Theme.Motion.snap) { model.hoverField = h ? f : (model.hoverField == f ? nil : model.hoverField) } }
@@ -536,7 +536,7 @@ struct HoverRowStyle: ButtonStyle {
     @State private var hover = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(Color.primary.opacity(configuration.isPressed ? 0.12 : hover ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background(Color.primary.opacity(configuration.isPressed ? 0.12 : hover ? 0.06 : 0), in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             .onHover { hover = $0 }
     }
 }

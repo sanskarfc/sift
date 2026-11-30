@@ -183,7 +183,7 @@ private struct TokenView: View {
         let label = (Text(token.text) + Text(suffix).foregroundColor(.secondary))
             .lineLimit(1)
             .fixedSize()
-            .background { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(color.opacity(lit ? 0.16 : 0)).padding(.horizontal, -2).padding(.vertical, -1.5) }
+            .background { RoundedRectangle(cornerRadius: Theme.Radius.thumb, style: .continuous).fill(color.opacity(lit ? 0.16 : 0)).padding(.horizontal, -2).padding(.vertical, -1.5) }
             .overlay(alignment: .bottom) { Capsule().fill(color).frame(height: 2).offset(y: 2.5).opacity(underline ? 1 : 0) }
             .contentShape(Rectangle())
         Group {

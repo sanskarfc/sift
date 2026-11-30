@@ -155,11 +155,11 @@ struct Checkbox: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
                     .fill(on || mixed ? Theme.accent : Color.clear)
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
                     .strokeBorder(on || mixed ? Color.clear : Color.primary.opacity(0.28), lineWidth: 1.2)
-                Image(systemName: mixed && !on ? "minus" : "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Theme.onAccent)
+                Image(systemName: mixed && !on ? "minus" : "checkmark").glyph(.mark).foregroundStyle(Theme.onAccent)
                     .opacity(on || mixed ? 1 : 0).scaleEffect(on || mixed ? 1 : 0.4)
             }
             .frame(width: 16, height: 16)
@@ -202,7 +202,7 @@ struct NameEditor: View {
         .onChange(of: focus) { was, now in if was && !now { commit(draft) } }
         .typo(.name)
         .padding(.horizontal, 6).frame(height: 24)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
         .onAppear {
             focus = true
             // Select the whole stem once the field editor is in place.
@@ -243,7 +243,7 @@ struct DestinationMenu: View {
                 } else {
                     CategoryChip(name: proposal.folderLabel)
                 }
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.up.chevron.down").glyph(.chevron).foregroundStyle(.tertiary)
             }
             .frame(height: 28).contentShape(Rectangle())
         }
@@ -459,7 +459,7 @@ struct ReviewView: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(Theme.Motion.glide) { scan.showLeftAlone.toggle() } } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary).rotationEffect(.degrees(scan.showLeftAlone ? 90 : 0))
+                    Image(systemName: "chevron.right").glyph(.chevron).foregroundStyle(.tertiary).rotationEffect(.degrees(scan.showLeftAlone ? 90 : 0))
                     Text("Left alone").labelStyle()
                     Spacer()
                     Text("\(scan.leftAlone.count)").typo(.count).foregroundStyle(.secondary)
@@ -679,12 +679,12 @@ struct FlightView: View {
                             .frame(width: 34, height: 44).offset(x: CGFloat(i - 1) * 5, y: CGFloat(1 - i) * 4).rotationEffect(.degrees(Double(i - 1) * 5))
                     }
                     Thumb(url: flight.id, kind: flight.kind).offset(x: 5, y: -4).rotationEffect(.degrees(5))
-                    Text("+\(flight.stack)").font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.onAccent)
+                    Text("+\(flight.stack)").typo(.badge).monospacedDigit().foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 6).frame(height: 18).background(Theme.accent, in: Capsule()).offset(x: 22, y: -24)
                 }
             } else if let name = flight.folder {
                 HStack(spacing: 6) {
-                    Image(systemName: "folder.fill").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
+                    Image(systemName: "folder.fill").glyph(.small).foregroundStyle(Theme.accent)
                     Text(name).typo(.name).lineLimit(1)
                 }
                 .padding(.horizontal, Theme.Space.m).frame(height: 36)

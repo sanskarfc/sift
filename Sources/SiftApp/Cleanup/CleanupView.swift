@@ -63,25 +63,42 @@ struct CleanupResult: Equatable {
     func unique(_ list: [CleanupItem]) -> [CleanupItem] { var seen = Set<URL>(); return list.filter { seen.insert($0.url).inserted } }
     func section(_ s: CleanupSection) -> [CleanupItem] { items.filter { $0.section == s } }
 
+    /// Finders that have not reported yet in the look that is running.
+    @Published var pending: Set<CleanupSection> = []
+
     func look() {
         let m = AppModel.shared
         guard phase != .looking, phase != .working, !m.folders.isEmpty else { return }
         // What was found last time stays on screen while Sift looks again (4.0: never blank a list to refresh it).
         result = nil
+        pending = Set(CleanupSection.allCases)
         withAnimation(Theme.Motion.fade) { phase = .looking }
         let hidden = Set(m.prefs.cleanupHidden), months = m.settings.sorting.unopenedMonths, folders = m.folders
         Task {
             do {
-                let found = try await EngineHub.cleanup.find(in: folders, unopenedMonths: months).filter { !hidden.contains($0.url.path) }
+                // Each section lands as its finder finishes: the quick ones at once, the photo comparison last.
+                for try await finding in EngineHub.cleanup.find(in: folders, unopenedMonths: months) {
+                    let found = finding.items.filter { !hidden.contains($0.url.path) }
+                    let known = Set(items.map(\.url))
+                    withAnimation(Theme.Motion.glide) {
+                        items.removeAll { $0.section == finding.section }
+                        items += found
+                        // Only installers are checked for the user, and only when first seen: the app is provably installed.
+                        if finding.section == .installers { checked.formUnion(found.map(\.url).filter { !known.contains($0) }) }
+                        if finding.section == .similarPhotos {
+                            keep = Dictionary(found.filter { $0.best }.compactMap { i in i.set.map { ($0, i.url) } }, uniquingKeysWith: { a, _ in a })
+                        }
+                        pending.remove(finding.section)
+                    }
+                }
                 withAnimation(Theme.Motion.glide) {
-                    items = found
-                    // Only installers are checked for the user: the app is provably installed.
-                    let known = Set(items.map(\.url)), kept = checked
-                    checked = Set(found.filter { $0.section == .installers && !known.contains($0.url) }.map(\.url)).union(kept.intersection(found.map(\.url)))
-                    keep = Dictionary(found.filter { $0.best }.compactMap { i in i.set.map { ($0, i.url) } }, uniquingKeysWith: { a, _ in a })
+                    // A section the engine never reported (a finder switched off) keeps nothing stale.
+                    items.removeAll { pending.contains($0.section) }
+                    checked.formIntersection(items.map(\.url)); checked.subtract(keep.values)
+                    pending = []
                     phase = .ready
                 }
-            } catch { phase = .failed(error.localizedDescription) }
+            } catch { pending = []; phase = .failed(error.localizedDescription) }
         }
     }
 
@@ -185,6 +202,7 @@ struct CleanupView: View {
             } else if state.phase == .done, let r = state.result, state.items.isEmpty || !r.failures.isEmpty {
                 resultCard(r).transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if (state.phase == .looking || state.phase == .idle) && state.items.isEmpty {
+                // Nothing has reported yet, or everything so far came back empty: plain rows, no promises about sections.
                 SkeletonRows(label: L("Looking for things you no longer need")).listColumn()
             } else if state.items.isEmpty {
                 EmptyState(symbol: "checkmark.circle", title: L("Nothing to clean up."),
@@ -216,6 +234,7 @@ struct CleanupView: View {
                             ForEach(state.section(s)) { CleanupRow(item: $0).id($0.id) }
                         }
                     }
+                    stillLooking
                 }
                 .padding(.horizontal, Theme.Space.m).padding(.top, 64).padding(.bottom, 84)
                 .listColumn()
@@ -227,6 +246,20 @@ struct CleanupView: View {
         .onAppear { listFocus = true }
         .overlay(alignment: .top) { shelf }
         .overlay(alignment: .bottom) { actionBar }
+    }
+
+    /// While finders are still running: one quiet line that says which, under whatever has already arrived.
+    @ViewBuilder private var stillLooking: some View {
+        let waiting = CleanupSection.allCases.filter { state.pending.contains($0) && (state.filter == nil || state.filter == $0) }
+        if state.phase == .looking, !waiting.isEmpty {
+            HStack(spacing: Theme.Space.s) {
+                ProgressView().controlSize(.small)
+                Text(L("Still looking: %@", ListFormatter.localizedString(byJoining: waiting.map { $0.short.lowercased() }))).typo(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.l).padding(.bottom, Theme.Space.s)
+            .transition(.opacity)
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private func keys(_ press: KeyPress) -> KeyPress.Result {
@@ -256,7 +289,7 @@ struct CleanupView: View {
                     let rows = state.section(s), active = state.filter == s
                     Button { withAnimation(Theme.Motion.snap) { state.filter = active ? nil : s } } label: {
                         HStack(spacing: Theme.Space.s) {
-                            Image(systemName: s.symbol).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
+                            Image(systemName: s.symbol).glyph(.small).foregroundStyle(.secondary)
                                 .frame(width: 22, height: 22).background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
                             Text(s.short).typo(.name)
                             Text("\(rows.count) · \(byteText(rows.reduce(0) { $0 + $1.size }))").typo(.count).foregroundStyle(.secondary).contentTransition(.numericText())
@@ -292,7 +325,7 @@ struct CleanupView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(L("Not opened in %d months", model.settings.sorting.unopenedMonths)).labelStyle()
-                        Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary).accessibilityHidden(true)
+                        Image(systemName: "chevron.down").glyph(.chevron).foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
@@ -377,7 +410,7 @@ private struct CleanupRow: View {
         HStack(spacing: Theme.Space.m) {
             if inSet {
                 Button { state.keepShot(item) } label: {
-                    Image(systemName: keeping ? "largecircle.fill.circle" : "circle").font(.system(size: 15)).foregroundStyle(keeping ? Theme.accent : .secondary).frame(width: 28, height: 28).contentShape(Rectangle())
+                    Image(systemName: keeping ? "largecircle.fill.circle" : "circle").glyph(.control).foregroundStyle(keeping ? Theme.accent : .secondary).frame(width: 28, height: 28).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help(L("Keep this one")).accessibilityLabel(keeping ? L("Kept") : L("Keep this one"))
             } else {

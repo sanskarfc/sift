@@ -144,31 +144,37 @@ struct LiveIndex: IndexPrivacy {
 struct LiveCleanup: CleanupEngine {
     var isAvailable: Bool { true }
 
-    func find(in folders: [URL], unopenedMonths: Int) async throws -> [CleanupItem] {
-        let s = await EngineHub.settings()
-        var options = CleanupOptions(settings: s.sorting)
-        options.unopenedMonths = unopenedMonths
-        let report = await Task.detached(priority: .userInitiated) { Cleanup.report(folders, options: options) }.value
-        var out: [CleanupItem] = [], kept = Set<String>()
-        for section in report.sections {
-            let mine: CleanupSection = switch section.kind {
-            case .installers: .installers
-            case .oldScreenshots: .screenshots
-            case .unopened: .unopened
-            case .largest: .largest
-            case .similarPhotos: .similarPhotos
-            }
-            for i in section.items {
-                out.append(CleanupItem(url: i.url, section: mine, size: Int64(i.size), reason: i.reason, set: i.keep))
-                // The shot Sift keeps is shown in its set, marked, and never checked.
-                if let keep = i.keep, kept.insert(keep).inserted {
-                    let u = URL(fileURLWithPath: keep)
-                    let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                    out.append(CleanupItem(url: u, section: .similarPhotos, size: Int64(size), reason: L("Sift keeps this one"), set: keep, best: true))
+    func find(in folders: [URL], unopenedMonths: Int) -> AsyncThrowingStream<CleanupFinding, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task.detached(priority: .userInitiated) {
+                let s = await EngineHub.settings()
+                var options = CleanupOptions(settings: s.sorting)
+                options.unopenedMonths = unopenedMonths
+                var kept = Set<String>()
+                _ = Cleanup.report(folders, options: options) { section in
+                    let mine: CleanupSection = switch section.kind {
+                    case .installers: .installers
+                    case .oldScreenshots: .screenshots
+                    case .unopened: .unopened
+                    case .largest: .largest
+                    case .similarPhotos: .similarPhotos
+                    }
+                    var out: [CleanupItem] = []
+                    for i in section.items {
+                        out.append(CleanupItem(url: i.url, section: mine, size: Int64(i.size), reason: i.reason, set: i.keep))
+                        // The shot Sift keeps is shown in its set, marked, and never checked.
+                        if let keep = i.keep, kept.insert(keep).inserted {
+                            let u = URL(fileURLWithPath: keep)
+                            let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                            out.append(CleanupItem(url: u, section: .similarPhotos, size: Int64(size), reason: L("Sift keeps this one"), set: keep, best: true))
+                        }
+                    }
+                    continuation.yield(CleanupFinding(section: mine, items: out))
                 }
+                continuation.finish()
             }
+            continuation.onTermination = { _ in task.cancel() }
         }
-        return out
     }
 
     func apply(_ urls: [URL], action: CleanupAction) async throws -> (batch: Batch?, failures: [String]) {

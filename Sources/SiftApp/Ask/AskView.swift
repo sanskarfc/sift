@@ -133,7 +133,7 @@ struct AskView: View {
 
     private var field: some View {
         HStack(spacing: Theme.Space.s) {
-            Image(systemName: "questionmark.bubble").font(.system(size: 15)).foregroundStyle(.secondary)
+            Image(systemName: "questionmark.bubble").glyph(.control).foregroundStyle(.secondary)
             TextField(L("Ask about your files"), text: $state.draft)
                 .textFieldStyle(.plain).font(Theme.font(.heading, scale: TextSize.shared.scale).weight(.regular))
                 .focused($focus, equals: .field)
@@ -168,7 +168,7 @@ struct AskView: View {
 
     private var empty: some View {
         VStack(spacing: Theme.Space.m) {
-            Image(systemName: "questionmark.bubble").font(.system(size: 40, weight: .light)).foregroundStyle(.tertiary)
+            Image(systemName: "questionmark.bubble").glyph(.hero).foregroundStyle(.tertiary)
             Text(L("Answers, with the page they came from.")).typo(.title).multilineTextAlignment(.center)
             Text(L("Sift answers only from files it has read, and says so when it cannot find something.")).typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             let tries = examples
@@ -185,8 +185,8 @@ struct AskView: View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             // The question sits exactly where it will sit above the answer, so nothing jumps when the answer lands.
             Text(q).typo(.caption).foregroundStyle(.secondary)
-            RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.10)).frame(width: 260, height: 14).modifier(Shimmer())
-            RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.10)).frame(width: 180, height: 14).modifier(Shimmer())
+            RoundedRectangle(cornerRadius: Theme.Radius.thumb).fill(Color.primary.opacity(0.10)).frame(width: 260, height: 14).modifier(Shimmer())
+            RoundedRectangle(cornerRadius: Theme.Radius.thumb).fill(Color.primary.opacity(0.10)).frame(width: 180, height: 14).modifier(Shimmer())
             Text(L("Looking through %@", countText(state.searched, "file"))).typo(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
@@ -226,7 +226,7 @@ struct RouteChip: View {
     var body: some View {
         let l = AskRoute.label(route)
         HStack(spacing: 5) {
-            Image(systemName: l.symbol).font(.system(size: 10, weight: .semibold))
+            Image(systemName: l.symbol).glyph(.mark)
             Text(l.text).typo(.caption)
         }
         .foregroundStyle(.secondary)
@@ -254,7 +254,7 @@ private struct AnswerView: View {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 Text(answer.question).typo(.heading)
                 VStack(spacing: Theme.Space.m) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 40, weight: .light)).foregroundStyle(.tertiary)
+                    Image(systemName: "magnifyingglass").glyph(.hero).foregroundStyle(.tertiary)
                     Text(L("Sift could not find that in your files.")).typo(.title).multilineTextAlignment(.center)
                     Text(L("Sift only answers from files it has read. Try other words, or read more folders.")).typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
                 }
@@ -288,7 +288,7 @@ private struct AnswerView: View {
         var marks = Text("")
         if state.complete { for c in answer.citations { marks = marks + Text(" \(c.id)").font(Theme.Typo.label).foregroundColor(Theme.accent).baselineOffset(5) } }
         return (Text(shown) + marks)
-            .font(.system(size: 15 * TextSize.shared.scale)).lineSpacing(3).textSelection(.enabled)
+            .typo(.answer).lineSpacing(3).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel(answer.text)
     }
@@ -311,7 +311,7 @@ private struct AnswerView: View {
         } label: {
             HStack(spacing: 3) {
                 Text(title).labelStyle()
-                if sort == c { Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary) }
+                if sort == c { Image(systemName: ascending ? "chevron.up" : "chevron.down").glyph(.chevron).foregroundStyle(.secondary) }
             }
             .contentShape(Rectangle())
         }
@@ -369,7 +369,7 @@ private struct AnswerView: View {
     }
 
     private func mark(_ n: Int) -> some View {
-        Text("\(n)").font(.system(size: 10, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.accent)
+        Text("\(n)").typo(.badge).monospacedDigit().foregroundStyle(Theme.accent)
             .frame(width: 18, height: 18).background(Theme.accentSoft, in: Circle()).frame(width: 28, height: 28).contentShape(Rectangle())
     }
 

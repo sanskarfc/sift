@@ -81,12 +81,19 @@ public enum Cleanup {
     struct FileInfo { let url: URL; let size: Int; let created: Date?; let modified: Date?; let lastUsed: Date?; let type: UTType? }
 
     /// Run the finders over folders (recursively, skipping hidden files, bundles, repositories and iCloud-only files).
-    public static func report(_ folders: [URL], options: CleanupOptions = CleanupOptions()) -> CleanupReport {
+    ///
+    /// `onSection` is called on the calling thread as each finder finishes, in the order the sections are shown, so an
+    /// interface can fill in section by section: the cheap finders report as soon as the folders are listed, and the
+    /// photo comparison, which reads pixels, reports last. A section with nothing in it is still reported, so the
+    /// caller knows that finder is done. The returned report is the same with or without the callback.
+    public static func report(_ folders: [URL], options: CleanupOptions = CleanupOptions(), onSection: ((CleanupSection) -> Void)? = nil) -> CleanupReport {
         let files = enumerate(folders, options: options)
         var sections: [CleanupSection] = []
         func add(_ kind: CleanupKind, _ items: [CleanupItem]) {
             guard options.kinds.contains(kind) else { return }
-            sections.append(CleanupSection(kind: kind, title: kind.title, items: items, reclaimableBytes: items.reduce(0) { $0 + $1.size }))
+            let section = CleanupSection(kind: kind, title: kind.title, items: items, reclaimableBytes: items.reduce(0) { $0 + $1.size })
+            sections.append(section)
+            onSection?(section)
         }
         if options.kinds.contains(.installers) { add(.installers, installers(files, options: options)) }
         if options.kinds.contains(.oldScreenshots) { add(.oldScreenshots, oldScreenshots(files, options: options)) }

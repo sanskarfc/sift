@@ -90,10 +90,16 @@ struct CleanupItem: Identifiable, Hashable, Sendable {
 
 enum CleanupAction: String, Sendable { case trash, hold }
 
+/// One finder's results. Every section is reported once per look, empty or not, so the pane knows what is still coming.
+struct CleanupFinding: Sendable {
+    var section: CleanupSection
+    var items: [CleanupItem]
+}
+
 protocol CleanupEngine: Sendable {
     var isAvailable: Bool { get }
-    /// Finds candidates. Moves nothing.
-    func find(in folders: [URL], unopenedMonths: Int) async throws -> [CleanupItem]
+    /// Finds candidates, one section at a time as each finder finishes. Moves nothing.
+    func find(in folders: [URL], unopenedMonths: Int) -> AsyncThrowingStream<CleanupFinding, Error>
     /// Trash, or hold in a `Cleanup` folder beside each file. One undoable batch.
     func apply(_ urls: [URL], action: CleanupAction) async throws -> (batch: Batch?, failures: [String])
 }

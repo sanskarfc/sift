@@ -35,12 +35,12 @@ struct SettingsView: View {
                 ForEach(SettingsTab.allCases.filter(\.isAvailable), id: \.self) { t in
                     Button { withAnimation(Theme.Motion.snap) { state.tab = t } } label: {
                         VStack(spacing: 3) {
-                            Image(systemName: t.symbol).font(.system(size: 18, weight: .regular)).frame(height: 24)
+                            Image(systemName: t.symbol).glyph(.large).frame(height: 24)
                             Text(t.title).typo(.caption)
                         }
                         .foregroundStyle(state.tab == t ? Theme.accent : .secondary)
                         .frame(width: 72, height: 50)
-                        .background(Color.primary.opacity(state.tab == t ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(Color.primary.opacity(state.tab == t ? 0.08 : 0), in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -148,8 +148,8 @@ struct KeyCaps: View {
     var body: some View {
         HStack(spacing: 3) {
             ForEach(keys, id: \.self) { k in
-                Text(k).font(.system(size: 12, weight: .medium, design: .rounded)).frame(minWidth: 22, minHeight: 22).padding(.horizontal, k.count > 1 ? 5 : 0)
-                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                Text(k).typo(.key).frame(minWidth: 22, minHeight: 22).padding(.horizontal, k.count > 1 ? 5 : 0)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
             }
         }
     }
@@ -336,7 +336,7 @@ private struct NamingTab: View {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 Button { withAnimation(Theme.Motion.glide) { showKinds.toggle() } } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary).rotationEffect(.degrees(showKinds ? 90 : 0))
+                        Image(systemName: "chevron.right").glyph(.chevron).foregroundStyle(.tertiary).rotationEffect(.degrees(showKinds ? 90 : 0))
                         Text("Different templates for some kinds").typo(.body)
                         Spacer()
                         if !used.isEmpty { Text("\(used.count)").typo(.count).foregroundStyle(.secondary) }
@@ -371,8 +371,8 @@ private struct NamingTab: View {
         let color = f.map(Theme.color) ?? Color.secondary
         return Button(action: action) {
             HStack(spacing: 4) {
-                Text(tokens.contains(part) ? part : "“\(part)”").font(.system(size: 12, weight: .medium, design: tokens.contains(part) ? .monospaced : .default))
-                if removable { Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).opacity(0.6) } else { Image(systemName: "plus").font(.system(size: 7, weight: .bold)).opacity(0.6) }
+                Text(tokens.contains(part) ? part : "“\(part)”").typo(tokens.contains(part) ? .was : .name)
+                if removable { Image(systemName: "xmark").glyph(.chevron).opacity(0.6) } else { Image(systemName: "plus").glyph(.chevron).opacity(0.6) }
             }
             .foregroundStyle(.primary)
             .padding(.horizontal, 9).frame(height: 26)
@@ -431,7 +431,7 @@ private struct EngineTab: View {
 
             Text("Double-check").labelStyle().padding(.top, Theme.Space.s)
             HStack(alignment: .top, spacing: Theme.Space.m) {
-                Image(systemName: "checkmark.seal").font(.system(size: 16)).foregroundStyle(model.settings.useKev && kevModel != nil ? Theme.accent : .secondary).frame(width: 20, height: 20)
+                Image(systemName: "checkmark.seal").glyph(.control).foregroundStyle(model.settings.useKev && kevModel != nil ? Theme.accent : .secondary).frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text("Second opinion").typo(.name)
@@ -548,7 +548,7 @@ private struct EngineTab: View {
 
     private func card<E: View>(selected: Bool, selectable: Bool, title: String, status: String, detail: String, choose: @escaping () -> Void, @ViewBuilder extra: () -> E) -> some View {
         HStack(alignment: .top, spacing: Theme.Space.m) {
-            Image(systemName: selected ? "largecircle.fill.circle" : "circle").font(.system(size: 16)).foregroundStyle(selected ? Theme.accent : Color.secondary.opacity(selectable ? 1 : 0.4))
+            Image(systemName: selected ? "largecircle.fill.circle" : "circle").glyph(.control).foregroundStyle(selected ? Theme.accent : Color.secondary.opacity(selectable ? 1 : 0.4))
                 .frame(width: 20, height: 20)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -595,7 +595,7 @@ private struct ShortcutsTab: View {
         (["⌘", "7–9"], "Ask, Cleanup, Tidy"),
         (["⌘", "F"], "Search"),
         (["⌘", "R"], "Read the current folder again"),
-        (["⌘", "↩"], "Sort, or file everything in the Inbox"),
+        (["⌘", "↩"], "The pane's main action: sort, file, clean up, tidy, move copies"),
         (["↑", "↓"], "Move through files"),
         (["Space"], "Quick Look"),
         (["↩"], "Edit the name"),
@@ -607,6 +607,9 @@ private struct ShortcutsTab: View {
         (["⇧", "⌘", "R"], "Reveal in Finder"),
         (["⌘", "O"], "Open the file"),
         (["⌘", "."], "Stop reading"),
+        (["↩"], "Duplicates and similar photos: keep this one"),
+        (["→", "←"], "History: open or close a batch"),
+        (["⌫"], "History: undo the batch, or put the file back"),
         (["⌘", "click"], "Select several files in search and All Files"),
         (["⌘", "]  ["], "Tidy: send the folder to the next or previous group"),
     ]
@@ -642,7 +645,7 @@ struct ShortcutRecorder: View {
             }
             .frame(minHeight: 28)
             .padding(.horizontal, 4)
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(recording ? Theme.accent : Theme.hairline, lineWidth: recording ? 1.5 : 0.5))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).strokeBorder(recording ? Theme.accent : Theme.hairline, lineWidth: recording ? 1.5 : 0.5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

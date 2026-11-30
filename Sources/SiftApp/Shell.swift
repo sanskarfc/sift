@@ -98,7 +98,7 @@ struct Sidebar: View {
                     ForEach(model.scans) { scan in FolderSidebarRow(scan: scan) }
                     Button { model.chooseFolder() } label: {
                         HStack(spacing: Theme.Space.s) {
-                            Image(systemName: "plus").font(.system(size: 12, weight: .medium)).frame(width: 20)
+                            Image(systemName: "plus").glyph(.small).frame(width: 20)
                             Text("Add Folder").typo(.body)
                             Spacer()
                         }
@@ -126,7 +126,7 @@ struct Sidebar: View {
             }
             Theme.hairline.frame(height: 0.5)
             HStack(spacing: Theme.Space.s) {
-                Image(systemName: "bolt.fill").font(.system(size: 12)).foregroundStyle(model.settings.autoSort ? Theme.accent : .secondary).frame(width: 20).accessibilityHidden(true)
+                Image(systemName: "bolt.fill").glyph(.small).foregroundStyle(model.settings.autoSort ? Theme.accent : .secondary).frame(width: 20).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Auto-sort").typo(.name)
                     Text(model.autoSortSubtitle).typo(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -192,14 +192,14 @@ private struct SidebarRow: View {
             model.selection = nil; model.citation = nil; model.picked = []
         } label: {
             HStack(spacing: Theme.Space.s) {
-                Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(selected ? Theme.accent : .secondary).frame(width: 20)
+                Image(systemName: symbol).glyph(.body).foregroundStyle(selected ? Theme.accent : .secondary).frame(width: 20)
                 Text(title).typo(.body).lineLimit(1)
                 Spacer()
                 if busy {
                     ProgressView().controlSize(.mini)
                 } else if count > 0 {
                     if prominent {
-                        Text("\(count)").font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.onAccent)
+                        Text("\(count)").typo(.badge).monospacedDigit().foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 16).background(Theme.accent, in: Capsule())
                     } else {
                         Text(count.formatted()).typo(.count).foregroundStyle(.secondary).contentTransition(.numericText())
@@ -207,7 +207,7 @@ private struct SidebarRow: View {
                 }
             }
             .padding(.horizontal, Theme.Space.s).frame(height: 28)
-            .background(Color.primary.opacity(selected ? 0.10 : hover ? 0.05 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(Color.primary.opacity(selected ? 0.10 : hover ? 0.05 : 0), in: RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -228,7 +228,7 @@ struct Header: View {
             HeaderTitle().lineLimit(1).layoutPriority(1)
             Spacer(minLength: Theme.Space.s)
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").glyph(.small).foregroundStyle(.secondary)
                 TextField("Search by what it is", text: $model.query)
                     .accessibilityLabel("Search by what it is")
                     .textFieldStyle(.plain).typo(.body)
@@ -244,8 +244,8 @@ struct Header: View {
                 }
             }
             .padding(.horizontal, Theme.Space.s).frame(minWidth: 150, idealWidth: 240, maxWidth: 240).frame(height: 28)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(searchFocus ? Theme.accent : Theme.hairline, lineWidth: searchFocus ? 1.5 : 0.5))
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).strokeBorder(searchFocus ? Theme.accent : Theme.hairline, lineWidth: searchFocus ? 1.5 : 0.5))
             IconButton(symbol: "sparkle.magnifyingglass", help: "Why this name (⌘I)") { withAnimation(Theme.Motion.glide) { model.inspectorOpen.toggle() } }
         }
         .padding(.leading, Theme.Space.xl).padding(.trailing, Theme.Space.m)
@@ -359,7 +359,7 @@ struct FileRow: View {
         let picked = model.picked.contains(file.url)
         let selected = model.selection == file.url || highlighted || picked
         HStack(spacing: Theme.Space.m) {
-            if picked { Image(systemName: "checkmark.circle.fill").font(.system(size: 14)).foregroundStyle(Theme.accent).transition(.scale.combined(with: .opacity)).accessibilityHidden(true) }
+            if picked { Image(systemName: "checkmark.circle.fill").glyph(.body).foregroundStyle(Theme.accent).transition(.scale.combined(with: .opacity)).accessibilityHidden(true) }
             Thumb(url: file.url, kind: file.analysis.kind)
             VStack(alignment: .leading, spacing: 3) {
                 Text(file.url.lastPathComponent).typo(.name).lineLimit(1).truncationMode(.middle)

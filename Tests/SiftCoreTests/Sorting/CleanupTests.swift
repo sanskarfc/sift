@@ -116,6 +116,29 @@ final class CleanupTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: sb.trash.appendingPathComponent("Docker 4.30.0.dmg").path))
     }
 
+    func testReportStreamsEachSectionAsItsFinderFinishes() throws {
+        let sb = try Sandbox("clean-stream")
+        let d = sb.root.appendingPathComponent("Downloads")
+        let shot = try sb.file("Downloads/Screenshot 2024-01-02 at 10.00.00.png", "x")
+        try FileManager.default.setAttributes([.creationDate: now - 90 * 86_400, .modificationDate: now - 90 * 86_400], ofItemAtPath: shot.path)
+        try sb.file("Downloads/notes.txt", String(repeating: "n", count: 4_000))
+        let kinds: [CleanupKind] = [.installers, .oldScreenshots, .unopened, .largest, .similarPhotos]
+
+        // Every finder reports once, in display order, empty or not, and what was reported is what is returned.
+        var seen: [CleanupSection] = []
+        let r = Cleanup.report([d], options: options(sb, Set(kinds))) { seen.append($0) }
+        XCTAssertEqual(seen.map(\.kind), kinds)
+        XCTAssertEqual(seen, r.sections)
+        XCTAssertTrue(seen.contains { $0.kind == .installers && $0.items.isEmpty }, "an empty section is still reported")
+        XCTAssertFalse(seen.first { $0.kind == .largest }?.items.isEmpty ?? true)
+
+        // A finder that is switched off is never reported, and the callback is optional.
+        var some: [CleanupKind] = []
+        _ = Cleanup.report([d], options: options(sb, [.largest, .oldScreenshots])) { some.append($0.kind) }
+        XCTAssertEqual(some, [.oldScreenshots, .largest])
+        XCTAssertEqual(Cleanup.report([d], options: options(sb, Set(kinds))).sections, r.sections)
+    }
+
     func testCloudOnlyFilesAreSkipped() throws {
         XCTAssertTrue(CloudFiles.isCloudOnly(flags: 0x4000_0000, ubiquitous: false, status: nil), "dataless fixture")
         XCTAssertTrue(CloudFiles.isCloudOnly(flags: 0, ubiquitous: true, status: .notDownloaded))

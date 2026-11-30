@@ -179,7 +179,7 @@ struct OnboardingView: View {
 
     private func option<T: View>(_ symbol: String, _ title: String, _ detail: String?, @ViewBuilder trailing: () -> T) -> some View {
         HStack(alignment: detail == nil ? .center : .top, spacing: Theme.Space.m) {
-            Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Theme.accent).frame(width: 24, height: 22)
+            Image(systemName: symbol).glyph(.control).foregroundStyle(Theme.accent).frame(width: 24, height: 22)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).typo(.name)
                 if let detail { Text(detail).typo(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).lineSpacing(1.5) }
@@ -230,7 +230,7 @@ private struct LivePreview: View {
                             Thumb(url: p.source, kind: p.analysis.kind, width: 120, height: 120)
                         }
                     } else {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.05)).modifier(Shimmer())
+                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).fill(Color.primary.opacity(0.05)).modifier(Shimmer())
                     }
                 }
                 .frame(width: 200, height: 232)
@@ -241,7 +241,7 @@ private struct LivePreview: View {
                         ForEach(Array(rows.filter { $0.1 != nil }.enumerated()), id: \.offset) { i, row in
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 5) {
-                                    RoundedRectangle(cornerRadius: 1.5).fill(Theme.color(row.0)).frame(width: 3, height: 9)
+                                    RoundedRectangle(cornerRadius: Theme.Radius.line).fill(Theme.color(row.0)).frame(width: 3, height: 9)
                                     Text(Theme.label(row.0)).labelStyle()
                                 }
                                 Text(row.1 ?? "").typo(.heading).lineLimit(2)
