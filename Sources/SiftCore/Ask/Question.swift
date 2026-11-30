@@ -34,6 +34,8 @@ public struct Question: Sendable {
     public var focus: [String] = []
     /// True when the answer is a value (a number, code, date or amount) rather than a sentence.
     public var wantsValue = false
+    /// "when is my phone bill due", "pay by": the due date rather than the document's own date.
+    public var asksDue = false
 }
 
 public enum QuestionParser {
@@ -161,6 +163,7 @@ public enum QuestionParser {
         }
         let valueWords: Set<String> = ["number", "no", "id", "code", "reference", "pnr", "seat", "gate", "time", "price", "amount", "account", "confirmation", "date", "budget"]
         question.wantsValue = words.contains { valueWords.contains($0) }
+        question.asksDue = words.contains("due") || words.contains("deadline") || has("pay by") || has("to pay")
         return question
     }
 }

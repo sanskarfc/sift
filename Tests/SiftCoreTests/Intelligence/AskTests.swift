@@ -36,6 +36,9 @@ final class AskTests: IntelligenceTestCase {
         Case("how many receipts do I have", "1 receipt", "IMG_4100.JPG"),
         Case("list my bills", "4 bills", "document.pdf"),
         Case("how much is my phone bill", "45.20", "statement_oct.pdf"),
+        Case("when is my phone bill due", "2 Nov 2026", "statement_oct.pdf"),
+        Case("when is my electricity bill due", "18 Nov 2026", "document.pdf"),
+        Case("when is the Nimbus invoice due", "16 Oct 2026", "invoice.pdf"),
         Case("how much did I pay Skyline Mobile in October", "45.20", "statement_oct.pdf"),
         Case("how much was the hotel in Tokyo", "88,000", "confirmation.pdf"),
         Case("when do I check in at the hotel", "15 Dec 2026", "confirmation.pdf"),
@@ -118,6 +121,31 @@ final class AskTests: IntelligenceTestCase {
         XCTAssertEqual(c.intent, .count)
         XCTAssertEqual(c.kinds, [.receipt])
         XCTAssertEqual(c.period, "December 2026")
+    }
+
+    func testDueQuestionsAnswerWithTheDueDate() async throws {
+        typealias L = Samples.Line
+        // The due date sits on the line under its label, well after the bill date.
+        let bill = try Samples.pdf(dir.appendingPathComponent("kestrel-nov.pdf"), [
+            L("KESTREL BROADBAND", 20, bold: true, y: 60),
+            L("Broadband bill", 14, y: 92),
+            L("Bill date 20 Nov 2026", 11, y: 130),
+            L("Total payable $59.00", 12, bold: true, y: 160),
+            L("Payment due date", 11, y: 190),
+            L("12 Dec 2026", 11, y: 205),
+        ])
+        var s = Settings(); s.addFinderTags = false
+        _ = await Scanner.scan(files: [bill], settings: s)
+        XCTAssertTrue(QuestionParser.parse("when is my broadband bill due", now: Self.now).asksDue)
+        let a = await Ask.answer("when is my broadband bill due", now: Self.now)
+        XCTAssertEqual(a.route, .computed)
+        XCTAssertTrue(a.text.contains("12 Dec 2026"), a.text)
+        XCTAssertEqual(a.citations.first?.field, "due")
+        XCTAssertEqual(a.citations.first?.quote, "12 Dec 2026")
+        XCTAssertNotNil(a.citations.first?.box)
+        // Without "due" it is still the bill's own date.
+        let issued = await Ask.answer("when was my broadband bill", now: Self.now)
+        XCTAssertTrue(issued.text.contains("20 Nov 2026"), issued.text)
     }
 
     func testEmptyIndexSaysItCouldNotFind() async throws {

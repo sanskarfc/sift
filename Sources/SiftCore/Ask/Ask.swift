@@ -41,7 +41,8 @@ public enum Ask {
         case .list:
             computeList(q, candidates.map(\.file), count: false, into: &answer)
         case .when:
-            if let f = pickDated(q, candidates, now: now) { computeDescribe(q, f, field: .date, into: &answer) }
+            if q.asksDue, let f = pickDue(candidates, now: now) { computeDue(q, f, into: &answer) }
+            if !answer.answered, let f = pickDated(q, candidates, now: now) { computeDescribe(q, f, field: .date, into: &answer) }
         case .latest, .earliest:
             let dated = candidates.filter { $0.file.analysis.date != nil }.sorted { $0.file.analysis.date! < $1.file.analysis.date! }
             if let f = q.intent == .latest ? dated.last : dated.first { computeDescribe(q, f.file, field: .date, into: &answer) }
@@ -128,6 +129,16 @@ public enum Ask {
         return top.max { $0.analysis.date! < $1.analysis.date! }
     }
 
+    /// The best-matching file with a due date: the next one still to pay, else the most recent.
+    static func pickDue(_ cs: [Candidate], now: Date) -> IndexedFile? {
+        let due = cs.filter { $0.file.analysis.due != nil }
+        guard let best = due.map(\.score).max() else { return nil }
+        let top = due.filter { $0.score >= best - 0.01 }.map(\.file)
+        let today = Calendar(identifier: .gregorian).startOfDay(for: now)
+        if let next = top.filter({ $0.analysis.due! >= today }).min(by: { $0.analysis.due! < $1.analysis.due! }) { return next }
+        return top.max { $0.analysis.due! < $1.analysis.due! }
+    }
+
     // MARK: Computed
 
     static func currency(_ display: String) -> String {
@@ -207,6 +218,30 @@ public enum Ask {
             answer.text = ([subject.prefix(1).uppercased() + subject.dropFirst()] + [a.amount, date].compactMap { $0 }).joined(separator: ", ") + "."
         }
         finish(&answer, rows: [row(f)], citations: cites)
+    }
+
+    /// "Due Mon, 2 Nov 2026: Skyline Mobile bill ($45.20)." citing the line that says when it's due.
+    static func computeDue(_ q: Question, _ f: IndexedFile, into answer: inout Answer) {
+        let a = f.analysis
+        guard let due = a.due, let c = citeDue(f, due) else { return }
+        var cites = [c]
+        if let amount = cite(f, field: .amount, fallback: false), !cites.contains(amount) { cites.append(amount) }
+        let what = [a.who, a.kind == .other ? nil : a.kind.label.lowercased()].compactMap { $0 }.joined(separator: " ")
+        answer.text = "Due \(Format.date(due, format: "EEE, d MMM yyyy")): \(what.isEmpty ? f.url.lastPathComponent : what)\(a.amount.map { " (\($0))" } ?? "")."
+        finish(&answer, rows: [row(f)], citations: cites)
+    }
+
+    /// The line that gives the due date: a line Sift read with a due label and that date (or the label line just before it).
+    static func citeDue(_ f: IndexedFile, _ due: Date) -> Citation? {
+        let a = f.analysis
+        let cal = Calendar(identifier: .gregorian)
+        func hasDue(_ t: String) -> Bool { Parse.dates(in: t).contains { cal.isDate($0.0, inSameDayAs: due) } }
+        func labelled(_ t: String) -> Bool { let l = t.lowercased(); return Analyzer.dueLabels.contains { l.contains($0) } }
+        let lines = a.regions.isEmpty ? f.text.split(separator: "\n").map { Evidence(field: .date, text: String($0)) } : a.regions
+        for (i, l) in lines.enumerated() where hasDue(l.text) && (labelled(l.text) || (i > 0 && labelled(lines[i - 1].text))) {
+            return Citation(path: f.path, page: l.page, quote: l.text, box: l.box.map(box), field: "due")
+        }
+        return nil
     }
 
     static func finish(_ answer: inout Answer, rows: [AnswerRow], citations: [Citation]) {
