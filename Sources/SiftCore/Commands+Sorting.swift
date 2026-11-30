@@ -2,7 +2,7 @@ import Foundation
 
 // Owned by W2 (see docs/PLAN.md). Add commands here; they appear in the CLI and MCP automatically.
 extension AgentCommands {
-    public static var sorting: [AgentCommand] { [tidy, tidyApply] }
+    public static var sorting: [AgentCommand] { [tidy, tidyApply, cleanup, cleanupApply] }
 
     static func folderURL(_ a: [String: Any], _ key: String = "folder") throws -> URL {
         guard let p = string(a, key) ?? strings(a, "args").first else { throw AgentError("usage", "Give a folder.") }
@@ -49,6 +49,43 @@ extension AgentCommands {
             if let only = list(a, "groups") { for i in plan.groups.indices { plan.groups[i].include = only.contains(plan.groups[i].name) } }
             guard plan.groups.contains(where: \.include) else { throw AgentError("nothing_to_do", "No folders to group.") }
             return await FolderTidy.apply(plan)
+        }
+    }
+
+    static func pathURLs(_ a: [String: Any], _ key: String = "paths") throws -> [URL] {
+        let ps = strings(a, key)
+        guard !ps.isEmpty else { throw AgentError("usage", "Give one or more paths.") }
+        return ps.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL }
+    }
+
+    static var cleanup: AgentCommand {
+        AgentCommand(name: "cleanup", summary: "Find clutter: installers already installed, old screenshots, files not opened in months, largest files, near-identical photos (keeps the best shot). Changes nothing.",
+                     schema: ["type": "object", "properties": [
+                        "paths": ["type": "array", "items": ["type": "string"], "description": "Folders to look in"],
+                        "only": ["type": "array", "items": ["type": "string", "enum": CleanupKind.allCases.map(\.rawValue)]],
+                        "months": ["type": "integer", "description": "Not-opened threshold (default from settings, 6)"],
+                        "top": ["type": "integer", "description": "How many largest files (default 20)"],
+                     ], "required": ["paths"]], mutates: false) { a in
+            let folders = try pathURLs(a)
+            var o = CleanupOptions(settings: Settings.load().sorting)
+            if let only = list(a, "only") {
+                o.kinds = Set(try only.map { k in guard let c = CleanupKind(rawValue: k) else { throw AgentError("usage", "Unknown finder \(k).") }; return c })
+            }
+            if let m = int(a, "months") { o.unopenedMonths = m }
+            if let t = int(a, "top") { o.largestCount = t }
+            return Cleanup.report(folders, options: o)
+        }
+    }
+
+    static var cleanupApply: AgentCommand {
+        AgentCommand(name: "cleanup-apply", summary: "Move chosen cleanup files to the Trash, or with hold: true into a Cleanup/ folder beside them. One undoable batch.",
+                     schema: ["type": "object", "properties": [
+                        "paths": ["type": "array", "items": ["type": "string"]],
+                        "hold": ["type": "boolean", "description": "Hold in Cleanup/ instead of the Trash"],
+                     ], "required": ["paths"]], mutates: true) { a in
+            let r = await Cleanup.apply(try pathURLs(a), action: bool(a, "hold") ? .hold : .trash)
+            guard r.moved > 0 else { throw AgentError("nothing_to_do", "None of those files could be moved.") }
+            return r
         }
     }
 }
