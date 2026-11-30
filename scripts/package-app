@@ -6,14 +6,15 @@ cd "$(dirname "$0")/.."
 VERSION="${SIFT_VERSION:-0.1.0}"
 APP="dist/Sift.app"
 
-scripts/toolchain swift build -c release --product Sift
+scripts/toolchain swift build -c release --product SiftApp
+scripts/toolchain swift build -c release --product sift
 BIN_DIR="$(scripts/toolchain swift build -c release --show-bin-path)"
-# The CLI product is named `sift`; on a case-insensitive volume it shares a path with `Sift`.
-# Building the app product last guarantees the file at that path is the app.
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN_DIR/Sift" "$APP/Contents/MacOS/Sift"
+cp "$BIN_DIR/SiftApp" "$APP/Contents/MacOS/Sift"
+# Ship the CLI inside the bundle too: ln -s /Applications/Sift.app/Contents/MacOS/sift-cli /usr/local/bin/sift
+cp "$BIN_DIR/sift" "$APP/Contents/MacOS/sift-cli"
 
 # SwiftPM resource bundle (cities.tsv). The generated Bundle.module accessor looks beside the main
 # bundle's resource URL first, so Contents/Resources is where it belongs.

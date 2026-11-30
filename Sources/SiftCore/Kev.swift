@@ -56,6 +56,16 @@ public struct KevRefiner: NameRefiner {
         return out
     }
 
+    /// The model the server runs ("jaredpalmer/kev-0.8b"), nil when unreachable.
+    public func modelName() async -> String? {
+        var req = URLRequest(url: endpoint.appendingPathComponent("v1/models"))
+        req.timeoutInterval = 1.5
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let first = (obj["models"] as? [[String: Any]])?.first else { return nil }
+        return (first["run"] as? String)?.components(separatedBy: "@").first ?? first["name"] as? String
+    }
+
     public func isReachable() async -> Bool {
         var req = URLRequest(url: endpoint.appendingPathComponent("v1/models"))
         req.timeoutInterval = 1.5

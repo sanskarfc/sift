@@ -86,6 +86,7 @@ public enum RuleEngine {
             case .neverRename: p.newName = p.originalName
             default: p.newName = p.originalName; p.category = ""; p.included = false; p.analysis.reasons.append("A rule says to leave this file alone.")
             }
+            p.leftAloneReason = .ignoredByRule
             p.analysis.reasons.append("Rule: never touch files \(r.subject.label.lowercased()) \u{201C}\(r.value)\u{201D}.")
             if case .leaveAlone = r.action { return }
         }

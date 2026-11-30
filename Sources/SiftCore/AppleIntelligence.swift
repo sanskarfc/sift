@@ -52,9 +52,9 @@ public enum Engines {
     public static func refiner(settings: Settings) async -> NameRefiner? {
         var steps: [NameRefiner] = []
         #if canImport(FoundationModels)
-        if #available(macOS 26, *), AppleIntelligenceRefiner.isAvailable { steps.append(AppleIntelligenceRefiner()) }
+        if settings.engine == "apple", #available(macOS 26, *), AppleIntelligenceRefiner.isAvailable { steps.append(AppleIntelligenceRefiner()) }
         #endif
-        if steps.isEmpty, settings.useLocalModel, let u = URL(string: settings.localModelEndpoint) {
+        if settings.engine == "local", let u = URL(string: settings.localModelEndpoint) {
             let local = LocalModelRefiner(endpoint: u)
             if await local.isReachable() { steps.append(local) }
         }

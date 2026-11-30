@@ -219,3 +219,40 @@ final class RulesAndHistoryTests: XCTestCase {
         XCTAssertTrue(after.isEmpty)
     }
 }
+
+final class NewAPITests: XCTestCase {
+    func testTokensForTypedName() {
+        let a = Analysis(kind: .invoice, who: "Nimbus Cloud Services", amount: "$138.80", date: Parse.dates(in: "2026-10-02").first?.0, category: "Finance", confidence: 0.95)
+        let t = Namer.tokens(forName: "Nimbus Cloud Services Invoice Oct $138.80.pdf", analysis: a)
+        XCTAssertEqual(t.map(\.field), [.who, .what, nil, .amount])
+    }
+
+    func testSeparatorAndKindTemplate() {
+        var s = Settings(); s.separator = "_"
+        let a = Analysis(kind: .invoice, who: "Nimbus", date: Parse.dates(in: "2026-10-02").first?.0, category: "Finance", confidence: 0.95)
+        XCTAssertEqual(Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/x1.pdf"), settings: s), "Nimbus_Invoice_2026-10-02.pdf")
+        s.separator = " "; s.kindTemplates = ["invoice": "{date} {who}"]
+        XCTAssertEqual(Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/x1.pdf"), settings: s), "2026-10-02 Nimbus.pdf")
+    }
+
+    func testLeftAloneReasonsAndSimilarDuplicates() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sift-new-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        _ = try Samples.make(in: dir)
+        try "my notes".write(to: dir.appendingPathComponent("Wedding guest list.txt"), atomically: true, encoding: .utf8)
+        let ps = await Scanner.scan([dir], settings: Settings())
+        let by = Dictionary(uniqueKeysWithValues: ps.map { ($0.originalName, $0) })
+        XCTAssertEqual(by["Wedding guest list.txt"]?.leftAloneReason, .alreadyNamed)
+        XCTAssertEqual(by["brand-assets-final.zip"]?.leftAloneReason, .sortedByTypeOnly)
+        XCTAssertNil(by["invoice.pdf"]?.leftAloneReason)
+        // A resized copy of a picture is a near-duplicate.
+        let src = dir.appendingPathComponent("IMG_5019.PNG")
+        let small = dir.appendingPathComponent("boarding small.png")
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/sips"); p.arguments = ["-Z", "600", src.path, "--out", small.path]
+        p.standardOutput = FileHandle.nullDevice; try p.run(); p.waitUntilExit()
+        let sets = Duplicates.sets(Scanner.candidates(in: dir, settings: Settings()))
+        let similar = sets.first { $0.kind == .similar }
+        XCTAssertEqual(Set(similar?.members.map(\.url.lastPathComponent) ?? []), ["IMG_5019.PNG", "boarding small.png"])
+        XCTAssertEqual(similar.map { $0.members[$0.keep].url.lastPathComponent }, "IMG_5019.PNG")
+    }
+}

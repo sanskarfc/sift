@@ -41,6 +41,9 @@ public enum Scanner {
         if let refiner, x.hasText || x.transcript != nil, let better = await refiner.refine(a, extraction: x) {
             a = better
         }
+        a.sceneLabels = x.imageLabels
+        a.latitude = x.location?.lat
+        a.longitude = x.location?.lon
         if a.kind == .photo, let loc = x.location, let place = Places.nearest(lat: loc.lat, lon: loc.lon) {
             a.place = place
             a.fieldConfidence["place"] = 0.8
@@ -48,6 +51,13 @@ public enum Scanner {
         }
         let name = Namer.name(for: a, original: url, settings: settings)
         var p = Proposal(source: url, newName: name, category: a.category, analysis: a, included: a.band == .sure)
+        if !p.renames {
+            if a.kind == .code { p.leftAloneReason = .project }
+            else if [.installer, .archive, .audio, .video, .ebook].contains(a.kind) && a.band != .leftAlone { p.leftAloneReason = .sortedByTypeOnly }
+            else if Namer.looksChosenByPerson(url.deletingPathExtension().lastPathComponent) { p.leftAloneReason = .alreadyNamed }
+            else if !x.hasText && x.transcript == nil && x.imageLabels.isEmpty && a.kind != .screenshot { p.leftAloneReason = .unreadable }
+            else { p.leftAloneReason = .unsure }
+        }
         if !settings.rules.isEmpty { RuleEngine.apply(settings.rules, to: &p, text: x.text, settings: settings) }
         return p
     }
@@ -71,9 +81,10 @@ public enum Scanner {
                 group.addTask { await propose(u, settings: settings, refiner: refiner) }
             }
             while let p = await group.next() {
+                if Task.isCancelled { group.cancelAll(); break }
                 results.append(p)
                 await onProposal(p, results.count, total)
-                if next < total {
+                if next < total && !Task.isCancelled {
                     let u = urls[next]; next += 1
                     group.addTask { await propose(u, settings: settings, refiner: refiner) }
                 }

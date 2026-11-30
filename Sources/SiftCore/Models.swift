@@ -124,6 +124,10 @@ public struct Analysis: Codable, Hashable, Sendable {
     public var pageCount: Int = 0
     /// Capture time for screenshots/photos (adds HH.mm to screenshot names).
     public var time: Date?
+    /// On-device scene labels for photos ("beach", "sunset").
+    public var sceneLabels: [String] = []
+    public var latitude: Double?
+    public var longitude: Double?
 
     public init(kind: DocKind = .other, who: String? = nil, what: String? = nil, amount: String? = nil,
                 date: Date? = nil, place: String? = nil, category: String = "Other", confidence: Double = 0,
@@ -147,7 +151,7 @@ public struct Analysis: Codable, Hashable, Sendable {
 extension Analysis {
     enum CodingKeys: String, CodingKey {
         case kind, who, what, amount, date, place, category, confidence, evidence, reasons, excerpt, engine
-        case alternatives, fieldConfidence, doubts, regions, pageCount, time
+        case alternatives, fieldConfidence, doubts, regions, pageCount, time, sceneLabels, latitude, longitude
     }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -170,6 +174,36 @@ extension Analysis {
         regions = try c.decodeIfPresent([Evidence].self, forKey: .regions) ?? []
         pageCount = try c.decodeIfPresent(Int.self, forKey: .pageCount) ?? 0
         time = try c.decodeIfPresent(Date.self, forKey: .time)
+        sceneLabels = try c.decodeIfPresent([String].self, forKey: .sceneLabels) ?? []
+        latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
+    }
+}
+
+/// Why Sift isn't renaming a file.
+public enum LeftAloneReason: String, Codable, Hashable, Sendable {
+    /// Already has a name a person chose.
+    case alreadyNamed
+    /// Not sure enough to name it.
+    case unsure
+    /// An Ignore rule matched.
+    case ignoredByRule
+    /// Couldn't read anything from it.
+    case unreadable
+    /// Archives, installers, tagged audio: sorted by type, never renamed.
+    case sortedByTypeOnly
+    /// Code, git repositories and bundles are never touched.
+    case project
+
+    public var sentence: String {
+        switch self {
+        case .alreadyNamed: "Already has a clear name."
+        case .unsure: "Sift isn't sure enough to rename it."
+        case .ignoredByRule: "A rule says to leave it alone."
+        case .unreadable: "Sift couldn't read it."
+        case .sortedByTypeOnly: "Sorted by type, name kept."
+        case .project: "Code is never moved or renamed."
+        }
     }
 }
 
@@ -182,6 +216,8 @@ public struct Proposal: Identifiable, Hashable, Sendable, Codable {
     public var category: String
     public var analysis: Analysis
     public var included: Bool = true
+    /// Why Sift keeps this file's name (and maybe its place). Nil when it renames.
+    public var leftAloneReason: LeftAloneReason?
 
     public init(source: URL, newName: String, category: String, analysis: Analysis, included: Bool = true) {
         self.source = source; self.newName = newName; self.category = category

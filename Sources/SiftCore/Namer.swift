@@ -5,6 +5,7 @@ public struct NameToken: Hashable, Sendable, Identifiable {
     public var id: Int
     public var field: Field?
     public var text: String
+    public init(id: Int, field: Field?, text: String) { self.id = id; self.field = field; self.text = text }
 }
 
 public enum Namer {
@@ -38,7 +39,7 @@ public enum Namer {
             what = String(t.dropFirst(w.count)).trimmingCharacters(in: .whitespaces)
             if what?.isEmpty == true { what = nil }
         }
-        let template = settings.template
+        let template = settings.kindTemplates[a.kind.rawValue] ?? settings.template
         if !template.contains("{place}"), let p = place, let w = what {
             what = "\(w) \(p)"; place = nil
         }
@@ -80,7 +81,7 @@ public enum Namer {
     /// so a file never ends up with a worse name than it had.
     public static func name(for a: Analysis, original: URL, settings: Settings) -> String {
         guard let tokens = tokens(for: a, original: original, settings: settings) else { return original.lastPathComponent }
-        let s = Format.sanitize(tokens.map(\.text).joined(separator: " "))
+        let s = Format.sanitize(tokens.map(\.text).joined(separator: settings.separator))
         guard s.count >= 3 else { return original.lastPathComponent }
         let ext = original.pathExtension
         return ext.isEmpty ? s : "\(s).\(ext)"
@@ -144,6 +145,33 @@ public enum Namer {
         let words = s.split { !$0.isLetter }.filter { $0.count >= 3 }
         let lettersOnly = s.filter(\.isLetter).count
         return words.count >= 2 && lettersOnly >= s.count / 2
+    }
+
+    /// Link a name the user typed back to fields: any run of words equal to a field's value becomes that token.
+    public static func tokens(forName name: String, analysis a: Analysis, settings: Settings = Settings()) -> [NameToken] {
+        let stem = (name as NSString).deletingPathExtension
+        var values: [(Field, String)] = []
+        if let w = a.who { values.append((.who, Format.cleanName(w))); values.append((.who, w)) }
+        if let w = whatPart(a) { values.append((.what, w)) }
+        if let d = dateString(a, settings: settings) { values.append((.date, d)) }
+        if let m = a.amount { values.append((.amount, m)) }
+        if let p = a.place { values.append((.place, p)) }
+        values.sort { $0.1.count > $1.1.count }
+        var out: [NameToken] = []
+        var rest = Substring(stem)
+        var literal = ""
+        func flush() { let t = literal.trimmingCharacters(in: .whitespaces); if !t.isEmpty { out.append(NameToken(id: out.count, field: nil, text: t)) }; literal = "" }
+        while !rest.isEmpty {
+            if let (f, v) = values.first(where: { !$0.1.isEmpty && rest.lowercased().hasPrefix($0.1.lowercased()) }) {
+                flush()
+                out.append(NameToken(id: out.count, field: f, text: String(rest.prefix(v.count))))
+                rest = rest.dropFirst(v.count)
+            } else {
+                literal.append(rest.removeFirst())
+            }
+        }
+        flush()
+        return out
     }
 
     /// A free path for `name` in `folder`, adding " 2", " 3"… on collision.

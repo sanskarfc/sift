@@ -4,6 +4,12 @@ public struct Settings: Codable, Hashable, Sendable {
     /// Tokens: {who} {what} {amount} {date} {place} {original}
     public var template = "{who} {what} {date} {amount}"
     public var dateFormat = "yyyy-MM-dd"
+    /// Between name parts: " ", " - " or "_".
+    public var separator = " "
+    /// DocKind.rawValue → template, overriding `template` for that kind.
+    public var kindTemplates: [String: String] = [:]
+    /// Folder path → also sort files in its subfolders.
+    public var includeSubfolders: [String: Bool] = [:]
     public var rules: [Rule] = []
     /// Built-in category → folder name overrides (e.g. "Finance" → "Money").
     public var folderNames: [String: String] = [:]
@@ -44,6 +50,7 @@ public struct Settings: Codable, Hashable, Sendable {
         addFinderTags = get(.addFinderTags, addFinderTags); autoSortFolders = get(.autoSortFolders, autoSortFolders)
         showNotchToast = get(.showNotchToast, showNotchToast); playSound = get(.playSound, playSound); engine = get(.engine, engine)
         useKev = get(.useKev, useKev); kevEndpoint = get(.kevEndpoint, kevEndpoint)
+        separator = get(.separator, separator); kindTemplates = get(.kindTemplates, kindTemplates); includeSubfolders = get(.includeSubfolders, includeSubfolders)
     }
 
     public func category(for a: Analysis, extension ext: String, text: String) -> String {

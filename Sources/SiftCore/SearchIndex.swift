@@ -17,6 +17,12 @@ public struct SearchHit: Identifiable, Sendable {
     public var file: IndexedFile
     public var score: Double
     public var snippet: String
+    /// Share of query words found in the file (0–1).
+    public var keywordScore: Double = 0
+    /// Meaning similarity (0–1).
+    public var semanticScore: Double = 0
+    /// True when the match is by meaning only (no query word appears): show under "Related".
+    public var isRelated: Bool { keywordScore == 0 }
 }
 
 /// On-device meaning search over everything Sift has read.
@@ -76,7 +82,7 @@ public actor SearchIndex {
             if let qv, let v = f.vector { semantic = Double(Embedder.cosine(qv, v)) }
             let score = keyword * 0.65 + max(0, semantic - 0.2) * 0.9
             guard score > 0.25 else { continue }
-            hits.append(SearchHit(file: f, score: score, snippet: Self.snippet(f.text, terms: terms)))
+            hits.append(SearchHit(file: f, score: score, snippet: Self.snippet(f.text, terms: terms), keywordScore: keyword, semanticScore: max(0, semantic)))
         }
         return Array(hits.sorted { $0.score > $1.score }.prefix(limit))
     }

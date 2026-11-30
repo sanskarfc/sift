@@ -14,7 +14,7 @@ var targets: [Target] = [
     .testTarget(name: "SiftCoreTests", dependencies: ["SiftCore"]),
 ]
 if !coreOnly {
-    products.append(.executable(name: "Sift", targets: ["SiftApp"]))
+    products.append(.executable(name: "SiftApp", targets: ["SiftApp"]))
     targets.append(.executableTarget(name: "SiftApp", dependencies: ["SiftCore"]))
 }
 
