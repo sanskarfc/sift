@@ -30,3 +30,10 @@ the scratch folder, the test `shared/badges.json` removed. Nothing was written t
 4. **Widgets: wait.** The target stays in `project.yml` (it costs nothing), but widget work (task 7) waits for a human gallery check. If the gallery does not show "Sift Today", widgets wait for a Developer ID ($99/year), per the plan's fallback.
 
 Human checks still owed (5 minutes, one Mac): open the packaged app from a quarantined DMG with Open Anyway, then (a) System Settings → Login Items & Extensions → Finder: enable Sift, confirm a badge on a file listed in `badges.json`; (b) Edit Widgets: look for "Sift Today"; (c) Shortcuts: search actions for "Sift", run "Open Sift".
+
+## Follow-up: App Intents (W3 task 5)
+
+`dist/Sift.app/Contents/Resources/Metadata.appintents` lists all seven actions: Sort Folder (folder), Sort Downloads, Find Files
+(query, limit → files), Ask Sift (question → text; closest files until W1's `Ask.answer` lands), Undo Last Sort, Open Sift,
+Clean Up (folder → extra identical copies; W2's Cleanup finders join later), plus 4 App Shortcuts phrases. Running them from the
+Shortcuts app and `shortcuts run` still needs the human check above (a shortcut has to be built in the Shortcuts app first).
