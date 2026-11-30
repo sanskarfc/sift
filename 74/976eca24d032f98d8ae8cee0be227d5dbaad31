@@ -1,0 +1,69 @@
+.gitignore
+  s_ddb45590150710::t_53e5b950078d9b 1-6
+DESIGN.md
+  s_ddb45590150710::t_240f7bffee71c0 1-829
+LICENSE
+  s_ddb45590150710::t_380002c90191df 1-21
+Package.swift
+  s_ddb45590150710::t_f371dace435150 1-21
+Sources/SiftCore/Analyzer.swift
+  s_ddb45590150710::t_4bfbd93cda94bf 1-539
+Sources/SiftCore/AppleIntelligence.swift
+  s_ddb45590150710::t_7f2b9751f8ccfd 1-66
+Sources/SiftCore/AutoSort.swift
+  s_ddb45590150710::t_9f8872e7ec302f 1-73
+Sources/SiftCore/Extraction.swift
+  s_ddb45590150710::t_4d12305a7391b9 1-229
+Sources/SiftCore/Intelligence.swift
+  s_ddb45590150710::t_a45c7a5baa5778 1-154
+Sources/SiftCore/Library.swift
+  s_ddb45590150710::t_d2bca2f970b89f 1-238
+Sources/SiftCore/LocalEngine.swift
+  s_ddb45590150710::t_43225ce1b12146 1-124
+Sources/SiftCore/Models.swift
+  s_ddb45590150710::t_c990b1966320ff 1-196
+Sources/SiftCore/Namer.swift
+  s_ddb45590150710::t_c42c19cff9f305 1-167
+Sources/SiftCore/Parse.swift
+  s_ddb45590150710::t_b27229d731700f 1-163
+Sources/SiftCore/Resources/cities.tsv
+  s_ddb45590150710::t_90193f47601e14 1-34254
+Sources/SiftCore/Rules.swift
+  s_ddb45590150710::t_cdb92955a7c538 1-160
+Sources/SiftCore/Samples.swift
+  s_ddb45590150710::t_b85e8089a2b921 1-146
+Sources/SiftCore/Scanner.swift
+  s_ddb45590150710::t_64e0b9a4cfaf9a 1-92
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_05377571992201 1-135
+Sources/SiftCore/Settings.swift
+  s_ddb45590150710::t_2da5c3a680b39d 1-69
+Sources/SiftCore/Watcher.swift
+  s_ddb45590150710::t_8472af10ed636f 1-129
+Sources/sift/main.swift
+  s_ddb45590150710::t_a75669de098e9e 1-130
+Tests/SiftCoreTests/DumpTests.swift
+  s_ddb45590150710::t_6509f4a0d28f0c 1-10
+Tests/SiftCoreTests/SiftCoreTests.swift
+  s_ddb45590150710::t_994083802dd89a 1-221
+scripts/check
+  s_ddb45590150710::t_6e21f9b14f5d57 1-6
+scripts/toolchain
+  s_ddb45590150710::t_a7b57958eadbfa 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "74976eca24d032f98d8ae8cee0be227d5dbaad31",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
