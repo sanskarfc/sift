@@ -15,6 +15,8 @@ extension Proposal {
 
 struct ReviewItem: Identifiable, Hashable {
     let url: URL
+    /// `url.path`, worked out once: lists ask for it per row on every render.
+    let path: String
     var proposal: Proposal?
     var checked = false
     var edited = false
@@ -23,6 +25,10 @@ struct ReviewItem: Identifiable, Hashable {
     var resolvedAt: Date?
     var failure: String?
     var id: URL { url }
+
+    init(url: URL, proposal: Proposal? = nil, checked: Bool = false) {
+        self.url = url; self.path = url.path; self.proposal = proposal; self.checked = checked
+    }
 
     var band: Band { edited || forced ? .sure : (proposal?.analysis.band ?? .leftAlone) }
 
@@ -81,7 +87,8 @@ final class FolderScan: ObservableObject, Identifiable {
 
     let folder: URL
     @Published var phase: Phase = .idle
-    @Published var items: [ReviewItem] = []
+    /// Every change bumps `AppModel.itemsVersion`, so folder lists derived from all rows are rebuilt only then.
+    @Published var items: [ReviewItem] = [] { didSet { AppModel.itemsVersion &+= 1 } }
     @Published var done = 0
     @Published var total = 0
     @Published var result: SortResult?
@@ -196,7 +203,7 @@ final class AppModel: ObservableObject {
     @Published var searchFocus = 0
     @Published var hits: [SearchHit] = []
     @Published var history: [Batch] = []
-    @Published var library: [IndexedFile] = []
+    @Published var library: [IndexedFile] = [] { didSet { libraryDerived = nil } }
     @Published var duplicates: [DuplicateSet] = []
     @Published var duplicatesScanned = false
     @Published var working: String?
@@ -282,6 +289,7 @@ final class AppModel: ObservableObject {
 
     private func settingsChanged(_ old: Settings) {
         if old.autoSort != settings.autoSort || old.watchedFolders != settings.watchedFolders { restartWatcher() }
+        if old.watchedFolders != settings.watchedFolders { libraryDerived = nil }
         if old.appearance.textSize != settings.appearance.textSize { TextSize.shared.scale = settings.appearance.textSize }
         if old.watchedFolders != settings.watchedFolders, settings.intelligence.crawlFolders { EngineHub.start(model: self) }
     }
@@ -301,20 +309,35 @@ final class AppModel: ObservableObject {
 
     /// The folder a filed file is actually in, relative to the folder Sift sorts ("Work/QA").
     /// The place on disk is the truth; the stored category is only a fallback.
-    func folderName(of f: IndexedFile) -> String {
-        let parent = f.url.deletingLastPathComponent().standardizedFileURL.path
-        for root in folders.map(\.standardizedFileURL.path) {
+    func folderName(of f: IndexedFile) -> String { folderName(of: f, roots: folders.map(\.standardizedFileURL.path)) }
+
+    private func folderName(of f: IndexedFile, roots: [String]) -> String {
+        let parent = (f.path as NSString).deletingLastPathComponent
+        for root in roots {
             if parent == root { return "" }
             if parent.hasPrefix(root + "/") { return String(parent.dropFirst(root.count + 1)) }
         }
         return f.analysis.category
     }
 
-    var libraryFolders: [(String, Int)] {
+    var libraryFolders: [(String, Int)] { derivedFromLibrary.folders }
+    /// Senders Sift has read, for search chips.
+    var librarySenders: Set<String> { derivedFromLibrary.senders }
+
+    /// Folder counts and senders over the whole library (thousands of files). Views ask for them on every render
+    /// (the ⌘K bar on every keystroke, where this was 20% of the main thread), so they are kept until the
+    /// library or the added folders change.
+    private var libraryDerived: (folders: [(String, Int)], senders: Set<String>)?
+    private var derivedFromLibrary: (folders: [(String, Int)], senders: Set<String>) {
+        if let d = libraryDerived { return d }
+        let roots = folders.map(\.standardizedFileURL.path)
         var counts: [String: Int] = [:]
-        for f in library { let n = folderName(of: f); if !n.isEmpty { counts[n, default: 0] += 1 } }
+        for f in library { let n = folderName(of: f, roots: roots); if !n.isEmpty { counts[n, default: 0] += 1 } }
         let rank = ["Finance", "Travel", "Work", "Personal", "Screenshots", "Photos", "Audio", "Video", "Books", "Installers"]
-        return counts.sorted { (rank.firstIndex(of: $0.key) ?? 99, $0.key) < (rank.firstIndex(of: $1.key) ?? 99, $1.key) }.map { ($0.key, $0.value) }
+        let d = (counts.sorted { (rank.firstIndex(of: $0.key) ?? 99, $0.key) < (rank.firstIndex(of: $1.key) ?? 99, $1.key) }.map { ($0.key, $0.value) },
+                 Set(library.compactMap(\.analysis.who)))
+        libraryDerived = d
+        return d
     }
 
     // MARK: Reading
@@ -349,9 +372,15 @@ final class AppModel: ObservableObject {
             let flush: @MainActor () -> Void = { [weak self, weak scan] in
                 let (ps, done, total) = arrivals.drain()
                 guard let self, let scan, scan.generation == gen, !ps.isEmpty else { return }
-                self.resolve(ps, in: scan)
-                scan.done = done; scan.total = total
-                self.workingProgress = Double(done) / Double(max(total, 1))
+                // One transaction per batch: rows, counts together (each separate change re-rendered the list).
+                let items = self.resolved(ps, in: scan)
+                withAnimation(Theme.Motion.glide) {
+                    if let items { scan.items = items }
+                    scan.done = done; scan.total = total
+                }
+                // The app-wide progress bar redraws every view watching the model: move it in 2% steps.
+                let progress = Double(done) / Double(max(total, 1))
+                if abs(progress - self.workingProgress) >= 0.02 || done == total { self.workingProgress = progress }
             }
             _ = await Scanner.scan(files: urls, settings: settings, refiner: refiner) { p, done, total in
                 guard arrivals.add(p, done: done, total: total) else { return }
@@ -379,7 +408,8 @@ final class AppModel: ObservableObject {
     }
 
     /// Fill in rows as their proposals arrive: one list change per batch.
-    private func resolve(_ ps: [Proposal], in scan: FolderScan) {
+    /// The scan's rows with these proposals filled in, or nil when none of them belongs to a pending row.
+    private func resolved(_ ps: [Proposal], in scan: FolderScan) -> [ReviewItem]? {
         var items = scan.items
         var row: [URL: Int] = [:]
         for (i, item) in items.enumerated() where item.proposal == nil { row[item.url] = i }
@@ -392,8 +422,7 @@ final class AppModel: ObservableObject {
             items[i].checked = items[i].defaultChecked
             changed = true
         }
-        guard changed else { return }
-        withAnimation(Theme.Motion.glide) { scan.items = items }
+        return changed ? items : nil
     }
 
     // MARK: Editing items (review rows and the Inbox share this)
@@ -475,7 +504,19 @@ final class AppModel: ObservableObject {
         if let i = item(url), let p = i.proposal, !p.renames { editing = url }
     }
 
+    nonisolated(unsafe) static var itemsVersion = 0
+    private var knownFoldersCache: (key: [AnyHashable], value: [String])?
+
+    /// Folders offered in each row's menu: built from every row, so remembered until rows or settings change.
     var knownFolders: [String] {
+        let key: [AnyHashable] = [Self.itemsVersion, scans.count, settings.folderNames, settings.rules.map(\.folder)]
+        if let c = knownFoldersCache, c.key == key { return c.value }
+        let value = computeKnownFolders()
+        knownFoldersCache = (key, value)
+        return value
+    }
+
+    private func computeKnownFolders() -> [String] {
         var out = ["Finance", "Travel", "Work", "Personal", "Screenshots", "Photos", "Audio", "Video", "Books", "Installers"].map { settings.folderNames[$0] ?? $0 }
         for r in settings.rules where !r.folder.isEmpty && !out.contains(r.folder) { out.append(r.folder) }
         for s in scans { for i in s.items { if let p = i.proposal, !p.category.isEmpty, !p.goesToTrash, !out.contains(p.category) { out.append(p.category) } } }

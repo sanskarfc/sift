@@ -278,6 +278,18 @@ do {
         var o = Bench.Options(dir: URL(fileURLWithPath: (rest[0] as NSString).expandingTildeInPath))
         if let n = option("--files").flatMap(Int.init) { o.files = n }
         if let l = option("--label") { o.label = l }
+        if let acc = option("--accuracy") {
+            let names = option("--strategies").map { $0.split(separator: ",").compactMap { OCRStrategy(rawValue: String($0)) } } ?? OCRStrategy.allCases
+            let report = try await AccuracySet.run(URL(fileURLWithPath: acc), strategies: names) { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
+            print(report); exit(0)
+        }
+        if let probe = option("--gate-probe") {
+            let prefix = option("--prefix") ?? ""
+            let urls = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: probe), includingPropertiesForKeys: nil)
+                .filter { u in ["jpg", "jpeg", "png"].contains(u.pathExtension.lowercased()) && u.lastPathComponent.hasPrefix(prefix) }
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            print(Bench.gateProbe(urls)); exit(0)
+        }
         if let probe = option("--ocr-probe") {
             let urls = Scanner.candidates(in: URL(fileURLWithPath: probe), settings: Settings()).filter { ["jpg", "jpeg", "png", "heic"].contains($0.pathExtension.lowercased()) }
             print(Bench.ocrProbe(urls)); exit(0)

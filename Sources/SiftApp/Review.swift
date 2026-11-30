@@ -348,7 +348,7 @@ struct ReviewView: View {
         var id: String {
             switch self {
             case .header(let n, _): "header:" + n
-            case .row(let i): i.url.path
+            case .row(let i): i.path
             case .leftAlone: "left-alone"
             }
         }

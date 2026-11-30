@@ -281,3 +281,21 @@ final class ExtractionCacheTests: IntelligenceTestCase {
         XCTAssertFalse(erased.cached, "Erase forgets cached text too")
     }
 }
+
+final class FaintTextTests: XCTestCase {
+    /// A photo of a sign with faint lettering: the text must be read (a "no text detected" shortcut once skipped it).
+    func testFaintSignInPhotoIsRead() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sift-faint-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var read = 0
+        for i in 0..<3 {
+            var rng = BenchCorpus.RNG(s: UInt64(0xFA17 + i))
+            let u = dir.appendingPathComponent("IMG_\(i).JPG")
+            try AccuracySet.writeJPEG(AccuracySet.faintSignPhoto("PLATFORM 4", contrast: 0.15, size: 110, rng: &rng), to: u, quality: 0.85, camera: true)
+            let x = await Extractor.extract(u)
+            if x.text.uppercased().contains("PLATFORM") { read += 1 }
+        }
+        XCTAssertGreaterThanOrEqual(read, 2, "faint sign text should be read")
+    }
+}

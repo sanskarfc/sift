@@ -8,7 +8,8 @@ import Foundation
 /// their own bounded GCD-backed queues, each call in an autorelease pool so image buffers are freed per file.
 public enum Work {
     /// Reading files: OCR, image decode, PDF text. Vision saturates at about four concurrent requests.
-    static let read = queue("app.sift.read", width: max(2, min(6, ProcessInfo.processInfo.activeProcessorCount - 2)))
+    static let read = queue("app.sift.read", width: ProcessInfo.processInfo.environment["SIFT_READ_WIDTH"].flatMap(Int.init)
+                            ?? max(2, min(6, ProcessInfo.processInfo.activeProcessorCount - 2)))
     /// CPU-only preparation (embeddings, encoding) for the index.
     static let prepare = queue("app.sift.prepare", width: max(2, min(8, ProcessInfo.processInfo.activeProcessorCount / 2)))
 

@@ -64,7 +64,7 @@ public struct FileKey: Hashable, Sendable {
 /// An `Extraction` as stored in the extraction cache (index.sqlite, table `extractions`).
 struct StoredExtraction: Codable {
     /// Bump when extraction output changes; the OS build is part of the key too (Vision and PDFKit change with it).
-    static let version = "2|" + (ProcessInfo.processInfo.operatingSystemVersionString)
+    static let version = "3|" + (ProcessInfo.processInfo.operatingSystemVersionString)
 
     var lines: [TextLine]
     var imageLabels: [String]
@@ -174,7 +174,8 @@ public enum Extractor {
         if !x.hasText, let page = doc.page(at: 0) {
             let img = Perf.measure("extract.pdfRender") { page.thumbnail(of: CGSize(width: 1800, height: 1800), for: .mediaBox) }
             if let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                x.lines = Perf.measure("extract.ocr") { ocr(cg, page: 0) }
+                let url = x.url
+                x.lines = Perf.measure("extract.ocr") { readText(cg, page: 0, url: url) }
             }
         }
     }
@@ -209,7 +210,7 @@ public enum Extractor {
                                      kCGImageSourceCreateThumbnailWithTransform: true]
         guard let cg = Perf.measure("extract.imageDecode", { CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) }) else { return }
         x.pageCount = 1
-        let read = Perf.measure("extract.textGate") { mayHaveText(cg) } ? Perf.measure("extract.ocr") { ocr(cg, page: 0) } : []
+        let read = !useTextGate || Perf.measure("extract.textGate", { mayHaveText(cg) }) ? Perf.measure("extract.ocr") { readText(cg, page: 0, url: url) } : []
         x.lines = Perf.measure("extract.ocrRecheck") { recheckAmounts(read, in: cg) }
         x.imageLabels = Perf.measure("extract.classify") { classify(cg) }
     }
@@ -229,7 +230,7 @@ public enum Extractor {
 
     /// Vision OCR, merged into visual rows so labels and values on one row stay together.
     public static func ocr(_ image: CGImage, page: Int) -> [TextLine] {
-        let req = VNRecognizeTextRequest()
+        let req = OCRStrategy.current == .reuse ? reusedRequest() : VNRecognizeTextRequest()
         req.recognitionLevel = .accurate
         req.usesLanguageCorrection = true
         req.automaticallyDetectsLanguage = true
@@ -245,9 +246,12 @@ public enum Extractor {
         return mergeRows(obs)
     }
 
-    /// Cheap check before accurate OCR of a picture: Vision's text-rectangle detector, then the fast recogniser.
-    /// When neither sees any text, accurate OCR (200+ ms on a photo, seconds on some) only ever returned a stray
-    /// fragment read into shapes ("LP", "_-") in the bench corpus, so it is skipped.
+    /// Cheap text check (Vision's text-rectangle detector, then the fast recogniser). Not used for naming: it misses
+    /// faint text that accurate OCR reads.
+    /// Off: the gate below skipped faint text that accurate OCR reads (signs at low contrast in photos, see
+    /// docs/perf/2026-12-01-ocr-accuracy.md). Kept for the accuracy bench only.
+    nonisolated(unsafe) static var useTextGate = false
+
     static func mayHaveText(_ image: CGImage) -> Bool {
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         let rects = VNDetectTextRectanglesRequest()
