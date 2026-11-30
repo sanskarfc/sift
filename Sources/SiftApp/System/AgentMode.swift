@@ -11,6 +11,7 @@ extension SystemHooks {
         agentMode = true
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
+        Focus.shared.start()
         Task { @MainActor in
             let runner = AgentRunner { result in await MainActor.run { announce(result) } }
             let outcome = await runner.run()

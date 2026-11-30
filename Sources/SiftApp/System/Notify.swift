@@ -26,6 +26,10 @@ extension SystemHooks {
     /// Settings as the current process sees them: the app's live copy, or the file for the agent.
     static var settings: Settings { agentMode ? Settings.load() : AppModel.shared.settings }
 
+    /// For the Settings "Quiet under Focus" row: asks for Focus status access (one system prompt, ever).
+    static func requestFocusAccess(_ done: @escaping @MainActor (Bool) -> Void = { _ in }) { Focus.shared.request(done) }
+    static var focusAccess: Bool { Focus.shared.authorized }
+
     static func present(_ toast: ToastContent) {
         if agentMode { AgentToasts.shared.show(toast) } else { Toasts.shared.show(toast) }
     }
@@ -40,13 +44,15 @@ final class Focus {
     enum State { case on, off, unknown }
     private(set) var authorized = false
 
+    /// Reads the permission without asking. Asking happens only from `request()` (Settings or onboarding), never at launch.
     func start() {
-        let center = INFocusStatusCenter.default
-        switch center.authorizationStatus {
-        case .authorized: authorized = true
-        case .notDetermined:
-            center.requestAuthorization { status in Task { @MainActor in Focus.shared.authorized = status == .authorized } }
-        default: authorized = false
+        authorized = INFocusStatusCenter.default.authorizationStatus == .authorized
+    }
+
+    /// Shows the system prompt once; later calls return the stored answer.
+    func request(_ done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        INFocusStatusCenter.default.requestAuthorization { status in
+            Task { @MainActor in Focus.shared.authorized = status == .authorized; done(status == .authorized) }
         }
     }
 
