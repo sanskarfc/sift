@@ -77,6 +77,15 @@ public actor SearchIndex {
         if let db { Self.migrateJSON(into: db, directory: directory) }
     }
 
+    /// The path a file is stored under. `standardizedFileURL` drops a leading /private only while the file
+    /// exists, so the same file got two spellings (/private/var/… once it was moved away, /var/… before) and
+    /// undo could not find the row it had to move back. Stripping the firmlinked prefixes doesn't depend on the disk.
+    static func storedPath(_ url: URL) -> String {
+        let p = url.standardizedFileURL.path
+        for prefix in ["/private/var/", "/private/tmp/", "/private/etc/"] where p.hasPrefix(prefix) { return String(p.dropFirst(8)) }
+        return p
+    }
+
     // MARK: Schema
 
     static let schemaVersion: Int64 = 1
@@ -231,7 +240,7 @@ public actor SearchIndex {
     /// Called for every file Sift reads (scans, auto-sort, Finder service, agent, crawl), sorted or not.
     /// Stores the full text (up to 200k characters) as passages; skipped for excluded folders.
     public func observe(_ x: Extraction, _ a: Analysis, at url: URL) {
-        let path = url.standardizedFileURL.path
+        let path = Self.storedPath(url)
         guard db != nil, !isExcluded(path) else { return }
         let lines = Perf.measure("index.fullText") { Chunker.fullLines(x) }
         let text = lines.map(\.text).joined(separator: "\n")
@@ -257,7 +266,7 @@ public actor SearchIndex {
     /// A file Sift filed. Keeps the full text read earlier when the scan observed it under its old name.
     public func record(_ a: Analysis, text: String, at url: URL, originalName: String) {
         guard let db else { return }
-        let path = url.standardizedFileURL.path
+        let path = Self.storedPath(url)
         let st = Self.stat(url)
         var existing: (id: Int64, original: String)?
         try? db.each("SELECT id, original_name FROM files WHERE path = ?", [.text(path)]) { existing = ($0.int(0), $0.text(1)) }
@@ -282,7 +291,7 @@ public actor SearchIndex {
 
     public func moved(from: URL, to: URL) {
         guard let db else { return }
-        let old = from.standardizedFileURL.path, new = to.standardizedFileURL.path
+        let old = Self.storedPath(from), new = Self.storedPath(to)
         try? db.transaction {
             try db.run("DELETE FROM files WHERE path = ? AND path != ?", [.text(new), .text(old)])
             try db.run("UPDATE files SET path = ?, folder = ? WHERE path = ?", [.text(new), .text((new as NSString).deletingLastPathComponent), .text(old)])
@@ -296,7 +305,7 @@ public actor SearchIndex {
 
     /// A whole folder moved (Tidy): every file indexed inside it follows.
     public func moved(folder from: URL, to: URL) {
-        let old = from.standardizedFileURL.path, new = to.standardizedFileURL.path
+        let old = Self.storedPath(from), new = Self.storedPath(to)
         let paths = (try? db?.rows("SELECT path FROM files WHERE path LIKE ? ESCAPE '\\'", [.text(Self.likePrefix(old))]) { $0.text(0) }) ?? []
         for p in paths { moved(from: URL(fileURLWithPath: p), to: URL(fileURLWithPath: new + p.dropFirst(old.count))) }
     }
@@ -322,7 +331,7 @@ public actor SearchIndex {
 
     public func entry(for url: URL) -> IndexedFile? {
         var f: IndexedFile?
-        try? db?.each("SELECT \(Self.fileColumns) FROM files WHERE path = ?", [.text(url.standardizedFileURL.path)]) { f = Self.indexedFile($0) }
+        try? db?.each("SELECT \(Self.fileColumns) FROM files WHERE path = ?", [.text(Self.storedPath(url))]) { f = Self.indexedFile($0) }
         return f
     }
 
@@ -359,7 +368,7 @@ public actor SearchIndex {
 
     /// Every stored passage of a file, in reading order (header excluded).
     public func passages(for url: URL) -> [Passage] {
-        let path = url.standardizedFileURL.path
+        let path = Self.storedPath(url)
         guard let id = fileID(path) else { return [] }
         return (try? db?.rows("SELECT page, t0, t1, text, lines FROM chunks WHERE file_id = ? AND page >= 0 ORDER BY ord", [.int(id)]) { r in
             Self.passage(r, path: path, offset: 0)
@@ -494,7 +503,7 @@ public actor SearchIndex {
 
     /// Images that look like this one (Vision feature prints), closest first.
     public func similar(to url: URL, limit: Int = 20) -> [SearchHit] {
-        let path = url.standardizedFileURL.path
+        let path = Self.storedPath(url)
         var target: Data?
         try? db?.each("SELECT feature FROM files WHERE path = ?", [.text(path)]) { target = $0.blob(0) }
         guard let probe = (target ?? Visual.featurePrint(url)).flatMap(Visual.unarchive) else { return [] }
@@ -529,13 +538,13 @@ public actor SearchIndex {
 
     /// Remove one file's rows, passages and vectors.
     public func forget(_ url: URL) {
-        try? db?.run("DELETE FROM files WHERE path = ?", [.text(url.standardizedFileURL.path)])
+        try? db?.run("DELETE FROM files WHERE path = ?", [.text(Self.storedPath(url))])
         invalidate()
     }
 
     /// Remove everything indexed inside a folder.
     public func forget(folder: URL) {
-        let p = folder.standardizedFileURL.path
+        let p = Self.storedPath(folder)
         try? db?.run("DELETE FROM files WHERE path LIKE ? ESCAPE '\\' OR folder = ?", [.text(Self.likePrefix(p)), .text(p)])
         invalidate()
     }
@@ -549,14 +558,14 @@ public actor SearchIndex {
 
     /// Never index this folder again, and forget what was indexed there.
     public func exclude(folder: URL) {
-        let p = folder.standardizedFileURL.path
+        let p = Self.storedPath(folder)
         try? db?.run("INSERT OR IGNORE INTO excluded(folder) VALUES (?)", [.text(p)])
         excludedCache = nil
         forget(folder: folder)
     }
 
     public func include(folder: URL) {
-        try? db?.run("DELETE FROM excluded WHERE folder = ?", [.text(folder.standardizedFileURL.path)])
+        try? db?.run("DELETE FROM excluded WHERE folder = ?", [.text(Self.storedPath(folder))])
         excludedCache = nil
     }
 
@@ -568,7 +577,8 @@ public actor SearchIndex {
     }
 
     public func isExcluded(_ path: String) -> Bool {
-        exclusions().contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+        let path = path.hasPrefix("/private/") ? Self.storedPath(URL(fileURLWithPath: path)) : path
+        return exclusions().contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
     }
 
     static func likePrefix(_ p: String) -> String {
@@ -580,7 +590,7 @@ public actor SearchIndex {
     public func needsIndexing(_ url: URL) -> Bool {
         let st = Self.stat(url)
         var same = false
-        try? db?.each("SELECT size, mtime FROM files WHERE path = ?", [.text(url.standardizedFileURL.path)]) {
+        try? db?.each("SELECT size, mtime FROM files WHERE path = ?", [.text(Self.storedPath(url))]) {
             same = $0.int(0) == st.size && abs($0.double(1) - st.mtime) < 1
         }
         return !same
@@ -589,7 +599,7 @@ public actor SearchIndex {
     /// Files indexed inside a folder (at any depth) and their size on disk, for Settings → Privacy.
     public func stats(under folder: URL) -> (files: Int, bytes: Int64) {
         var out: (files: Int, bytes: Int64) = (0, 0)
-        try? db?.each("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE path LIKE ? ESCAPE '\\'", [.text(Self.likePrefix(folder.standardizedFileURL.path))]) {
+        try? db?.each("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE path LIKE ? ESCAPE '\\'", [.text(Self.likePrefix(Self.storedPath(folder)))]) {
             out = (Int($0.int(0)), Int64($0.int(1)))
         }
         return out

@@ -232,3 +232,30 @@ final class IndexTests: IntelligenceTestCase {
         XCTAssertTrue(hits.first?.passage?.text.contains("42 Nm") ?? false)
     }
 }
+
+final class UndoSearchTests: IntelligenceTestCase {
+    /// Sort the sample files, undo, then search: the invoice must be found where it is again (regression:
+    /// after undo, "nimbus" returned photos and no invoice).
+    func testSearchFindsFilesPutBackByUndo() async throws {
+        _ = try Samples.make(in: dir)
+        var s = Settings(); s.addFinderTags = false
+        let index = SearchIndex.shared
+        let proposals = await Scanner.scan([dir], settings: s)
+        let lib = Library(directory: data, trashDirectory: dir.appendingPathComponent(".trash"))
+        let (batch, _) = await lib.apply(proposals.filter(\.included), settings: s, origin: .manual)
+        let b = try XCTUnwrap(batch)
+        // As the app does after a sort.
+        for m in b.moves where !m.toTrash { await index.record(m.analysis, text: m.analysis.excerpt, at: m.to, originalName: m.from.lastPathComponent) }
+        let sorted = await index.search("nimbus")
+        XCTAssertTrue(sorted.first?.file.path.contains("Nimbus") == true, "\(sorted.map(\.file.path))")
+        _ = await lib.undo(batch: b.id)
+        // As the app does after an undo.
+        for m in b.moves where !m.toTrash && m.effectiveKind == .move && FileManager.default.fileExists(atPath: m.from.path) {
+            await index.moved(from: m.to, to: m.from)
+        }
+        let back = await index.search("nimbus")
+        XCTAssertEqual(back.first?.file.originalName, "invoice.pdf", "\(back.map(\.file.path))")
+        XCTAssertTrue(back.first.map { FileManager.default.fileExists(atPath: $0.file.path) } == true)
+        XCTAssertEqual(back.first?.file.path, SearchIndex.storedPath(dir.appendingPathComponent("invoice.pdf")))
+    }
+}

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Search found nothing for files put back by Undo when they lived under /private (temporary and isolated folders): the index stored such a path two ways and Undo could not find the row to move back.
+
 ## 0.2.0 — Ask, Clean up, Tidy
 
 Everything below runs on your Mac. Nothing new goes online.
