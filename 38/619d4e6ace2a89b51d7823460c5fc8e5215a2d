@@ -1,0 +1,47 @@
+DESIGN.md
+  s_ddb45590150710::t_0984827259aee6 184,188,219-232,292,296-297,322-323,372-373,401-402,675-676,681,696,702,715-716,792,882-883,898-899,903-905,935-936,946,1028,1030-1031,1113-1115
+Sources/SiftApp/App.swift
+  s_ddb45590150710::t_89feabf718436f 255
+Sources/SiftApp/Ask/AskView.swift
+  s_ddb45590150710::t_885e4b9035bb8e 127,185-186,343,346
+Sources/SiftApp/Cleanup/CleanupView.swift
+  s_ddb45590150710::t_c757b93164f08b 69,79-80,107,109,111-112,119,127,131-133,147-149,171,173-174,255,304-311,318-321,323,327-332
+Sources/SiftApp/CommandBar/CommandBar.swift
+  s_ddb45590150710::t_01bfa5b32feec0 260,296-302,333-335,391-392,406
+Sources/SiftApp/Inspector.swift
+  s_ddb45590150710::t_b720bce6bd81d7 10-11,67,170
+Sources/SiftApp/Kit.swift
+  s_ddb45590150710::t_314b3ee7aa1c27 1-194
+Sources/SiftApp/Lists.swift
+  s_ddb45590150710::t_13cbceb96ac06f 318,502,510-518,520-521,634
+Sources/SiftApp/Onboarding.swift
+  s_ddb45590150710::t_3643a71eab3ebc 115-123,125,165,167,296-297,300,302
+Sources/SiftApp/Panels.swift
+  s_ddb45590150710::t_1f9b0808de5b02 112-120,122,143-152
+Sources/SiftApp/Review.swift
+  s_ddb45590150710::t_e696c5732efbb7 309-310,312,325,474,480,482-486,488-492,727-736
+Sources/SiftApp/Shell.swift
+  s_ddb45590150710::t_50f809a5a50f6e 308,334-336,338
+Sources/SiftApp/Theme.swift
+  s_ddb45590150710::t_45d40c4694a225 31,192-200,273-274,278,287,291-292,295-297
+Sources/SiftApp/Tidy/TidyView.swift
+  s_ddb45590150710::t_eebf2daa16be3e 138,167,206,276-281,286-292
+docs/design/2026-12-01-taste-audit.md
+  s_ddb45590150710::t_1af6c59b509ee4 1-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "38619d4e6ace2a89b51d7823460c5fc8e5215a2d",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
