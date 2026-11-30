@@ -1,0 +1,21 @@
+.github/workflows/release.yml
+  s_ddb45590150710::t_5e59f376a9f728 13-14,19,21
+README.md
+  s_ddb45590150710::t_2a056a28ae55cf 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "8687780f837ac8f14b8a3199d44d5e38b2d17dda",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
