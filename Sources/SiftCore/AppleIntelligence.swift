@@ -48,13 +48,25 @@ public struct AppleIntelligenceRefiner: NameRefiner {
 
 public enum Engines {
     /// The best refiner available right now: Apple Intelligence on macOS 26, else the local model if it's running.
+    /// Namer (Apple Intelligence, else the local model) followed by Kev's second opinion when enabled.
     public static func refiner(settings: Settings) async -> NameRefiner? {
+        var steps: [NameRefiner] = []
         #if canImport(FoundationModels)
-        if #available(macOS 26, *), AppleIntelligenceRefiner.isAvailable { return AppleIntelligenceRefiner() }
+        if #available(macOS 26, *), AppleIntelligenceRefiner.isAvailable { steps.append(AppleIntelligenceRefiner()) }
         #endif
-        guard settings.useLocalModel, let u = URL(string: settings.localModelEndpoint) else { return nil }
-        let local = LocalModelRefiner(endpoint: u)
-        return await local.isReachable() ? local : nil
+        if steps.isEmpty, settings.useLocalModel, let u = URL(string: settings.localModelEndpoint) {
+            let local = LocalModelRefiner(endpoint: u)
+            if await local.isReachable() { steps.append(local) }
+        }
+        if settings.useKev, let u = URL(string: settings.kevEndpoint) {
+            let kev = KevRefiner(endpoint: u)
+            if await kev.isReachable() { steps.append(kev) }
+        }
+        switch steps.count {
+        case 0: return nil
+        case 1: return steps[0]
+        default: return ChainRefiner(steps: steps)
+        }
     }
 
     public static var appleIntelligenceAvailable: Bool {

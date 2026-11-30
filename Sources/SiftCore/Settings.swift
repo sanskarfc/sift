@@ -25,6 +25,9 @@ public struct Settings: Codable, Hashable, Sendable {
     public var playSound = false
     /// "builtIn", "apple", "local"
     public var engine = "builtIn"
+    /// Ask a local Kev decision model (github.com/jaredpalmer/kev) for a second opinion on folders.
+    public var useKev = false
+    public var kevEndpoint = "http://127.0.0.1:8009"
 
     public init() {}
 
@@ -40,6 +43,7 @@ public struct Settings: Codable, Hashable, Sendable {
         localModelEndpoint = get(.localModelEndpoint, localModelEndpoint); transcribeAudio = get(.transcribeAudio, transcribeAudio)
         addFinderTags = get(.addFinderTags, addFinderTags); autoSortFolders = get(.autoSortFolders, autoSortFolders)
         showNotchToast = get(.showNotchToast, showNotchToast); playSound = get(.playSound, playSound); engine = get(.engine, engine)
+        useKev = get(.useKev, useKev); kevEndpoint = get(.kevEndpoint, kevEndpoint)
     }
 
     public func category(for a: Analysis, extension ext: String, text: String) -> String {

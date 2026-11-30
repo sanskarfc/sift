@@ -15,15 +15,18 @@ sift — read, rename and sort files on your Mac. Nothing leaves your machine.
   sift samples <folder>        Create messy sample files to try it on
 
 Options: --json  machine-readable output   --model <url>  use a local OpenAI-compatible model
+         --kev   ask a local Kev server (127.0.0.1:8009) for a second opinion on folders
 """
 
 var args = Array(CommandLine.arguments.dropFirst())
 let json = args.contains("--json"); args.removeAll { $0 == "--json" }
 let yes = args.contains("--yes") || args.contains("-y"); args.removeAll { $0 == "--yes" || $0 == "-y" }
 var refiner: NameRefiner?
+let useKev = args.contains("--kev"); args.removeAll { $0 == "--kev" }
 if let i = args.firstIndex(of: "--model"), i + 1 < args.count, let u = URL(string: args[i + 1]) {
     refiner = LocalModelRefiner(endpoint: u); args.removeSubrange(i...(i + 1))
 }
+if useKev { refiner = refiner.map { ChainRefiner(steps: [$0, KevRefiner()]) } ?? KevRefiner() }
 guard let cmd = args.first else { print(usage); exit(0) }
 let rest = Array(args.dropFirst())
 let settings = Settings.load()
