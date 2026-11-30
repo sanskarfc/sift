@@ -1,0 +1,41 @@
+docs/qa/2026-11-30-v0.2.0-click-through.md
+  s_664572bd77245f::t_8746a677db1fd6 1-72
+Sources/SiftApp/Ask/AskView.swift
+  s_ddb45590150710::t_f93b1e467b85ec 420-421
+Sources/SiftApp/Panels.swift
+  s_ddb45590150710::t_589cdd42a28b82 142
+Sources/SiftCore/Cleanup/Cleanup.swift
+  s_ddb45590150710::t_2025b6f23fb450 207,209
+Sources/SiftCore/DuplicateSets.swift
+  s_ddb45590150710::t_b668b0e4625987 136,139-145
+Sources/SiftCore/Library.swift
+  s_ddb45590150710::t_456b4ce2a2b45f 42-52
+Tests/SiftCoreTests/Sorting/CleanupTests.swift
+  s_ddb45590150710::t_a59538347c762a 31,33
+Tests/SiftCoreTests/Sorting/DuplicatesAndCloudTests.swift
+  s_ddb45590150710::t_3c663e7099ca1e 18-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "446c1568a610db76195ba80020be278e40bcc2fe",
+  "prompts": {},
+  "sessions": {
+    "s_664572bd77245f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22d5b-0cb3-7d01-ad09-91f6e8f20955",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    },
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
