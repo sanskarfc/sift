@@ -2,7 +2,7 @@ import Foundation
 
 // Owned by W2 (see docs/PLAN.md). Add commands here; they appear in the CLI and MCP automatically.
 extension AgentCommands {
-    public static var sorting: [AgentCommand] { [tidy, tidyApply, cleanup, cleanupApply] }
+    public static var sorting: [AgentCommand] { [tidy, tidyApply, cleanup, cleanupApply, duplicatesCollect, folderPresets] }
 
     static func folderURL(_ a: [String: Any], _ key: String = "folder") throws -> URL {
         guard let p = string(a, key) ?? strings(a, "args").first else { throw AgentError("usage", "Give a folder.") }
@@ -87,5 +87,27 @@ extension AgentCommands {
             guard r.moved > 0 else { throw AgentError("nothing_to_do", "None of those files could be moved.") }
             return r
         }
+    }
+
+    static var duplicatesCollect: AgentCommand {
+        AgentCommand(name: "duplicates-collect", summary: "Move extra copies of duplicates into a Duplicates/ folder beside them (or the Trash with trash: true). One undoable batch.",
+                     schema: ["type": "object", "properties": [
+                        "paths": ["type": "array", "items": ["type": "string"]],
+                        "trash": ["type": "boolean", "description": "Trash extras instead (default from settings: folder)"],
+                     ], "required": ["paths"]], mutates: true) { a in
+            let settings = Settings.load()
+            let sets = Duplicates.sets(try AgentAPI.files(strings(a, "paths"), settings: settings))
+            guard !sets.isEmpty else { throw AgentError("nothing_to_do", "No duplicates.") }
+            let toTrash = a["trash"] != nil ? bool(a, "trash") : settings.sorting.duplicatesAction == "trash"
+            let batch: Batch?
+            if toTrash { batch = await Library.shared.trash(Duplicates.extras(sets)) } else { batch = await Duplicates.collect(sets).batch }
+            guard let batch else { throw AgentError("nothing_to_do", "None of the extra copies could be moved.") }
+            return AgentApplyResult(batch: AgentBatch(batch), skipped: [])
+        }
+    }
+
+    static var folderPresets: AgentCommand {
+        AgentCommand(name: "folder-presets", summary: "Suggested folders to sort (Downloads, Desktop, Documents, iCloud Drive Downloads) and whether each exists.",
+                     mutates: false) { _ in FolderPreset.all() }
     }
 }
