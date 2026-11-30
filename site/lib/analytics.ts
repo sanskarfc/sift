@@ -7,7 +7,8 @@ type Props = Record<string, string | number | boolean>;
 type PH = { capture: (e: string, p?: Props) => void };
 
 const KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
+// Events go through this site's own /ingest path (vercel.json rewrites to PostHog), so ad blockers don't drop them.
+const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || "/ingest";
 
 let ph: PH | null = null;
 let queue: [string, Props | undefined][] = [];
@@ -33,6 +34,7 @@ export function startAnalytics() {
     import("posthog-js").then(({ default: posthog }) => {
       posthog.init(KEY!, {
         api_host: HOST,
+        ui_host: "https://us.posthog.com",
         person_profiles: "identified_only",
         autocapture: true,
         capture_pageview: true,
