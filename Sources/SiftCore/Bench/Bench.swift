@@ -175,13 +175,17 @@ public enum Bench {
         log("Search…")
         var keystrokes: [Double] = []
         var first = 0.0
+        Perf.enabled = true
+        let searchTimes = Perf.FileTimes()
         for (qi, q) in queries.enumerated() {
             for n in 2...q.count {
                 let prefix = String(q.prefix(n))
-                let t = await ms { _ = await SearchIndex.shared.search(prefix) }
+                let t = await Perf.$file.withValue(searchTimes) { await ms { _ = await SearchIndex.shared.search(prefix) } }
                 if qi == 0 && n == 2 { first = t } else { keystrokes.append(t) }
             }
         }
+        Perf.enabled = false
+        for (k, v) in searchTimes.snapshot.sorted(by: { $0.key < $1.key }) { r.add("\(k).sum_ms", v) }
         r.add("search.first_ms", first)
         r.add("search.keystroke.p50_ms", pct(keystrokes, 0.5))
         r.add("search.keystroke.p95_ms", pct(keystrokes, 0.95))
@@ -221,9 +225,7 @@ public enum Bench {
         var batch: Batch?
         r.add("apply.move_ms", await ms { batch = await lib.apply(chosen, settings: s, origin: .manual).batch })
         r.add("apply.index_ms", await ms {
-            for m in batch?.moves ?? [] where !m.toTrash {
-                await SearchIndex.shared.record(m.analysis, text: m.analysis.excerpt, at: m.to, originalName: m.from.lastPathComponent)
-            }
+            await SearchIndex.shared.record(moves: batch?.moves ?? [])
         })
         r.add("library.recent5000_ms", await ms { _ = await SearchIndex.shared.recent(limit: 5000) })
         try? fm.removeItem(at: work)

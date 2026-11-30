@@ -44,7 +44,7 @@ enum Chunker {
         var lines = x.lines
         let ext = x.url.pathExtension.lowercased()
         if x.type?.conforms(to: .pdf) == true {
-            let all = pdfLines(x.url)
+            let all = x.allPDFLines ?? pdfLines(x.url)
             if all.reduce(0, { $0 + $1.text.count }) > lines.reduce(0, { $0 + $1.text.count }) { lines = all }
         } else if x.type?.conforms(to: .plainText) == true || x.type?.conforms(to: .sourceCode) == true || x.type?.conforms(to: .commaSeparatedText) == true || x.type?.conforms(to: .json) == true {
             if let data = try? Data(contentsOf: x.url, options: .mappedIfSafe) {
