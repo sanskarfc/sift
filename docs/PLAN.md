@@ -219,3 +219,31 @@ Depends on: all. Owns nothing in `Sources/` except the version constant.
 - UI in English, Japanese, Hindi, Spanish, German; VoiceOver audit; seasonal accent.
 
 **Order of work:** W0 (hours) → W1–W4 in parallel, W3 starting with its gate spike → W5 cuts 0.2.0 → wave 3 tasks continue in the same worktrees.
+
+## W1 API
+
+What the app (W4), intents (W3) and other engine streams call. All in `SiftCore`; JSON for agents is snake_case and only grows.
+
+**Index** — `actor SearchIndex` (`.shared` follows `SIFT_DATA_DIR`; `init(directory:)` for tests). File `index.sqlite`, mode 0600; `index.json` is migrated once and kept as `index.json.migrated` until Erase.
+- `search(_ q: String, limit: Int = 40, scope: Scope = .all) -> [SearchHit]` — words (FTS5) + meaning; `.sorted` / `.notSorted` back the filter chip. `SearchHit.passage` (page, lines with boxes) is new.
+- `observe(_ x: Extraction, _ a: Analysis, at: URL)` — every file Sift reads; stores full text (≤200k chars) as passages. `record(...)`, `moved(from:to:)`, `entry(for:)`, `recent(limit:)`, `count` unchanged; `flush()` is now a no-op.
+- `IndexedFile.state` / `.isSorted` — "sorted" or "seen".
+- `similar(to: URL, limit: Int = 20) -> [SearchHit]` — Find similar (Vision feature prints).
+- `passages(for: URL) -> [Passage]` — a file's text in reading order (for Translate and the viewer).
+- `entries(kinds:from:to:) -> [IndexedFile]`, `senders() -> [String]`, `termWeights(_:)`, `passages(matching:in:limit:)` — retrieval used by Ask; W2 may read them for topic groups.
+- Privacy: `status() -> IndexStatus` (files, sorted, seen, passages, bytes, per-folder counts, exclusions), `forget(_ url:)`, `forget(folder:)`, `erase()`, `exclude(folder:)` (also forgets it), `include(folder:)`, `exclusions()`, `isExcluded(_:)`, `needsIndexing(_:)`.
+
+**Crawl** — `actor IndexCrawler` (`.shared`): `start(folders:settings:index:)`, `pause()`, `resume()`, `cancel()`, `wait()`, `progress: Progress {state, done, total, indexed, unchanged, current, fraction}`, `observe(_ f: (Progress) -> Void) -> UUID`, `stopObserving(_:)`. Restarting skips unchanged files, so it resumes across launches. Opt-in via `settings.intelligence.crawlFolders`; the app starts it with `settings.watchedFolders`.
+
+**Ask** — `Ask.answer(_ question: String, index: = .shared, writer: AnswerWriter? = nil, now: Date = Date()) async -> Answer`.
+`Answer {question, text, route (.computed/.quoted/.generated/.none), routeLabel ("Computed", "Quoted", "Written by Apple Intelligence", "Written by Sift Model", "Not found"), answered, citations [Citation {path, name, page (0-based), quote, box [x,y,w,h] top-left normalized, field}], rows [AnswerRow {path, name, kind, who, date, amount, value, currency}], totals [currency: Double], intent, filters, notes}`. `answered == !citations.isEmpty`, always. `QuestionParser.parse(_:senders:now:)` exposes the parse for a "Sift read this as…" line.
+
+**Generation** — `Writers.available(settings:) async -> AnswerWriter?` (Apple Intelligence when `engine == "apple"` on macOS 26, Sift Model when `engine == "local"` and reachable, else nil). `Verifier.unsupported(_ text:, sources:, question:) -> [String]` — numbers, dates and names not in the sources.
+
+**Summarise** — `Summarizer.summarize(_ url: URL, sentences: Int = 3, index: = .shared, writer: AnswerWriter? = nil) async -> Summary {path, name, route ("extractive"|"generated"), routeLabel, sentences [{text, source: Citation}], notes, text}`. Reads and indexes the file if Sift hasn't yet.
+
+**Visual** — `Visual.labels(for: String) -> [(label, weight)]` maps a word onto Vision's scene labels (search uses it automatically).
+
+**Settings** — `settings.intelligence`: `crawlFolders` (false), `agentIndexAccess` (true; gates `sift_ask`, `sift_summarize`, `sift_similar`), `generateAnswers` (true), `summarySentences` (3).
+
+**Commands** (CLI `sift <name>`, MCP `sift_<name>`): `ask`, `summarize`, `similar`, `index`, `index-crawl`, `forget`*, `index-erase`*, `index-exclude`* (* mutates: needs `--yes` when not interactive).
