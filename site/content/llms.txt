@@ -1,0 +1,16 @@
+# Sift
+
+> Open-source, on-device file sorter for macOS. Reads downloads, screenshots, scans and voice memos, renames each by what's inside ("Nimbus Cloud Services Invoice 2026-10-02 $138.80.pdf") and files it into a category folder beside where it was (Downloads/Finance). Undo is forever. Nothing leaves the Mac.
+
+Agents: run `sift mcp` (MCP over stdio) or use `sift <command> --json`. Safe flow: sift_scan → review → sift_apply(plan_id, changes) → sift_undo(batch_id) if needed.
+
+## Docs
+- [Using Sift from an agent](docs/agents.md): MCP tools, CLI JSON, exit codes, plan format, safety
+- [Design spec](DESIGN.md): naming rules, confidence bands, categories
+- [README](README.md): install and build
+
+## Key facts
+- Names: `{who} {what} {date} {amount}`; ISO dates; legal suffixes dropped; 80-char cap; template configurable
+- Bands: sure (≥0.85, filed automatically), check (0.60–0.85, needs a look, has a stated doubt), left_alone
+- Categories: Finance, Travel, Work, Personal, Screenshots, Photos, Audio, Video, Books, Installers (+ rule folders)
+- Engines: Apple Vision/PDFKit/NaturalLanguage (built in); Apple Intelligence on macOS 26; optional local Qwen via llama.cpp; optional Kev second opinion
