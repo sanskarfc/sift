@@ -43,17 +43,25 @@ public enum SiftError: LocalizedError {
 
 /// Applies proposals, remembers every move forever, and puts things back.
 public actor Library {
-    public static let shared = Library()
+    /// One instance per data directory (follows SIFT_DATA_DIR).
+    public static var shared: Library { PerDirectory.instance(of: Library.self) { Library(directory: $0) } }
 
-    private var batches: [Batch]
-    private let file: URL
+    private let store: SharedFile<[Batch]>
+    /// Always current with what other Sift processes (app, CLI, MCP) wrote.
+    private var batches: [Batch] {
+        get { store.reloadIfChanged(); return store.value }
+    }
 
     public init(directory: URL = Settings.directory) {
-        file = directory.appendingPathComponent("history.json")
-        batches = (try? JSONDecoder().decode([Batch].self, from: Data(contentsOf: file))) ?? []
+        store = SharedFile(directory.appendingPathComponent("history.json"), empty: [])
     }
 
     public func history() -> [Batch] { batches.sorted { $0.date > $1.date } }
+
+    /// Run a change to history under the cross-process lock.
+    private func mutate<R>(_ body: (inout [Batch]) -> R) -> R {
+        store.update { b in body(&b) }
+    }
 
     /// Move and rename the included proposals. Files that vanished since the scan are skipped.
     @discardableResult
@@ -86,8 +94,7 @@ public actor Library {
         }
         guard !moves.isEmpty else { return (nil, failures) }
         let batch = Batch(origin: origin, moves: moves)
-        batches.append(batch)
-        save()
+        mutate { $0.append(batch) }
         return (batch, failures)
     }
 
@@ -102,38 +109,41 @@ public actor Library {
         }
         guard !moves.isEmpty else { return nil }
         let b = Batch(origin: .duplicates, moves: moves)
-        batches.append(b); save()
+        mutate { $0.append(b) }
         return b
     }
 
     /// Put every file in a batch back under its old name. Returns problems, one per file that couldn't come back.
     @discardableResult
     public func undo(batch id: UUID) -> [String] {
-        guard let i = batches.firstIndex(where: { $0.id == id }) else { return [] }
-        var errors: [String] = []
-        for j in batches[i].moves.indices.reversed() where !batches[i].moves[j].undone {
-            if let e = restore(&batches[i].moves[j]) { errors.append(e) }
+        mutate { batches in
+            guard let i = batches.firstIndex(where: { $0.id == id }) else { return [] }
+            var errors: [String] = []
+            for j in batches[i].moves.indices.reversed() where !batches[i].moves[j].undone {
+                if let e = restore(&batches[i].moves[j]) { errors.append(e) }
+            }
+            return errors
         }
-        save()
-        return errors
     }
 
     /// Put one file back.
     @discardableResult
     public func undo(move id: UUID) -> String? {
-        for i in batches.indices {
-            if let j = batches[i].moves.firstIndex(where: { $0.id == id }) {
-                let e = restore(&batches[i].moves[j])
-                save()
-                return e
+        mutate { batches in
+            for i in batches.indices {
+                if let j = batches[i].moves.firstIndex(where: { $0.id == id }) { return restore(&batches[i].moves[j]) }
             }
+            return nil
         }
-        return nil
     }
 
     /// Re-apply an undone batch.
     @discardableResult
     public func redo(batch id: UUID) -> [String] {
+        mutate { batches in redo(id, in: &batches) }
+    }
+
+    private func redo(_ id: UUID, in batches: inout [Batch]) -> [String] {
         guard let i = batches.firstIndex(where: { $0.id == id }) else { return [] }
         let fm = FileManager.default
         var errors: [String] = []
@@ -157,14 +167,13 @@ public actor Library {
                 batches[i].moves[j] = m
             } catch { errors.append(error.localizedDescription) }
         }
-        save()
         return errors
     }
 
     public func lastBatch() -> Batch? { batches.last { !$0.isUndone } }
     public func lastUndone() -> Batch? { batches.last { $0.isUndone } }
 
-    public func clear() { batches.removeAll(); save() }
+    public func clear() { mutate { $0.removeAll() } }
 
     /// The move that produced a file at `url`, for "Why this name?".
     public func move(at url: URL) -> Move? {
@@ -216,9 +225,7 @@ public actor Library {
 
     static func bookmark(_ u: URL) -> Data? { try? u.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) }
 
-    private func save() {
-        try? JSONEncoder().encode(batches).write(to: file, options: .atomic)
-    }
+
 }
 
 public enum Tags {

@@ -2,132 +2,263 @@ import Foundation
 import SiftCore
 
 let usage = """
-sift — read, rename and sort files on your Mac. Nothing leaves your machine.
+sift \(Sift.version) — read, rename and sort files on your Mac. Nothing leaves your machine.
 
-  sift scan <folder|file>...   Show what Sift would name and where it would file things
-  sift sort <folder|file>...   Rename and sort (asks first; --yes to skip)
-  sift undo [--all]            Put the last batch back (or everything)
-  sift history                 List past batches
-  sift search <words>          Find a sorted file by what it is
-  sift why <file>              Explain a name Sift gave
-  sift watch <folder>...        Auto-sort new arrivals (sure files only; the rest wait in the Inbox)
-  sift redo                    Re-apply the last undone batch
-  sift samples <folder>        Create messy sample files to try it on
+USAGE
+  sift scan <path>...              Propose names and folders. Changes nothing. (--json prints a plan)
+  sift apply <plan.json|->         Apply a plan from `scan --json` (edit new_name/category/include first)
+  sift sort <path>... [--yes]      Scan and file the files Sift is sure about (--all: also the unsure ones)
+  sift undo [<batch-id>]           Put a batch back (default: the latest)
+  sift redo [<batch-id>]           Re-apply an undone batch
+  sift history [--limit N]         Past batches
+  sift search <words>              Find a sorted file by what it is
+  sift why <file>                  Explain a name with the evidence Sift read
+  sift read <file>                 Print the text Sift reads from a file (OCR, PDF text, transcript)
+  sift inbox                       Files auto-sort held back for review
+  sift duplicates <path>...        Identical and near-identical files, with the copy to keep
+  sift rules [add <json>|remove <id>]   List or change rules
+  sift watch <folder>...           Auto-sort new arrivals until stopped (sure files only)
+  sift status                      Version, engines available, settings
+  sift samples <folder>            Make messy sample files to try it on
+  sift mcp                         Run as an MCP server over stdio (for Claude Code, Codex, Cursor…)
 
-Options: --json  machine-readable output   --model <url>  use a local OpenAI-compatible model
-         --kev   ask a local Kev server (127.0.0.1:8009) for a second opinion on folders
+OPTIONS
+  --json        Machine-readable JSON on stdout (errors as {"error","code"} on stderr)
+  --yes, -y     Don't ask before changing files
+  --kev         Ask a local Kev decision model (127.0.0.1:8009) for a second opinion on folders
+  --model URL   Use a local OpenAI-compatible model to refine names
+
+EXIT CODES
+  0 ok · 1 error · 2 usage · 3 nothing to do · 4 some files skipped
 """
 
 var args = Array(CommandLine.arguments.dropFirst())
-let json = args.contains("--json"); args.removeAll { $0 == "--json" }
-let yes = args.contains("--yes") || args.contains("-y"); args.removeAll { $0 == "--yes" || $0 == "-y" }
-var refiner: NameRefiner?
-let useKev = args.contains("--kev"); args.removeAll { $0 == "--kev" }
-if let i = args.firstIndex(of: "--model"), i + 1 < args.count, let u = URL(string: args[i + 1]) {
-    refiner = LocalModelRefiner(endpoint: u); args.removeSubrange(i...(i + 1))
+func flag(_ names: String...) -> Bool {
+    let hit = args.contains { names.contains($0) }
+    args.removeAll { names.contains($0) }
+    return hit
 }
-if useKev { refiner = refiner.map { ChainRefiner(steps: [$0, KevRefiner()]) } ?? KevRefiner() }
-guard let cmd = args.first else { print(usage); exit(0) }
-let rest = Array(args.dropFirst())
+func option(_ name: String) -> String? {
+    guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+    let v = args[i + 1]; args.removeSubrange(i...(i + 1)); return v
+}
+
+let json = flag("--json")
+let yes = flag("--yes", "-y")
+let all = flag("--all")
+let useKev = flag("--kev")
+let modelURL = option("--model")
+let limit = option("--limit").flatMap(Int.init) ?? 20
+if flag("--help", "-h") { print(usage); exit(0) }
+if args.isEmpty { FileHandle.standardError.write(Data((usage + "\n").utf8)); exit(2) }
+
+let cmd = args.removeFirst()
+let rest = args
 let settings = Settings.load()
 
-func urls(_ paths: [String]) -> [URL] {
-    paths.flatMap { p -> [URL] in
-        let u = URL(fileURLWithPath: (p as NSString).expandingTildeInPath).standardizedFileURL
-        var dir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: u.path, isDirectory: &dir) else { FileHandle.standardError.write(Data("no such file: \(p)\n".utf8)); return [] }
-        return dir.boolValue ? Scanner.candidates(in: u, settings: settings) : [u]
-    }
-}
+var steps: [NameRefiner] = []
+if let m = modelURL, let u = URL(string: m) { steps.append(LocalModelRefiner(endpoint: u)) }
+if useKev { steps.append(KevRefiner(endpoint: URL(string: settings.kevEndpoint) ?? URL(string: "http://127.0.0.1:8009")!)) }
+let refiner: NameRefiner? = cmd == "mcp" ? nil : (steps.isEmpty ? await Engines.refiner(settings: settings) : (steps.count == 1 ? steps[0] : ChainRefiner(steps: steps)))
 
-func describe(_ p: Proposal) -> String {
-    let a = p.analysis
-    let dest = Scanner.destination(for: p, settings: settings).lastPathComponent
-    var s = "\u{1B}[2m\(p.originalName)\u{1B}[0m\n  → \u{1B}[1m\(p.newName)\u{1B}[0m  \u{1B}[36m[\(dest)]\u{1B}[0m  \(Int(a.confidence * 100))%"
-    let facts = [a.who.map { "who: \($0)" }, a.amount.map { "amount: \($0)" }, a.date.map { "date: \(Format.date($0))" }, a.place.map { "place: \($0)" }].compactMap { $0 }
-    if !facts.isEmpty { s += "\n  \u{1B}[2m\(a.kind.label) · " + facts.joined(separator: " · ") + "\u{1B}[0m" }
-    return s
-}
+let isTTY = isatty(STDOUT_FILENO) != 0 && !json
+func dim(_ s: String) -> String { isTTY ? "\u{1B}[2m\(s)\u{1B}[0m" : s }
+func bold(_ s: String) -> String { isTTY ? "\u{1B}[1m\(s)\u{1B}[0m" : s }
+func cyan(_ s: String) -> String { isTTY ? "\u{1B}[36m\(s)\u{1B}[0m" : s }
 
-func printJSON<T: Encodable>(_ v: T) {
-    let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; e.dateEncodingStrategy = .iso8601
+func emit<T: Encodable>(_ v: T) {
+    let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     print(String(decoding: try! e.encode(v), as: UTF8.self))
 }
 
-switch cmd {
-case "scan", "sort":
-    let files = urls(rest)
-    guard !files.isEmpty else { print("Nothing to sort."); exit(0) }
-    let proposals = await Scanner.scan(files: files, settings: settings, refiner: refiner)
-    if json { printJSON(proposals) } else { proposals.forEach { print(describe($0)) } }
-    guard cmd == "sort" else { break }
-    if !yes {
-        print("\nSort \(proposals.count) files? [y/N] ", terminator: "")
-        guard readLine()?.lowercased().hasPrefix("y") == true else { exit(0) }
-    }
-    let (batch, failures) = await Library.shared.apply(proposals, settings: settings, origin: .cli)
-    for m in batch?.moves ?? [] {
-        await SearchIndex.shared.record(m.analysis, text: m.analysis.excerpt, at: m.to, originalName: m.from.lastPathComponent)
-    }
-    await SearchIndex.shared.flush()
-    print("Sorted \(batch?.moves.count ?? 0) files." + (failures.isEmpty ? "" : " \(failures.count) skipped."))
-    for (p, e) in failures { print("  \(p.originalName): \(e)") }
-case "undo":
-    let lib = Library.shared
-    let all = rest.contains("--all")
-    var count = 0
-    repeat {
-        guard let b = await lib.lastBatch() else { break }
-        let errs = await lib.undo(batch: b.id)
-        count += b.active.count
-        errs.forEach { print("  ! \($0)") }
-    } while all
-    print(count == 0 ? "Nothing to undo." : "Put \(count) files back.")
-case "history":
-    let h = await Library.shared.history()
-    if json { printJSON(h) } else {
-        for b in h {
-            print("\(Format.date(b.date, format: "yyyy-MM-dd HH:mm"))  \(b.origin.rawValue)  \(b.active.count)/\(b.moves.count) files\(b.isUndone ? "  (undone)" : "")")
-            for m in b.moves.prefix(5) { print("   \(m.from.lastPathComponent) → \(m.category)/\(m.to.lastPathComponent)") }
-        }
-    }
-case "search":
-    let hits = await SearchIndex.shared.search(rest.joined(separator: " "))
-    if hits.isEmpty { print("No matches.") }
-    for h in hits { print("\(h.file.url.lastPathComponent)  \u{1B}[2m\(h.file.analysis.category) · \(String(format: "%.2f", h.score))\n  \(h.snippet)\u{1B}[0m") }
-case "why":
-    guard let f = urls(rest).first else { exit(1) }
-    if let e = await SearchIndex.shared.entry(for: f) {
-        let a = e.analysis
-        print("\(f.lastPathComponent)\n  was \(e.originalName)\n  \(a.kind.label) · \(a.engine)")
-        for ev in a.evidence { print("  \(ev.field.rawValue): \(ev.text)") }
-        for r in a.reasons { print("  · \(r)") }
+func fail(_ e: Error) -> Never {
+    let err = (e as? AgentError) ?? AgentError("error", "\(e)")
+    if json {
+        let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
+        FileHandle.standardError.write(try! enc.encode(err) + Data("\n".utf8))
     } else {
-        let p = await Scanner.propose(f, settings: settings, refiner: refiner)
-        print(describe(p)); p.analysis.evidence.forEach { print("  \($0.field.rawValue): \($0.text)") }; p.analysis.reasons.forEach { print("  · \($0)") }
+        FileHandle.standardError.write(Data("sift: \(err.error)\n".utf8))
     }
-case "redo":
-    guard let b = await Library.shared.lastUndone() else { print("Nothing to redo."); exit(0) }
-    let errs = await Library.shared.redo(batch: b.id)
-    errs.forEach { print("  ! \($0)") }
-    print("Re-applied \(b.moves.count - errs.count) files.")
-case "watch":
-    let folders = rest.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
-    guard !folders.isEmpty else { print(usage); exit(1) }
-    print("Watching \(folders.map(\.lastPathComponent).joined(separator: ", ")). Ctrl-C to stop.")
-    let watcher = FolderWatcher { urls in
-        Task {
-            let r = await AutoSorter.handle(urls, settings: Settings.load(), refiner: refiner)
-            for m in r.batch?.moves ?? [] { print("✓ \(m.from.lastPathComponent) → \(m.category)/\(m.to.lastPathComponent)") }
-            for p in r.held { print("? \(p.originalName) waits in the Inbox: \(p.analysis.doubts.first ?? "not sure")") }
+    exit(["nothing_to_undo", "nothing_to_redo", "nothing_to_do"].contains(err.code) ? 3 : 1)
+}
+
+func need(_ n: Int, _ what: String) {
+    if rest.count < n { FileHandle.standardError.write(Data("sift \(cmd): missing \(what)\n\n\(usage)\n".utf8)); exit(2) }
+}
+
+func describe(_ f: AgentFile) -> String {
+    let band = f.band == "sure" ? "" : f.band == "check" ? "  ⚠︎ " + (f.doubts.first ?? "check") : "  · " + (f.left_alone_reason ?? "left alone")
+    let dest = f.moves ? cyan("[\((f.destination as NSString).lastPathComponent)]") : dim("[stays]")
+    var s = dim(f.original_name) + "\n  → " + bold(f.new_name) + "  " + dest + band
+    let facts = [f.who.map { "who: \($0)" }, f.date.map { "date: \($0)" }, f.amount.map { "amount: \($0)" }, f.place.map { "place: \($0)" }].compactMap { $0 }
+    if !facts.isEmpty { s += "\n  " + dim(f.kind + " · " + facts.joined(separator: " · ")) }
+    return s
+}
+
+func printApply(_ r: AgentApplyResult) -> Never {
+    if json { emit(r) } else {
+        print("Sorted \(r.moved) file\(r.moved == 1 ? "" : "s")." + (r.batch.map { dim("  batch \($0.id) — `sift undo` puts it back") } ?? ""))
+        for s in r.skipped { print("  skipped \((s.path as NSString).lastPathComponent): \(s.reason)") }
+    }
+    exit(r.moved == 0 ? 3 : (r.skipped.isEmpty ? 0 : 4))
+}
+
+func confirm(_ prompt: String) -> Bool {
+    if yes { return true }
+    guard isatty(STDIN_FILENO) != 0 else {
+        FileHandle.standardError.write(Data("sift: refusing to change files without --yes when not interactive\n".utf8)); exit(2)
+    }
+    print(prompt + " [y/N] ", terminator: "")
+    return readLine()?.lowercased().hasPrefix("y") == true
+}
+
+do {
+    switch cmd {
+    case "scan":
+        need(1, "a file or folder")
+        let plan = try await AgentAPI.scan(rest, settings: settings, refiner: refiner)
+        if json { emit(plan) } else {
+            plan.items.compactMap(\.file).forEach { print(describe($0)) }
+            let sure = plan.items.filter(\.include).count
+            print(dim("\n\(plan.items.count) files · \(sure) sure. `sift sort` files the sure ones; `sift scan --json > plan.json` then `sift apply plan.json` for full control."))
         }
+        exit(plan.items.isEmpty ? 3 : 0)
+
+    case "apply":
+        need(1, "a plan file (or - for stdin)")
+        let data = rest[0] == "-" ? FileHandle.standardInput.readDataToEndOfFile() : try Data(contentsOf: URL(fileURLWithPath: (rest[0] as NSString).expandingTildeInPath))
+        guard let plan = try? JSONDecoder().decode(Plan.self, from: data) else { throw AgentError("bad_plan", "Not a Sift plan. Make one with `sift scan --json`.") }
+        let n = plan.items.filter(\.include).count
+        guard n > 0 else { throw AgentError("nothing_to_do", "No items have include: true.") }
+        guard confirm("Apply \(n) changes?") else { exit(3) }
+        printApply(try await AgentAPI.apply(plan, settings: settings))
+
+    case "sort":
+        need(1, "a file or folder")
+        var plan = try await AgentAPI.scan(rest, settings: settings, refiner: refiner)
+        if all { for i in plan.items.indices where plan.items[i].file?.band != "left_alone" { plan.items[i].include = true } }
+        if !json { plan.items.filter(\.include).compactMap(\.file).forEach { print(describe($0)) } }
+        let n = plan.items.filter(\.include).count
+        guard n > 0 else { throw AgentError("nothing_to_do", "Nothing Sift is sure about. Try `sift scan`.") }
+        guard confirm("\nSort \(n) files?") else { exit(3) }
+        printApply(try await AgentAPI.apply(plan, settings: settings))
+
+    case "undo", "redo":
+        let (b, errs) = cmd == "undo" ? try await AgentAPI.undo(batchID: rest.first) : try await AgentAPI.redo(batchID: rest.first)
+        if json { emit(b) } else {
+            print("\(cmd == "undo" ? "Put back" : "Re-applied") \(b.items.count - errs.count) files.")
+            errs.forEach { print("  ! \($0)") }
+        }
+        exit(errs.isEmpty ? 0 : 4)
+
+    case "history":
+        let h = await AgentAPI.history(limit: limit)
+        if json { emit(h) } else {
+            if h.isEmpty { print("No changes yet.") }
+            for b in h {
+                print("\(b.date)  \(b.origin)  \(b.items.count) files\(b.undone ? "  (undone)" : "")  \(dim(b.id))")
+                for m in b.items.prefix(5) { print("   \((m.from as NSString).lastPathComponent) → \(m.category)/\((m.to as NSString).lastPathComponent)") }
+                if b.items.count > 5 { print(dim("   … \(b.items.count - 5) more")) }
+            }
+        }
+
+    case "search":
+        need(1, "what to search for")
+        let hits = await AgentAPI.search(rest.joined(separator: " "), limit: limit)
+        if json { emit(hits) } else {
+            if hits.isEmpty { print("No matches."); exit(3) }
+            for h in hits { print(bold(h.name) + "  " + dim("\(h.category) · \(h.path)") + "\n  " + dim(h.snippet)) }
+        }
+
+    case "why":
+        need(1, "a file")
+        let w = try await AgentAPI.why(rest[0], settings: settings, refiner: refiner)
+        if json { emit(w) } else {
+            print(bold(w.name) + (w.original_name.map { dim("  was \($0)") } ?? ""))
+            print("  \(w.kind) · \(w.category) · \(w.band) · \(w.engine)")
+            for e in w.evidence { print("  \(e.field): \(e.text)") }
+            for r in w.reasons { print("  · \(r)") }
+            for d in w.doubts { print("  ⚠︎ \(d)") }
+        }
+
+    case "read":
+        need(1, "a file")
+        let u = URL(fileURLWithPath: (rest[0] as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: u.path) else { throw AgentError("not_found", "No such file: \(rest[0])") }
+        let x = await Extractor.extract(u)
+        struct R: Encodable { let path: String; let pages: Int; let text: String; let image_labels: [String] }
+        if json { emit(R(path: u.path, pages: x.pageCount, text: x.text, image_labels: x.imageLabels)) } else { print(x.text) }
+
+    case "inbox":
+        let items = await AgentAPI.inbox()
+        if json { emit(items) } else { if items.isEmpty { print("Nothing needs you.") }; items.forEach { print(describe($0)) } }
+
+    case "duplicates":
+        need(1, "a file or folder")
+        let sets = Duplicates.sets(try AgentAPI.files(rest, settings: settings))
+        struct S: Encodable { let kind: String; let keep: String; let copies: [String]; let recoverable_bytes: Int }
+        let out = sets.map { s in S(kind: s.kind.rawValue, keep: s.members[s.keep].url.path, copies: s.members.map(\.url.path), recoverable_bytes: s.recoverable) }
+        if json { emit(out) } else {
+            if out.isEmpty { print("No duplicates."); exit(3) }
+            for s in out { print("\(s.kind): keep \((s.keep as NSString).lastPathComponent)"); s.copies.filter { $0 != s.keep }.forEach { print("   extra \(($0 as NSString).lastPathComponent)") } }
+        }
+
+    case "rules":
+        var s = settings
+        if rest.first == "add" {
+            need(2, "a rule as JSON")
+            var obj = (try JSONSerialization.jsonObject(with: Data(rest[1].utf8)) as? [String: Any]) ?? [:]
+            obj["id"] = obj["id"] ?? UUID().uuidString; obj["enabled"] = obj["enabled"] ?? true
+            s.rules.append(try JSONDecoder().decode(AgentRule.self, from: JSONSerialization.data(withJSONObject: obj)).rule())
+            s.save()
+        } else if rest.first == "remove" {
+            need(2, "a rule id")
+            s.rules.removeAll { $0.id.uuidString == rest[1] }; s.save()
+        }
+        let rules = s.rules.map(AgentRule.init)
+        if json { emit(rules) } else {
+            if rules.isEmpty { print("No rules yet.") }
+            rules.forEach { print("\($0.section): when \($0.subject) is \"\($0.value)\" → \($0.action)\($0.argument.map { " \"\($0)\"" } ?? "")  \(dim($0.id))") }
+        }
+
+    case "status", "doctor":
+        let d = await AgentAPI.doctor(settings: settings)
+        if json { emit(d) } else {
+            print("sift \(d.version) · \(d.macos)\ndata: \(d.data_directory)")
+            for (k, v) in d.engines.sorted(by: { $0.key < $1.key }) { print("  \(v ? "✓" : "·") \(k)") }
+            print("\(d.indexed_files) files indexed · \(d.batches) batches in history")
+        }
+
+    case "watch":
+        need(1, "a folder")
+        let folders = rest.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL }
+        FileHandle.standardError.write(Data("Watching \(folders.map(\.lastPathComponent).joined(separator: ", ")). Ctrl-C to stop.\n".utf8))
+        let watcher = FolderWatcher { urls in
+            Task {
+                let r = await AutoSorter.handle(urls, settings: Settings.load(), refiner: refiner)
+                if json {
+                    struct Event: Encodable { let batch: AgentBatch?; let held: [AgentFile] }
+                    emit(Event(batch: r.batch.map(AgentBatch.init), held: r.held.map { AgentFile($0, settings: settings) }))
+                } else {
+                    for m in r.batch?.moves ?? [] { print("✓ \(m.from.lastPathComponent) → \(m.category)/\(m.to.lastPathComponent)") }
+                    for p in r.held { print("? \(p.originalName) waits in the Inbox: \(p.analysis.doubts.first ?? "not sure")") }
+                }
+            }
+        }
+        watcher.watch(folders)
+        while true { try await Task.sleep(for: .seconds(3600)) }
+
+    case "samples":
+        let dir = URL(fileURLWithPath: ((rest.first ?? "~/Desktop/Sift Samples") as NSString).expandingTildeInPath)
+        let made = try Samples.make(in: dir)
+        if json { emit(made.map(\.path)) } else { print("Made \(made.count) messy files in \(dir.path)") }
+
+    case "mcp":
+        await MCPServer().runStdio()
+
+    default:
+        FileHandle.standardError.write(Data("sift: unknown command \(cmd)\n\n\(usage)\n".utf8)); exit(2)
     }
-    watcher.watch(folders)
-    while true { try await Task.sleep(for: .seconds(3600)) }
-case "samples":
-    let dir = URL(fileURLWithPath: ((rest.first ?? "~/Desktop/Sift Samples") as NSString).expandingTildeInPath)
-    let made = try Samples.make(in: dir)
-    print("Made \(made.count) messy files in \(dir.path)")
-default:
-    print(usage)
+} catch {
+    fail(error)
 }

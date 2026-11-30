@@ -24,7 +24,19 @@ untitled.txt           →  Personal/Lumen Studio Offer Letter 2027-01-05.txt
 - **Rules** written as sentences, plus suggestions after you correct the same thing three times.
 - **Duplicates** found by content; extras go to the Trash as one undoable batch.
 - **Photos** named by scene and place (offline place lookup), **voice memos** by what was said (on-device speech).
-- **`sift` CLI** for scripting: `scan`, `sort`, `undo`, `redo`, `watch`, `search`, `why`.
+- **Agent-ready**: MCP server and a JSON CLI (`scan`, `apply`, `sort`, `undo`, `redo`, `watch`, `search`, `why`, `read`, `duplicates`, `rules`).
+
+## Built for agents too
+
+Everything Sift does is available to AI agents, on-device:
+
+```sh
+claude mcp add sift -- sift mcp        # Claude Code; Codex, Cursor and Claude Desktop in docs/agents.md
+sift scan ~/Downloads --json           # a reviewable plan, nothing changes
+sift apply plan.json --yes --json      # one undoable batch
+```
+
+14 MCP tools (scan, apply, sort, undo, redo, history, search, why, read, inbox, duplicates, trash, rules, status), stable JSON and exit codes for every CLI command, and a review-first plan → apply flow so agents can't move files blindly. Agent changes show up in the app's History and undo there. See [docs/agents.md](docs/agents.md), [llms.txt](llms.txt) and the [Sift skill](skills/sift/SKILL.md).
 
 ## How it reads files
 

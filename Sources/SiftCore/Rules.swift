@@ -117,7 +117,8 @@ public enum RuleEngine {
 
 /// Remembers corrections and suggests a rule after the same one is made three times.
 public actor Learning {
-    public static let shared = Learning()
+    /// One instance per data directory (follows SIFT_DATA_DIR).
+    public static var shared: Learning { PerDirectory.instance(of: Learning.self) { Learning(directory: $0) } }
 
     public struct Suggestion: Codable, Hashable, Identifiable, Sendable {
         public var id: String { "\(field.rawValue)|\(from)|\(to)" }

@@ -27,15 +27,22 @@ public struct SearchHit: Identifiable, Sendable {
 
 /// On-device meaning search over everything Sift has read.
 public actor SearchIndex {
-    public static let shared = SearchIndex()
-    private var files: [String: IndexedFile]
-    private let file: URL
-    private var dirty = false
+    /// One instance per data directory (follows SIFT_DATA_DIR).
+    public static var shared: SearchIndex { PerDirectory.instance(of: SearchIndex.self) { SearchIndex(directory: $0) } }
+    private let store: SharedFile<[String: IndexedFile]>
+    /// Changes not yet flushed (nil value = removed).
+    private var pending: [String: IndexedFile?] = [:]
+
+    /// Disk state (refreshed when another Sift process wrote it) with unflushed changes on top.
+    private var files: [String: IndexedFile] {
+        store.reloadIfChanged()
+        var f = store.value
+        for (k, v) in pending { f[k] = v }
+        return f
+    }
 
     public init(directory: URL = Settings.directory) {
-        file = directory.appendingPathComponent("index.json")
-        let list = (try? JSONDecoder().decode([IndexedFile].self, from: Data(contentsOf: file))) ?? []
-        files = Dictionary(list.map { ($0.path, $0) }, uniquingKeysWith: { $1 })
+        store = SharedFile(directory.appendingPathComponent("index.json"), empty: [:])
     }
 
     public var count: Int { files.count }
@@ -44,23 +51,23 @@ public actor SearchIndex {
         let doc = Self.describe(a, name: url.deletingPathExtension().lastPathComponent, text: text)
         let entry = IndexedFile(path: url.standardizedFileURL.path, originalName: originalName, analysis: a,
                                 text: String(text.prefix(4000)), vector: Embedder.vector(doc))
-        files[entry.path] = entry
-        dirty = true
+        pending[entry.path] = .some(entry)
     }
 
     public func moved(from: URL, to: URL) {
-        guard var e = files.removeValue(forKey: from.standardizedFileURL.path) else { return }
+        guard var e = files[from.standardizedFileURL.path] else { return }
+        pending[from.standardizedFileURL.path] = .some(nil)
         e.path = to.standardizedFileURL.path
-        files[e.path] = e
-        dirty = true
+        pending[e.path] = .some(e)
     }
 
     public func entry(for url: URL) -> IndexedFile? { files[url.standardizedFileURL.path] }
 
     public func flush() {
-        guard dirty else { return }
-        try? JSONEncoder().encode(Array(files.values)).write(to: file, options: .atomic)
-        dirty = false
+        guard !pending.isEmpty else { return }
+        let changes = pending
+        store.update { f in for (k, v) in changes { f[k] = v } }
+        pending.removeAll()
     }
 
     public func search(_ query: String, limit: Int = 40) -> [SearchHit] {

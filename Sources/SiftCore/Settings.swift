@@ -61,7 +61,9 @@ public struct Settings: Codable, Hashable, Sendable {
     // MARK: Persistence
 
     public static var directory: URL {
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sift", isDirectory: true)
+        // SIFT_DATA_DIR isolates history, index and settings (tests, sandboxes, agents).
+        let d = ProcessInfo.processInfo.environment["SIFT_DATA_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Sift", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }
