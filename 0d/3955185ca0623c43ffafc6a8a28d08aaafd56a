@@ -1,0 +1,80 @@
+Sources/SiftCore/Analyzer.swift
+  h_07750f1124a05c 12-15,21,32-34,131,308,316-343,346,348,378,445,482,500-502,554-556
+Sources/SiftCore/Cleanup/BestShot.swift
+  h_07750f1124a05c 1-63
+Sources/SiftCore/Cleanup/Cleanup.swift
+  h_07750f1124a05c 1-310
+Sources/SiftCore/Commands+Sorting.swift
+  h_07750f1124a05c 5-206
+Sources/SiftCore/DuplicateSets.swift
+  h_07750f1124a05c 128-145
+Sources/SiftCore/Extraction.swift
+  h_07750f1124a05c 49-53,73-76,96,159-160,171-176
+Sources/SiftCore/Grouping/FinancialYear.swift
+  h_07750f1124a05c 1-49
+Sources/SiftCore/Grouping/Grouping.swift
+  h_07750f1124a05c 1-91
+Sources/SiftCore/Grouping/ReceiptBundle.swift
+  h_07750f1124a05c 1-82
+Sources/SiftCore/Library.swift
+  h_07750f1124a05c 20-39,88-91,93-106,127,153,156,160,165-214,251-254,258,264,277,296,319,336-378
+Sources/SiftCore/Models.swift
+  h_07750f1124a05c 134-137,161,187-188
+Sources/SiftCore/Namer.swift
+  h_07750f1124a05c 74,138,142-143
+Sources/SiftCore/Parse.swift
+  h_07750f1124a05c 18-21,39-50,83-84,87-91,107-134,162
+Sources/SiftCore/Readers/IWork.swift
+  h_07750f1124a05c 1-46
+Sources/SiftCore/Readers/Indic.swift
+  h_07750f1124a05c 1-95
+Sources/SiftCore/Readers/Languages.swift
+  h_07750f1124a05c 1-150
+Sources/SiftCore/Readers/Office.swift
+  h_07750f1124a05c 1-127
+Sources/SiftCore/Readers/Zip.swift
+  h_07750f1124a05c 1-146
+Sources/SiftCore/Rules.swift
+  h_07750f1124a05c 38-44,51-69,71-89,102-105,154,210-406
+Sources/SiftCore/Scanner.swift
+  h_07750f1124a05c 40-41,62-68,127-130
+Sources/SiftCore/Settings+Sorting.swift
+  h_07750f1124a05c 5-20,22-26,29-37
+Sources/SiftCore/Sources/ICloud.swift
+  h_07750f1124a05c 1-61
+Sources/SiftCore/Tidy/FolderTidy.swift
+  h_07750f1124a05c 1-184
+Tests/SiftCoreTests/AccuracyTests.swift
+  h_07750f1124a05c 28,49,60-70,96-268
+Tests/SiftCoreTests/Sorting/CleanupTests.swift
+  h_07750f1124a05c 1-151
+Tests/SiftCoreTests/Sorting/DuplicatesAndCloudTests.swift
+  h_07750f1124a05c 1-54
+Tests/SiftCoreTests/Sorting/Fixtures.swift
+  h_07750f1124a05c 1-67
+Tests/SiftCoreTests/Sorting/GroupingTests.swift
+  h_07750f1124a05c 1-112
+Tests/SiftCoreTests/Sorting/LibraryOpsTests.swift
+  h_07750f1124a05c 1-65
+Tests/SiftCoreTests/Sorting/OfficeFixtures.swift
+  h_07750f1124a05c 1-53
+Tests/SiftCoreTests/Sorting/ReadersTests.swift
+  h_07750f1124a05c 1-48
+Tests/SiftCoreTests/Sorting/RuleParserTests.swift
+  h_07750f1124a05c 1-93
+Tests/SiftCoreTests/Sorting/TidyTests.swift
+  h_07750f1124a05c 1-69
+docs/PLAN.md
+  h_07750f1124a05c 250-277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "0d3955185ca0623c43ffafc6a8a28d08aaafd56a",
+  "prompts": {},
+  "humans": {
+    "h_07750f1124a05c": {
+      "author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
