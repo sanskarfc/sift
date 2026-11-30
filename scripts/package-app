@@ -55,6 +55,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSDesktopFolderUsageDescription</key><string>Sift reads files on your Desktop to name and sort them.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>Sift reads files in Downloads to name and sort them.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Sift reads files in Documents to name and sort them.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>dev.sift.Sift</string>
+      <key>CFBundleURLSchemes</key><array><string>sift</string></array>
+    </dict>
+  </array>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

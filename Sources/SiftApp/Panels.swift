@@ -93,8 +93,8 @@ struct MenuBarView: View {
             HStack(spacing: Theme.Space.s) {
                 Image(systemName: "bolt.fill").font(.system(size: 13)).foregroundStyle(model.settings.autoSort ? Theme.accent : .secondary).frame(width: 22)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Auto-sort").font(Theme.Typo.name)
-                    Text(model.settings.autoSort ? model.autoSortSubtitle : "Off. New files stay where they land.").font(Theme.Typo.caption).foregroundStyle(.secondary)
+                    Text("Auto-sort").typo(.name)
+                    Text(model.settings.autoSort ? model.autoSortSubtitle : "Off. New files stay where they land.").typo(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Toggle("Auto-sort", isOn: $model.settings.autoSort).toggleStyle(.switch).controlSize(.small).labelsHidden()
@@ -103,20 +103,20 @@ struct MenuBarView: View {
             if let w = model.working {
                 VStack(alignment: .leading, spacing: 4) {
                     ProgressView(value: model.workingProgress).tint(Theme.accent)
-                    Text(w).font(Theme.Typo.caption).foregroundStyle(.secondary)
+                    Text(w).typo(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.m)
             }
             line
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
-                TextField("Search by what it is", text: $query).textFieldStyle(.plain).font(Theme.Typo.body)
+                TextField("Search by what it is", text: $query).textFieldStyle(.plain).typo(.body)
                     .onSubmit { model.query = query; close(); AppDelegate.shared.showMain(); model.searchActive = true }
             }
             .padding(.horizontal, Theme.Space.m).frame(height: 36)
             line
             if !model.inbox.isEmpty {
-                HStack { Text("Needs a look").labelStyle(); Spacer(); Text("\(model.inbox.count)").font(Theme.Typo.count).foregroundStyle(.secondary) }
+                HStack { Text("Needs a look").labelStyle(); Spacer(); Text("\(model.inbox.count)").typo(.count).foregroundStyle(.secondary) }
                     .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.m).padding(.bottom, Theme.Space.xs)
                 ForEach(model.inbox.prefix(2)) { p in
                     let item = ReviewItem(url: p.source, proposal: p)
@@ -126,12 +126,12 @@ struct MenuBarView: View {
                 }
                 if model.inbox.count > 2 {
                     Button("\(model.inbox.count - 2) more…") { close(); AppDelegate.shared.showMain(); model.pane = .inbox }
-                        .buttonStyle(.plain).font(Theme.Typo.caption).foregroundStyle(Theme.accent).padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.s)
+                        .buttonStyle(.plain).typo(.caption).foregroundStyle(Theme.accent).padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.s)
                 }
                 line
             }
             if recent.isEmpty && model.inbox.isEmpty {
-                Text("Nothing yet. New files will show up here.").font(Theme.Typo.body).foregroundStyle(.secondary)
+                Text("Nothing yet. New files will show up here.").typo(.body).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(.vertical, Theme.Space.xl)
             } else if !recent.isEmpty {
                 Text("Just now").labelStyle().padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.m).padding(.bottom, Theme.Space.xs)
@@ -166,11 +166,11 @@ struct MenuBarView: View {
         HStack(spacing: Theme.Space.s) {
             Thumb(url: url, kind: kind, width: 26, height: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.Typo.name).lineLimit(1).truncationMode(.middle)
+                Text(title).typo(.name).lineLimit(1).truncationMode(.middle)
                 if let doubt {
-                    HStack(spacing: 5) { Circle().fill(Theme.warn).frame(width: 6, height: 6); Text(doubt).font(Theme.Typo.caption).foregroundStyle(.secondary) }
+                    HStack(spacing: 5) { Circle().fill(Theme.warn).frame(width: 6, height: 6); Text(doubt).typo(.caption).foregroundStyle(.secondary) }
                 } else if let detail {
-                    Text(detail).font(Theme.Typo.caption).foregroundStyle(.secondary)
+                    Text(detail).typo(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: Theme.Space.xs)
@@ -185,9 +185,9 @@ struct MenuBarView: View {
     private func command(_ title: String, trailing: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Text(title).font(Theme.Typo.body)
+                Text(title).typo(.body)
                 Spacer()
-                Text(trailing).font(Theme.Typo.caption).foregroundStyle(.tertiary).monospacedDigit()
+                Text(trailing).typo(.caption).foregroundStyle(.tertiary).monospacedDigit()
             }
             .padding(.horizontal, Theme.Space.s).frame(height: 28).contentShape(Rectangle())
         }
@@ -229,6 +229,8 @@ final class Toasts: ObservableObject {
     func show(_ content: ToastContent) {
         guard AppModel.shared.settings.showNotchToast else { return }
         guard let screen = NSScreen.screens.first else { return }
+        // Never draw over a full-screen app. The menu bar dot and the popover still show what happened.
+        guard !Self.fullScreenAppIsFrontmost(on: screen) else { return }
         let top = screen.safeAreaInsets.top
         if top > 0, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea {
             notch = CGSize(width: screen.frame.width - l.width - r.width, height: top)
@@ -251,6 +253,17 @@ final class Toasts: ObservableObject {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: "\(content.line1). \(content.line2)", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         scheduleHide()
+    }
+
+    /// True when the frontmost app has a normal-level window covering the whole screen, menu bar included.
+    static func fullScreenAppIsFrontmost(on screen: NSScreen) -> Bool {
+        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+        for w in list where (w[kCGWindowOwnerPID as String] as? Int32) == front.processIdentifier && (w[kCGWindowLayer as String] as? Int) == 0 {
+            guard let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
+            if abs((b["Width"] ?? 0) - screen.frame.width) < 2, abs((b["Height"] ?? 0) - screen.frame.height) < 2 { return true }
+        }
+        return false
     }
 
     private func scheduleHide() {
@@ -326,8 +339,8 @@ struct ToastView: View {
             if let c = toasts.current {
                 if let u = c.url { Thumb(url: u, width: 26, height: 34).scaleEffect(toasts.visible ? 1 : 0.6) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(c.line1).font(Theme.Typo.name).foregroundStyle(.white).lineLimit(1).truncationMode(.middle)
-                    Text(c.line2).font(Theme.Typo.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    Text(c.line1).typo(.name).foregroundStyle(.white).lineLimit(1).truncationMode(.middle)
+                    Text(c.line2).typo(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                 }
                 .id(c.id).transition(.opacity)
                 Spacer(minLength: Theme.Space.s)
@@ -429,7 +442,7 @@ struct CompactReview: View {
         let verb = sort ? "Sort" : "Rename"
         VStack(spacing: 0) {
             HStack {
-                Text("\(verb) \(countText(scan.actionable.count, "file"))").font(Theme.Typo.heading)
+                Text("\(verb) \(countText(scan.actionable.count, "file"))").typo(.heading)
                 Spacer()
                 if scan.toCheck > 0 { DoubtChip(text: "\(scan.toCheck) to check") }
                 IconButton(symbol: "xmark", help: "Cancel (Esc)") { CompactPanel.shared.close() }
@@ -440,7 +453,7 @@ struct CompactReview: View {
                 LazyVStack(spacing: 0) {
                     ForEach(scan.actionable) { ItemRow(item: $0) }
                     if !scan.leftAlone.isEmpty {
-                        Text("\(countText(scan.leftAlone.count, "file")) left alone. They already have clear names.").font(Theme.Typo.caption).foregroundStyle(.tertiary)
+                        Text("\(countText(scan.leftAlone.count, "file")) left alone. They already have clear names.").typo(.caption).foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(Theme.Space.m)
                     }
                 }
@@ -448,7 +461,7 @@ struct CompactReview: View {
             }
             Theme.hairline.frame(height: 0.5)
             HStack {
-                Text("Nothing has moved yet.").font(Theme.Typo.caption).foregroundStyle(.secondary)
+                Text("Nothing has moved yet.").typo(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel") { CompactPanel.shared.close() }.buttonStyle(QuietButtonStyle()).keyboardShortcut(.cancelAction)
                 Button("\(verb) \(n)") {
@@ -479,7 +492,7 @@ final class SearchPanel: NSObject, NSWindowDelegate {
     func show() {
         let model = AppModel.shared
         if panel == nil {
-            let p = PlainPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 460), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let p = PlainPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 500), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
             p.level = .modalPanel
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -487,23 +500,24 @@ final class SearchPanel: NSObject, NSWindowDelegate {
             p.contentView = hosting(GlobalSearch().environmentObject(model))
             panel = p
         }
-        model.query = ""
+        GlobalSearchState.shared.query = ""; GlobalSearchState.shared.selected = 0
         Task { await model.refreshLibrary() }
         if let v = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame {
-            panel?.setFrameOrigin(NSPoint(x: v.midX - 320, y: v.maxY - v.height * 0.18 - 460))
+            panel?.setFrameOrigin(NSPoint(x: v.midX - 320, y: v.maxY - v.height * 0.18 - 500))
         }
         NSApp.activate(ignoringOtherApps: true)
         panel?.makeKeyAndOrderFront(nil)
-        model.searchFocus += 1
+        GlobalSearchState.shared.focusToken += 1
     }
 
-    func hide() { panel?.orderOut(nil); AppModel.shared.query = "" }
+    func hide() { panel?.orderOut(nil) }
     func windowDidResignKey(_ notification: Notification) { if Debug.pinPanels == false { hide() } }
     var windowNumber: Int? { panel?.isVisible == true ? panel?.windowNumber : nil }
 }
 
 struct GlobalSearch: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var state = GlobalSearchState.shared
     @FocusState private var focus: Bool
 
     var body: some View {
@@ -511,27 +525,52 @@ struct GlobalSearch: View {
             VStack(spacing: 0) {
                 HStack(spacing: Theme.Space.m) {
                     Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .medium)).foregroundStyle(.secondary)
-                    TextField("Search by what it is", text: $model.query)
+                    TextField("Search by what it is", text: $state.query)
                         .textFieldStyle(.plain).font(.system(size: 20))
                         .focused($focus)
-                        .onSubmit { if let h = model.hits.first { model.open(h.file.url); SearchPanel.shared.hide() } }
+                        .onKeyPress { press in searchKey(press, query: state.query, hits: state.hits, selected: &state.selected, limit: 6) { SearchPanel.shared.hide() } }
                         .onExitCommand { SearchPanel.shared.hide() }
-                    Text("esc").font(Theme.Typo.caption).foregroundStyle(.tertiary)
+                    Text("esc").typo(.caption).foregroundStyle(.tertiary)
                         .padding(.horizontal, 6).frame(height: 20).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 }
                 .padding(.horizontal, Theme.Space.l).frame(height: 60)
                 Theme.hairline.frame(height: 0.5)
-                SearchResults(compact: true, limit: 6)
+                SearchResults(query: $state.query, hits: state.hits, selected: $state.selected, compact: true, limit: 6)
                     .frame(maxHeight: 380)
                     .fixedSize(horizontal: false, vertical: true)
+                Theme.hairline.frame(height: 0.5)
+                HStack(spacing: Theme.Space.m) {
+                    Text("↑↓ to choose").typo(.caption)
+                    Text("↩ to open").typo(.caption)
+                    Text("⌘↩ to show in Finder").typo(.caption)
+                    Spacer()
+                }
+                .foregroundStyle(.tertiary).padding(.horizontal, Theme.Space.l).frame(height: 28)
             }
             .surface(.panel, radius: Theme.Radius.sheet)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
             Spacer(minLength: 0)
         }
-        .frame(width: 640, height: 460, alignment: .top)
+        .frame(width: 640, height: 500, alignment: .top)
         .tint(Theme.accent)
         .onAppear { focus = true }
-        .onChange(of: model.searchFocus) { _, _ in focus = true }
+        .onChange(of: state.focusToken) { _, _ in focus = true }
+        .task(id: state.query) {
+            let q = state.query
+            guard !q.trimmingCharacters(in: .whitespaces).isEmpty else { state.hits = []; return }
+            try? await Task.sleep(for: .milliseconds(120))
+            if Task.isCancelled { return }
+            let found = await SearchIndex.shared.search(q)
+            if !Task.isCancelled { state.hits = found }
+        }
     }
+}
+
+/// The global panel keeps its own query, apart from the main window's search field.
+@MainActor final class GlobalSearchState: ObservableObject {
+    static let shared = GlobalSearchState()
+    @Published var query = ""
+    @Published var hits: [SearchHit] = []
+    @Published var selected = 0
+    @Published var focusToken = 0
 }

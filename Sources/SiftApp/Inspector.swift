@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import AVFoundation
 import SiftCore
 
 // MARK: - Page with evidence boxes
@@ -20,6 +21,9 @@ struct EvidencePage: View {
     @State private var image: NSImage?
     @State private var sweep: CGFloat = -0.3
     @State private var revealed = false
+    @State private var pinchBase: CGFloat = 1
+    @State private var pinchLive: CGFloat = 1
+    @State private var pinchAnchor: UnitPoint = .center
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var boxes: [(offset: Int, element: Evidence)] {
@@ -72,7 +76,12 @@ struct EvidencePage: View {
             }
         }
         .aspectRatio(aspect, contentMode: .fit)
-        .scaleEffect(zoomBox == nil ? 1 : 1.9, anchor: zoomBox.map { UnitPoint(x: $0.midX, y: $0.midY) } ?? .center)
+        .scaleEffect(zoomBox == nil ? min(4, max(1, pinchBase * pinchLive)) : 1.9, anchor: zoomBox.map { UnitPoint(x: $0.midX, y: $0.midY) } ?? pinchAnchor)
+        .gesture(MagnifyGesture()
+            .onChanged { v in if pinchBase == 1 { pinchAnchor = v.startAnchor }; pinchLive = v.magnification }
+            .onEnded { _ in withAnimation(Theme.Motion.snap) { pinchBase = min(4, max(1, pinchBase * pinchLive)); pinchLive = 1 } })
+        .onTapGesture(count: 2) { withAnimation(Theme.Motion.glide) { pinchBase = pinchBase > 1 ? 1 : 2 } }
+        .onChange(of: page) { _, _ in pinchBase = 1 }
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.black.opacity(0.10), lineWidth: 0.5))
         .pageShadow()
@@ -204,13 +213,23 @@ struct InspectorView: View {
                              onPick: editingField == nil ? nil : { text in draft = text; commit() })
                     .id(url)
                     .onTapGesture { model.zoomField = nil }
+            } else if a.kind == .audio || a.kind == .video {
+                VStack(alignment: .leading, spacing: Theme.Space.m) {
+                    Waveform(url: url).frame(height: 72)
+                    if let said = a.evidence.first(where: { $0.field == .what && $0.box == nil })?.text, !said.isEmpty {
+                        Text("What Sift heard").labelStyle()
+                        Text("“\(said)”").typo(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    }
+                }
+                .padding(Theme.Space.l).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
             } else {
                 Thumb(url: url, kind: a.kind, width: 120, height: 120).frame(maxWidth: .infinity).padding(.vertical, Theme.Space.l)
             }
             if pages > 1 {
                 HStack(spacing: Theme.Space.m) {
                     IconButton(symbol: "chevron.left", help: "Previous page") { page = max(0, page - 1) }.disabled(page == 0)
-                    Text("Page \(page + 1) of \(pages)").font(Theme.Typo.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Text("Page \(page + 1) of \(pages)").typo(.caption).foregroundStyle(.secondary).monospacedDigit()
                     IconButton(symbol: "chevron.right", help: "Next page") { page = min(pages - 1, page + 1) }.disabled(page >= pages - 1)
                 }
             }
@@ -220,15 +239,14 @@ struct InspectorView: View {
     private func details(name: String, original: String, a: Analysis, category: String, editable: Bool, doubt: String?) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.l) {
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                TokenName(url: url, name: name, analysis: a, source: editable ? url : url.deletingLastPathComponent().appendingPathComponent(original), interactive: editable, wraps: true, font: Theme.Typo.heading)
-                    .padding(.leading, -2)
+                TokenName(url: url, name: name, analysis: a, source: editable ? url : url.deletingLastPathComponent().appendingPathComponent(original), interactive: editable, wraps: true, token: .heading)
                 if original != name {
-                    Text("was \(original)").font(Theme.Typo.was).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text("was \(original)").typo(.was).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 HStack(spacing: Theme.Space.s) {
                     HStack(spacing: 5) {
                         Image(systemName: Theme.symbol(a.kind)).font(.system(size: 10, weight: .medium))
-                        Text(a.kind.label).font(Theme.Typo.caption)
+                        Text(a.kind.label).typo(.caption)
                     }
                     .foregroundStyle(.secondary).padding(.horizontal, 7).frame(height: 20)
                     .background(Color.primary.opacity(0.06), in: Capsule())
@@ -239,11 +257,29 @@ struct InspectorView: View {
             }
 
             VStack(alignment: .leading, spacing: Theme.Space.m) {
-                fieldRow(.who, a.who, a, editable)
+                if a.who != nil || ![.audio, .video, .photo, .screenshot, .archive, .installer].contains(a.kind) { fieldRow(.who, a.who, a, editable) }
                 if let what = a.what { fieldRow(.what, what, a, editable) }
                 fieldRow(.date, a.date.map { Format.date($0, format: "d MMM yyyy") }, a, editable)
                 if a.amount != nil || [.invoice, .receipt, .bill].contains(a.kind) { fieldRow(.amount, a.amount, a, editable) }
                 if a.place != nil { fieldRow(.place, a.place, a, editable) }
+            }
+
+            if !a.sceneLabels.isEmpty || a.latitude != nil {
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    if !a.sceneLabels.isEmpty {
+                        Text("Seen in the picture").labelStyle()
+                        FlowLayout(spacing: 4, lineSpacing: 4) {
+                            ForEach(a.sceneLabels.prefix(8), id: \.self) { l in
+                                Text(l.replacingOccurrences(of: "_", with: " ")).typo(.caption).padding(.horizontal, 8).frame(height: 22).background(Color.primary.opacity(0.06), in: Capsule())
+                            }
+                        }
+                    }
+                    if let lat = a.latitude, let lon = a.longitude {
+                        // The place comes from an offline table on this Mac. No map tiles are fetched.
+                        Label("\(a.place.map { "Near \($0)" } ?? "Taken at") · \(String(format: "%.3f, %.3f", lat, lon))", systemImage: "mappin.and.ellipse")
+                            .typo(.caption).foregroundStyle(.secondary).padding(.top, 2)
+                    }
+                }
             }
 
             if !a.reasons.isEmpty {
@@ -252,11 +288,11 @@ struct InspectorView: View {
                     ForEach(a.reasons, id: \.self) { r in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Circle().fill(Color.secondary.opacity(0.6)).frame(width: 4, height: 4).offset(y: -2)
-                            Text(r.hasSuffix(".") ? r : r + ".").font(Theme.Typo.body).fixedSize(horizontal: false, vertical: true)
+                            Text(r.hasSuffix(".") ? r : r + ".").typo(.body).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Text("Read with the \(a.engine.lowercased() == "built-in" ? "built-in engine" : a.engine). Nothing left this Mac.")
-                        .font(Theme.Typo.caption).foregroundStyle(.tertiary).padding(.top, 2)
+                        .typo(.caption).foregroundStyle(.tertiary).padding(.top, 2)
                 }
             }
 
@@ -264,7 +300,7 @@ struct InspectorView: View {
                 disclosure("All text Sift read", open: $showText) {
                     let text = a.regions.isEmpty ? a.excerpt : a.regions.map(\.text).joined(separator: "\n")
                     VStack(alignment: .trailing, spacing: Theme.Space.s) {
-                        Text(text.isEmpty ? "No text on this one." : text).font(Theme.Typo.was).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text(text.isEmpty ? "No text on this one." : text).typo(.was).foregroundStyle(.secondary).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading).lineLimit(60)
                         Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
                             .buttonStyle(QuietButtonStyle()).disabled(text.isEmpty)
@@ -277,7 +313,7 @@ struct InspectorView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(alternatives(a, current: name), id: \.self) { alt in
                                 Button { withAnimation(Theme.Motion.glide) { model.setName(alt, for: url) } } label: {
-                                    Text(alt).font(Theme.Typo.body).lineLimit(2).multilineTextAlignment(.leading)
+                                    Text(alt).typo(.body).lineLimit(2).multilineTextAlignment(.leading)
                                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 6).contentShape(Rectangle())
                                 }
                                 .buttonStyle(HoverRowStyle())
@@ -305,7 +341,7 @@ struct InspectorView: View {
             Button { withAnimation(Theme.Motion.glide) { open.wrappedValue.toggle() } } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open.wrappedValue ? 90 : 0)).foregroundStyle(.tertiary)
-                    Text(title).font(Theme.Typo.body)
+                    Text(title).typo(.body)
                     Spacer()
                 }
                 .frame(minHeight: 28).contentShape(Rectangle())
@@ -350,24 +386,24 @@ struct InspectorView: View {
             }
             if editingField == f {
                 TextField(Theme.label(f), text: $draft)
-                    .textFieldStyle(.plain).font(Theme.Typo.body)
+                    .textFieldStyle(.plain).typo(.body)
                     .padding(.horizontal, 8).frame(height: 28)
                     .background(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
                     .focused($fieldFocus)
                     .onSubmit { commit() }
                     .onExitCommand { editingField = nil }
-                Text("Type, or click any text on the page.").font(Theme.Typo.caption).foregroundStyle(.tertiary)
+                Text("Type, or click any text on the page.").typo(.caption).foregroundStyle(.tertiary)
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(value ?? "Not found").font(Theme.Typo.body).foregroundStyle(value == nil ? .tertiary : .primary)
+                    Text(value ?? "Not found").typo(.body).foregroundStyle(value == nil ? .tertiary : .primary)
                         .contentTransition(f == .amount ? .numericText() : .interpolate)
                     if f == .amount, let ev, let ctx = context(ev, value: value) {
-                        Text("· “\(ctx)”").font(Theme.Typo.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text("· “\(ctx)”").typo(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 if value != nil, !others.isEmpty {
                     Text("also seen: " + others.map(\.text).joined(separator: ", "))
-                        .font(Theme.Typo.caption).foregroundStyle(.tertiary).lineLimit(2)
+                        .typo(.caption).foregroundStyle(.tertiary).lineLimit(2)
                 }
             }
         }
@@ -397,13 +433,56 @@ struct InspectorView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The words around a value on the page, e.g. the label "Total" next to an amount.
+    /// The printed label beside a value, e.g. "Total" next to an amount. Only whole words are shown.
     private func context(_ e: Evidence, value: String?) -> String? {
         guard let value else { return nil }
         var t = e.text
-        for piece in [value, value.replacingOccurrences(of: ",", with: "")] { t = t.replacingOccurrences(of: piece, with: "", options: .caseInsensitive) }
-        t = t.trimmingCharacters(in: CharacterSet(charactersIn: " :-·,.").union(.whitespacesAndNewlines))
-        return t.isEmpty || t.count > 28 || t.count == e.text.count ? nil : t
+        for piece in [value, value.replacingOccurrences(of: ",", with: ""), value.filter { $0.isNumber || $0 == "." || $0 == "," }] where !piece.isEmpty {
+            t = t.replacingOccurrences(of: piece, with: " ", options: .caseInsensitive)
+        }
+        let words: [String] = t.split(whereSeparator: { !$0.isLetter }).map { String($0) }.filter { $0.count >= 2 }
+        let hasDigit = t.contains(where: { $0.isNumber })
+        guard !words.isEmpty, words.count <= 4, t.count < e.text.count, !hasDigit else { return nil }
+        return words.joined(separator: " ")
+    }
+}
+
+/// A quiet bar waveform of the first minute of a recording.
+struct Waveform: View {
+    let url: URL
+    @State private var bars: [CGFloat] = []
+
+    var body: some View {
+        GeometryReader { g in
+            HStack(alignment: .center, spacing: 2) {
+                ForEach(Array(bars.enumerated()), id: \.offset) { _, b in
+                    Capsule().fill(Theme.accent.opacity(0.75)).frame(width: max(1, (g.size.width - CGFloat(bars.count) * 2) / CGFloat(max(bars.count, 1))), height: max(2, b * g.size.height))
+                }
+            }
+            .frame(width: g.size.width, height: g.size.height)
+        }
+        .task(id: url) {
+            let loaded = await Task.detached(priority: .userInitiated) { Self.load(url) }.value
+            withAnimation(Theme.Motion.glide) { bars = loaded }
+        }
+        .accessibilityLabel("Waveform")
+    }
+
+    nonisolated static func load(_ url: URL, count: Int = 72) -> [CGFloat] {
+        guard let file = try? AVAudioFile(forReading: url) else { return [] }
+        let format = file.processingFormat
+        let frames = AVAudioFrameCount(min(file.length, AVAudioFramePosition(format.sampleRate * 60)))
+        guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames), (try? file.read(into: buffer, frameCount: frames)) != nil,
+              let data = buffer.floatChannelData?[0] else { return [] }
+        let n = Int(buffer.frameLength), step = max(1, n / count)
+        var out: [CGFloat] = []
+        for i in stride(from: 0, to: n - step + 1, by: step) {
+            var peak: Float = 0
+            for j in stride(from: i, to: i + step, by: max(1, step / 64)) { peak = max(peak, abs(data[j])) }
+            out.append(CGFloat(peak))
+        }
+        let top = max(out.max() ?? 1, 0.01)
+        return out.prefix(count).map { max(0.04, $0 / top) }
     }
 }
 

@@ -45,7 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
         statusBar = StatusBar()
-        HotKey.register { SearchPanel.shared.toggle() }
+        HotKey.install { SearchPanel.shared.toggle() }
+        HotKey.register(code: model.prefs.hotKeyCode, mods: model.prefs.hotKeyMods)
         Debug.start()
         if !model.prefs.onboarded {
             showOnboarding()
@@ -61,7 +62,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         serviceArrived = true
-        model.handleIncoming(urls, sort: true)
+        for link in urls where link.scheme == "sift" { model.handle(link: link) }
+        let files = urls.filter(\.isFileURL)
+        if !files.isEmpty { model.handleIncoming(files, sort: true) }
     }
 
     // MARK: Windows
@@ -206,8 +209,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
         ])
         _ = menu("Edit", [
-            ClosureItem("Undo Last Sort", key: "z") { m.undoLast() },
-            ClosureItem("Redo", key: "z", mods: [.command, .shift]) { m.redoLast() },
+            // In a text field ⌘Z undoes typing; anywhere else it undoes the last sort.
+            ClosureItem("Undo", key: "z") {
+                if let text = NSApp.keyWindow?.firstResponder as? NSTextView { text.undoManager?.undo() } else { m.undoLast() }
+            },
+            ClosureItem("Redo", key: "z", mods: [.command, .shift]) {
+                if let text = NSApp.keyWindow?.firstResponder as? NSTextView { text.undoManager?.redo() } else { m.redoLast() }
+            },
             .separator(),
             NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
             NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
@@ -230,7 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ClosureItem("History", key: "5") { go(.history) },
             ClosureItem("Rules", key: "6") { go(.rules) },
             .separator(),
-            ClosureItem("Search Everywhere", key: "s", mods: [.control, .option]) { SearchPanel.shared.toggle() },
+            ClosureItem("Search Everywhere") { SearchPanel.shared.toggle() },
         ])
         let window = menu("Window", [
             NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
@@ -252,16 +260,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 enum HotKey {
     nonisolated(unsafe) private static var handler: (() -> Void)?
     nonisolated(unsafe) private static var ref: EventHotKeyRef?
+    nonisolated(unsafe) private static var installed = false
 
-    static func register(_ action: @escaping () -> Void) {
+    static func install(_ action: @escaping () -> Void) {
         handler = action
+        guard !installed else { return }
+        installed = true
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
             DispatchQueue.main.async { HotKey.handler?() }
             return noErr
         }, 1, &spec, nil, nil)
+    }
+
+    static func unregister() {
+        if let ref { UnregisterEventHotKey(ref) }
+        ref = nil
+    }
+
+    /// `mods` is a Carbon modifier mask (controlKey, optionKey, shiftKey, cmdKey).
+    static func register(code: UInt32, mods: UInt32) {
+        unregister()
         let id = EventHotKeyID(signature: OSType(0x53494654), id: 1)
-        RegisterEventHotKey(UInt32(kVK_ANSI_S), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &ref)
+        RegisterEventHotKey(code, mods, id, GetApplicationEventTarget(), 0, &ref)
     }
 }
 

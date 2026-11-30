@@ -30,16 +30,17 @@ struct ReviewItem: Identifiable, Hashable {
         guard let p = proposal else { return nil }
         if dismissed { return "Left alone" }
         if edited || forced { return nil }
-        let ruled = p.analysis.reasons.contains { $0.hasPrefix("A rule says") }
-        if ruled { return "Ignored by rule" }
         if p.goesToTrash { return nil }
-        if p.analysis.kind == .code { return "Code stays put" }
-        if p.renames && p.analysis.band != .leftAlone { return nil }
-        if !p.category.isEmpty && (p.sortsOnly || p.analysis.band != .leftAlone) { return nil }
-        if Scanner.isInsideRepository(url.deletingLastPathComponent()) { return "Inside a project" }
-        if Namer.looksChosenByPerson(url.deletingPathExtension().lastPathComponent) { return "Already named" }
-        if p.analysis.excerpt.isEmpty && p.analysis.regions.isEmpty { return "Could not read" }
-        return "Not sure enough"
+        switch p.leftAloneReason {
+        case .ignoredByRule: return "Ignored by rule"
+        case .project: return p.analysis.kind == .code ? "Code stays put" : "Inside a project"
+        case .unreadable: return "Could not read"
+        case .unsure: return "Not sure enough"
+        // Kept names can still be filed by type.
+        case .sortedByTypeOnly: return p.category.isEmpty ? "Name kept" : nil
+        case .alreadyNamed: return p.category.isEmpty || p.analysis.band == .leftAlone ? "Already named" : nil
+        case nil: return p.renames || !p.category.isEmpty ? nil : "Nothing to change"
+        }
     }
 
     /// The specific doubt, in at most three words. Check band only.
@@ -90,6 +91,12 @@ final class FolderScan: ObservableObject, Identifiable {
     @Published var landed: [String: Int] = [:]
     @Published var showLeftAlone = false
     var generation = 0
+    var task: Task<Void, Never>?
+    /// Rows as they were when Sort was pressed, so Undo can bring them straight back.
+    var snapshot: [ReviewItem] = []
+    /// Files flying back from their folders (undo, or a move that failed).
+    @Published var returning: [URL] = []
+    @Published var returnToken = 0
 
     nonisolated var id: URL { folder }
     init(folder: URL) { self.folder = folder }
@@ -127,6 +134,21 @@ struct Prefs: Codable {
     var onboarded = false
     var startAtLogin = false
     var keptBoth: [String] = []
+    /// Global search shortcut: virtual key code, Carbon modifier mask, and how it is shown.
+    var hotKeyCode: UInt32 = 1
+    var hotKeyMods: UInt32 = 0x1000 | 0x0800
+    var hotKeyLabel: [String] = ["⌃", "⌥", "S"]
+
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        onboarded = try c.decodeIfPresent(Bool.self, forKey: .onboarded) ?? false
+        startAtLogin = try c.decodeIfPresent(Bool.self, forKey: .startAtLogin) ?? false
+        keptBoth = try c.decodeIfPresent([String].self, forKey: .keptBoth) ?? []
+        hotKeyCode = try c.decodeIfPresent(UInt32.self, forKey: .hotKeyCode) ?? hotKeyCode
+        hotKeyMods = try c.decodeIfPresent(UInt32.self, forKey: .hotKeyMods) ?? hotKeyMods
+        hotKeyLabel = try c.decodeIfPresent([String].self, forKey: .hotKeyLabel) ?? hotKeyLabel
+    }
 
     static var file: URL { Settings.directory.appendingPathComponent("app.json") }
     static func load() -> Prefs { (try? JSONDecoder().decode(Prefs.self, from: Data(contentsOf: file))) ?? Prefs() }
@@ -135,12 +157,6 @@ struct Prefs: Codable {
 
 enum Pane: Hashable {
     case inbox, folder(URL), allFiles, category(String), duplicates, history, rules
-}
-
-struct DuplicateSet: Identifiable, Hashable {
-    var id: String { files.map(\.path).joined(separator: "|") }
-    var files: [URL]
-    var keep: URL
 }
 
 // MARK: - The model
@@ -170,12 +186,16 @@ final class AppModel: ObservableObject {
     @Published var suggestions: [Learning.Suggestion] = []
     @Published var lastTrash: UUID?
     @Published var editing: URL?
+    @Published var libraryRule: Rule?
+    @Published var searchIndex = 0
     @Published var transient: FolderScan?
     @Published var searchActive = false
 
     private var watcher: FolderWatcher?
     private var bag = Set<AnyCancellable>()
     private var searchTask: Task<Void, Never>?
+    private var dataSource: DispatchSourceFileSystemObject?
+    private var dataRefresh: Task<Void, Never>?
     private var recentAuto: (date: Date, batches: [UUID], counts: [String: Int])?
 
     var folders: [URL] { settings.watchedFolders.map { URL(fileURLWithPath: $0) } }
@@ -189,24 +209,13 @@ final class AppModel: ObservableObject {
         LocalEngine.shared.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &bag)
         Task { await refreshHistory(); await refreshLibrary(); await refreshInbox(); await refreshSuggestions() }
         restartWatcher()
+        watchSharedData()
         if settings.engine == "local" { Task { await LocalEngine.shared.start() } }
     }
 
     // MARK: Engine
 
-    /// The chain the user chose: one namer (or none), then Kev's second opinion when it is on and running.
-    func refiner() async -> NameRefiner? {
-        var steps: [NameRefiner] = []
-        #if canImport(FoundationModels)
-        if settings.engine == "apple", #available(macOS 26, *), Engines.appleIntelligenceAvailable { steps.append(AppleIntelligenceRefiner()) }
-        #endif
-        if settings.engine == "local", LocalEngine.shared.state == .running { steps.append(LocalModelRefiner(endpoint: LocalEngine.shared.endpoint)) }
-        if settings.useKev, let u = URL(string: settings.kevEndpoint) {
-            let kev = KevRefiner(endpoint: u)
-            if await kev.isReachable() { steps.append(kev) }
-        }
-        return steps.isEmpty ? nil : steps.count == 1 ? steps[0] : ChainRefiner(steps: steps)
-    }
+    func refiner() async -> NameRefiner? { await Engines.refiner(settings: settings) }
 
     func chooseEngine(_ id: String) {
         settings.engine = id
@@ -274,7 +283,8 @@ final class AppModel: ObservableObject {
         scan.phase = .scanning
         working = "Reading \(scan.name)"
         let settings = settings
-        Task {
+        scan.task?.cancel()
+        scan.task = Task {
             let refiner = await self.refiner()
             _ = await Scanner.scan(files: urls, settings: settings, refiner: refiner) { [weak self, weak scan] p, done, total in
                 await MainActor.run {
@@ -295,6 +305,7 @@ final class AppModel: ObservableObject {
 
     func stop(_ scan: FolderScan) {
         scan.generation += 1
+        scan.task?.cancel(); scan.task = nil
         scan.items.removeAll { $0.proposal == nil }
         scan.phase = .ready
         working = nil
@@ -403,6 +414,7 @@ final class AppModel: ObservableObject {
         let proposals = chosen.compactMap(\.proposal).map { p -> Proposal in var p = p; p.included = true; return p }
         let leftAlone = scan.leftAlone.count
         scan.done = 0; scan.total = proposals.count
+        scan.snapshot = chosen
         withAnimation(Theme.Motion.glide) { scan.phase = .sorting }
         let settings = settings
         let flight = Theme.Motion.reduced ? 0.3 : min(2.2, 0.75 + Double(min(proposals.count, 24)) * 0.04)
@@ -414,7 +426,6 @@ final class AppModel: ObservableObject {
                 scan.done = proposals.count * t / ticks
             }
             let (batch, failures) = await applied
-            await self.index(batch)
             var r = SortResult(batchID: batch?.id, count: batch?.moves.count ?? 0, leftAlone: leftAlone, inbox: inbox.count)
             for m in batch?.moves ?? [] {
                 let c = m.toTrash ? "Trash" : m.category
@@ -428,6 +439,12 @@ final class AppModel: ObservableObject {
             r.revealURL = batch?.moves.first?.to.deletingLastPathComponent()
             let failed = Set(failures.map { $0.0.source })
             let moved = Set(proposals.map(\.source)).subtracting(failed)
+            if !failed.isEmpty {
+                // A move that failed sends its thumbnail back to its row before the result shows.
+                scan.returning = Array(failed); scan.returnToken += 1
+                try? await Task.sleep(for: .milliseconds(Theme.Motion.reduced ? 250 : 900))
+            }
+            scan.snapshot.removeAll { failed.contains($0.url) }
             if Theme.Motion.reduced == false { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default) }
             if settings.playSound { NSSound(named: "Glass")?.play() }
             withAnimation(Theme.Motion.glide) {
@@ -438,6 +455,8 @@ final class AppModel: ObservableObject {
             }
             scan.refreshCount(settings: settings)
             await refreshHistory()
+            // Indexing for search happens after the result is on screen; it must never hold the card back.
+            await self.index(batch)
             NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                                  userInfo: [.announcement: "\(r.count) files named and sorted", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         }
@@ -485,7 +504,18 @@ final class AppModel: ObservableObject {
             guard let b = history.first(where: { $0.id == id }) else { return }
             _ = await Library.shared.undo(batch: id)
             await refreshAll()
-            for s in scans where s.result?.batchID == id { dismissResult(s); read(s) }
+            for s in scans where s.result?.batchID == id {
+                // Bring the rows back as they were and fly their thumbnails home; no need to read again.
+                let back = s.snapshot.filter { item in !s.items.contains { $0.url == item.url } && FileManager.default.fileExists(atPath: item.url.path) }
+                withAnimation(Theme.Motion.glide) {
+                    s.items += back
+                    s.result = nil
+                    s.phase = .ready
+                }
+                s.snapshot = []
+                s.returning = back.map(\.url); s.returnToken += 1
+                s.refreshCount(settings: settings)
+            }
             if lastTrash == id { lastTrash = nil; findDuplicates() }
             if announce {
                 Toasts.shared.show(.init(url: b.moves.first?.from, line1: "Put back", line2: b.moves.count == 1 ? b.moves[0].from.lastPathComponent : countText(b.moves.count, "file"), duration: 2))
@@ -515,6 +545,78 @@ final class AppModel: ObservableObject {
     }
 
     func clearHistory() { Task { await Library.shared.clear(); await refreshHistory() } }
+
+    // MARK: Changes made elsewhere (the sift CLI, MCP agents)
+
+    /// History, the Inbox and the index live in files the CLI and MCP server also write.
+    /// When any of them changes on disk, pick the change up so the app always shows the truth.
+    private func watchSharedData() {
+        let fd = Darwin.open(Settings.directory.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete, .extend], queue: .main)
+        source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.sharedDataChanged() } }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        dataSource = source
+    }
+
+    private func sharedDataChanged() {
+        dataRefresh?.cancel()
+        dataRefresh = Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            if Task.isCancelled { return }
+            let before = history.first?.id
+            await refreshHistory(); await refreshInbox(); await refreshLibrary(); await refreshSuggestions()
+            let fresh = Settings.load()
+            if fresh.rules != settings.rules { settings.rules = fresh.rules }
+            // Review rows whose files were moved by someone else no longer apply.
+            for s in scans where s.phase == .ready || s.phase == .scanning {
+                let gone = s.items.filter { !FileManager.default.fileExists(atPath: $0.url.path) }.map(\.url)
+                if !gone.isEmpty { withAnimation(Theme.Motion.glide) { s.items.removeAll { gone.contains($0.url) } } }
+                s.refreshCount(settings: settings)
+            }
+            if !query.isEmpty { runSearch(query) }
+            if let newest = history.first, newest.id != before, newest.origin == .cli, !newest.isUndone {
+                let id = newest.id
+                Toasts.shared.show(.init(url: newest.moves.first?.to, line1: "An agent sorted \(countText(newest.moves.count, "file"))",
+                                         line2: newest.categoryCounts.map { "\($0.0) \($0.1)" }.joined(separator: " · "), button: "Undo") { AppModel.shared.undo(batch: id, announce: true) })
+            }
+        }
+    }
+
+    // MARK: sift:// links
+
+    /// sift://scan?path=… opens review for a folder, sift://why?path=… the Why view, sift://search?q=… search.
+    func handle(link: URL) {
+        let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let path = items.first { $0.name == "path" }?.value.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL }
+        AppDelegate.shared.showMain()
+        query = ""; searchActive = false
+        switch link.host {
+        case "scan":
+            guard let path else { return }
+            var dir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path.path, isDirectory: &dir) else { return }
+            let folder = dir.boolValue ? path : path.deletingLastPathComponent()
+            addFolder(folder)
+            if let s = scan(for: folder), s.phase == .idle || s.phase == .done { read(s) }
+        case "why":
+            guard let path else { return }
+            if analysis(for: path) == nil {
+                // Not something Sift has handled yet: read it in its folder's review.
+                let folder = path.deletingLastPathComponent()
+                addFolder(folder)
+                if let s = scan(for: folder), s.phase == .idle { read(s) }
+            }
+            selection = path
+            withAnimation(Theme.Motion.glide) { inspectorOpen = true }
+        case "search":
+            query = items.first { $0.name == "q" }?.value ?? ""
+            searchActive = true
+            searchFocus += 1
+        default: break
+        }
+    }
 
     // MARK: Search
 
@@ -664,10 +766,8 @@ final class AppModel: ObservableObject {
                     urls += Scanner.candidates(in: s, settings: settings)
                 }
             }
-            let groups = Duplicates.groups(urls).map { g -> DuplicateSet in
-                let keep = g.first { sorted.contains($0.standardizedFileURL.path) } ?? g.first { Namer.looksChosenByPerson($0.deletingPathExtension().lastPathComponent) } ?? g[0]
-                return DuplicateSet(files: g.sorted { a, _ in a == keep }, keep: keep)
-            }.filter { !kept.contains($0.id) }.sorted { $0.files[0].lastPathComponent < $1.files[0].lastPathComponent }
+            let groups = Duplicates.sets(urls, sortedPaths: sorted).filter { !kept.contains($0.id) }
+                .sorted { ($0.kind == .identical ? 0 : 1, $0.members[0].url.lastPathComponent) < ($1.kind == .identical ? 0 : 1, $1.members[0].url.lastPathComponent) }
             await MainActor.run {
                 withAnimation(Theme.Motion.glide) { self.duplicates = groups; self.duplicatesScanned = true }
             }
@@ -675,7 +775,7 @@ final class AppModel: ObservableObject {
     }
 
     func trashDuplicates() {
-        let extras = duplicates.flatMap { set in set.files.filter { $0 != set.keep } }
+        let extras = duplicates.flatMap { set in set.members.enumerated().filter { $0.offset != set.keep }.map(\.element.url) }
         Task {
             let batch = await Library.shared.trash(extras)
             lastTrash = batch?.id

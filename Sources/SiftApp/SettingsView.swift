@@ -3,7 +3,7 @@ import AppKit
 import SiftCore
 
 enum SettingsTab: String, CaseIterable {
-    case general, folders, naming, engine, shortcuts
+    case general, folders, naming, engine, agents, shortcuts
     var title: String { rawValue.capitalized }
     var symbol: String {
         switch self {
@@ -11,6 +11,7 @@ enum SettingsTab: String, CaseIterable {
         case .folders: "folder"
         case .naming: "textformat"
         case .engine: "cpu"
+        case .agents: "terminal"
         case .shortcuts: "keyboard"
         }
     }
@@ -32,10 +33,10 @@ struct SettingsView: View {
                     Button { withAnimation(Theme.Motion.snap) { state.tab = t } } label: {
                         VStack(spacing: 3) {
                             Image(systemName: t.symbol).font(.system(size: 18, weight: .regular)).frame(height: 24)
-                            Text(t.title).font(Theme.Typo.caption)
+                            Text(t.title).typo(.caption)
                         }
                         .foregroundStyle(state.tab == t ? Theme.accent : .secondary)
-                        .frame(width: 74, height: 50)
+                        .frame(width: 72, height: 50)
                         .background(Color.primary.opacity(state.tab == t ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .contentShape(Rectangle())
                     }
@@ -52,6 +53,7 @@ struct SettingsView: View {
                     case .folders: FoldersTab()
                     case .naming: NamingTab()
                     case .engine: EngineTab()
+                    case .agents: AgentsTab()
                     case .shortcuts: ShortcutsTab()
                     }
                 }
@@ -73,8 +75,8 @@ private struct SettingRow<T: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.Typo.body)
-                if let caption { Text(caption).font(Theme.Typo.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                Text(title).typo(.body)
+                if let caption { Text(caption).typo(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: Theme.Space.m)
             control
@@ -115,7 +117,7 @@ private struct GeneralTab: View {
                 SettingRow(title: "Add a Finder tag for the folder", caption: "Sorted files are tagged Finance, Travel and so on.") { Toggle("", isOn: $model.settings.addFinderTags).toggleStyle(.switch).labelsHidden() }
             }
             SettingsCard {
-                SettingRow(title: "Search from any app") { KeyCaps(keys: ["⌃", "⌥", "S"]) }
+                SettingRow(title: "Search from any app", caption: "Click, then press the keys you want.") { ShortcutRecorder() }
                 rowLine
                 SettingRow(title: "Right-click in Finder", caption: "Not seeing it? Turn on Sift in System Settings › Keyboard › Keyboard Shortcuts › Services.") {
                     Button("Open Keyboard Settings") { model.openKeyboardSettings() }.buttonStyle(QuietButtonStyle())
@@ -160,17 +162,17 @@ private struct FoldersTab: View {
         VStack(alignment: .leading, spacing: Theme.Space.l) {
             SettingsCard {
                 if model.folders.isEmpty {
-                    Text("No folders yet.").font(Theme.Typo.body).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(Theme.Space.xl)
+                    Text("No folders yet.").typo(.body).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(Theme.Space.xl)
                 }
                 ForEach(model.folders, id: \.self) { f in
                     HStack(spacing: Theme.Space.m) {
                         Image(systemName: "folder").foregroundStyle(.secondary).frame(width: 20)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(f.lastPathComponent).font(Theme.Typo.name)
-                            Text(tildePath(f)).font(Theme.Typo.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Text(f.lastPathComponent).typo(.name)
+                            Text(tildePath(f)).typo(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         }
                         Spacer()
-                        Text("Sort new files").font(Theme.Typo.caption).foregroundStyle(.secondary)
+                        Text("Sort new files").typo(.caption).foregroundStyle(.secondary)
                         Toggle("", isOn: Binding(get: { model.settings.autoSortFolders[f.path] ?? true }, set: { model.settings.autoSortFolders[f.path] = $0 }))
                             .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(!model.settings.autoSort)
                         IconButton(symbol: "minus.circle", help: "Remove from Sift") { model.removeFolder(f) }
@@ -181,7 +183,7 @@ private struct FoldersTab: View {
                 HStack {
                     Button { model.chooseFolder() } label: { Label("Add Folder…", systemImage: "plus") }.buttonStyle(QuietButtonStyle())
                     Spacer()
-                    Toggle("Sort new files automatically", isOn: $model.settings.autoSort).toggleStyle(.switch).controlSize(.small).font(Theme.Typo.caption)
+                    Toggle("Sort new files automatically", isOn: $model.settings.autoSort).toggleStyle(.switch).controlSize(.small).typo(.caption)
                 }
                 .padding(.horizontal, Theme.Space.l).frame(height: 48)
             }
@@ -193,7 +195,7 @@ private struct FoldersTab: View {
         }
         .sheet(isPresented: $editingNames) {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
-                Text("Folder names").font(Theme.Typo.heading)
+                Text("Folder names").typo(.heading)
                 ForEach(["Finance", "Travel", "Work", "Personal", "Screenshots", "Photos", "Audio", "Video", "Books", "Installers"], id: \.self) { c in
                     HStack {
                         CategoryChip(name: c).frame(width: 130, alignment: .leading)
@@ -213,6 +215,7 @@ private struct FoldersTab: View {
 private struct NamingTab: View {
     @EnvironmentObject private var model: AppModel
     @State private var draft = ""
+    @State private var showKinds = false
     private let tokens = ["{who}", "{what}", "{date}", "{amount}", "{place}", "{original}"]
 
     private func field(_ token: String) -> Field? {
@@ -253,7 +256,7 @@ private struct NamingTab: View {
                         Menu {
                             ForEach(Namer.presets, id: \.name) { p in Button(p.name) { withAnimation(Theme.Motion.glide) { commit(p.template) } } }
                         } label: {
-                            Text("Preset: \(Namer.presets.first { $0.template == draft }?.name ?? "Custom")").font(Theme.Typo.caption)
+                            Text("Preset: \(Namer.presets.first { $0.template == draft }?.name ?? "Custom")").typo(.caption)
                         }
                         .fixedSize()
                     }
@@ -272,7 +275,7 @@ private struct NamingTab: View {
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                    if !valid { Text("A name needs at least one token.").font(Theme.Typo.caption).foregroundStyle(Theme.danger) }
+                    if !valid { Text("A name needs at least one token.").typo(.caption).foregroundStyle(Theme.danger) }
                     Theme.hairline.frame(height: 0.5)
                     HStack(spacing: 6) {
                         Text("Add").labelStyle()
@@ -282,7 +285,7 @@ private struct NamingTab: View {
                         Spacer()
                     }
                     TextField("Template", text: Binding(get: { draft }, set: { commit($0) }))
-                        .textFieldStyle(.roundedBorder).font(Theme.Typo.was)
+                        .textFieldStyle(.roundedBorder).typo(.was)
                         .help("Type literal text between tokens.")
                 }
                 .padding(Theme.Space.l)
@@ -290,7 +293,7 @@ private struct NamingTab: View {
             SettingsCard {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
                     Text("Preview").labelStyle()
-                    ForEach(previews, id: \.self) { Text($0).font(Theme.Typo.name).lineLimit(1).truncationMode(.middle).contentTransition(.interpolate) }
+                    ForEach(previews, id: \.self) { Text($0).typo(.name).lineLimit(1).truncationMode(.middle).contentTransition(.interpolate) }
                 }
                 .padding(Theme.Space.l).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -304,12 +307,59 @@ private struct NamingTab: View {
                     .labelsHidden().fixedSize()
                 }
                 rowLine
+                SettingRow(title: "Separator") {
+                    Picker("", selection: $model.settings.separator) {
+                        Text("Space").tag(" ")
+                        Text("Hyphen  ( - )").tag(" - ")
+                        Text("Underscore  ( _ )").tag("_")
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                rowLine
                 SettingRow(title: "Rename files", caption: "Off: Sift only sorts files into folders.") { Toggle("", isOn: $model.settings.renameEnabled).toggleStyle(.switch).labelsHidden() }
                 rowLine
                 SettingRow(title: "Sort into folders", caption: "Off: Sift only renames files where they are.") { Toggle("", isOn: $model.settings.sortEnabled).toggleStyle(.switch).labelsHidden() }
             }
+            kindOverrides
         }
         .onAppear { draft = model.settings.template }
+    }
+
+    private var kindOverrides: some View {
+        let used = model.settings.kindTemplates.keys.sorted()
+        let all: [DocKind] = [.invoice, .receipt, .bill, .statement, .payslip, .tax, .ticket, .boardingPass, .booking, .itinerary, .contract, .resume, .letter, .screenshot, .photo, .audio, .video, .document]
+        return SettingsCard {
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                Button { withAnimation(Theme.Motion.glide) { showKinds.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary).rotationEffect(.degrees(showKinds ? 90 : 0))
+                        Text("Different templates for some kinds").typo(.body)
+                        Spacer()
+                        if !used.isEmpty { Text("\(used.count)").typo(.count).foregroundStyle(.secondary) }
+                    }
+                    .frame(minHeight: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if showKinds {
+                    ForEach(used, id: \.self) { raw in
+                        HStack(spacing: Theme.Space.s) {
+                            Label(DocKind(rawValue: raw)?.label ?? raw, systemImage: Theme.symbol(DocKind(rawValue: raw) ?? .document)).typo(.body).frame(width: 130, alignment: .leading)
+                            TextField("{who} {what} {date}", text: Binding(get: { model.settings.kindTemplates[raw] ?? "" }, set: { model.settings.kindTemplates[raw] = $0 }))
+                                .textFieldStyle(.roundedBorder).typo(.was)
+                            IconButton(symbol: "minus.circle", help: "Use the main template") { withAnimation(Theme.Motion.glide) { model.settings.kindTemplates[raw] = nil } }
+                        }
+                    }
+                    Menu("Add a kind…") {
+                        ForEach(all.filter { !used.contains($0.rawValue) }, id: \.self) { k in
+                            Button(k.label) { withAnimation(Theme.Motion.glide) { model.settings.kindTemplates[k.rawValue] = model.settings.template } }
+                        }
+                    }
+                    .fixedSize()
+                    Text("Tokens: {who} {what} {date} {amount} {place} {original}").typo(.caption).foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.horizontal, Theme.Space.l).padding(.vertical, Theme.Space.s)
+        }
     }
 
     private func capsule(_ part: String, removable: Bool, action: @escaping () -> Void) -> some View {
@@ -337,7 +387,7 @@ private struct NamingTab: View {
             + model.library.prefix(4).map { ($0.analysis, $0.url.deletingLastPathComponent().appendingPathComponent($0.originalName)) }
         var out: [String] = []
         for r in real { let n = Namer.name(for: r.0, original: r.1, settings: s); if !out.contains(n), out.count < 4 { out.append(n) } }
-        if out.isEmpty {
+        if out.count < 4 {
             func day(_ y: Int, _ m: Int, _ d: Int) -> Date { Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }
             let demo: [(Analysis, String)] = [
                 (Analysis(kind: .invoice, who: "Nimbus Cloud Services", amount: "$138.80", date: day(2026, 10, 2), confidence: 1), "invoice (3).pdf"),
@@ -345,7 +395,7 @@ private struct NamingTab: View {
                 (Analysis(kind: .receipt, who: "ZipRide", amount: "$15.20", date: day(2026, 11, 3), confidence: 1), "receipt (15).pdf"),
                 (Analysis(kind: .photo, what: "Beach Sunset", date: day(2026, 1, 4), place: "Goa", confidence: 1), "IMG_4471.heic"),
             ]
-            out = demo.map { Namer.name(for: $0.0, original: URL(fileURLWithPath: "/tmp/" + $0.1), settings: s) }
+            for d in demo { let n = Namer.name(for: d.0, original: URL(fileURLWithPath: "/tmp/" + d.1), settings: s); if !out.contains(n), out.count < 4 { out.append(n) } }
         }
         return out
     }
@@ -359,10 +409,6 @@ private struct EngineTab: View {
     @State private var kevModel: String?
     @State private var kevChecked = false
     @State private var confirmRemove = false
-
-    private var freeSpace: Int64 {
-        (try? Settings.directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max
-    }
 
     var body: some View {
         let choice = model.settings.engine
@@ -384,12 +430,12 @@ private struct EngineTab: View {
                 Image(systemName: "checkmark.seal").font(.system(size: 16)).foregroundStyle(model.settings.useKev && kevModel != nil ? Theme.accent : .secondary).frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Kev second opinion").font(Theme.Typo.name)
+                        Text("Kev second opinion").typo(.name)
                         Spacer()
                         Toggle("Kev second opinion", isOn: $model.settings.useKev).toggleStyle(.switch).controlSize(.small).labelsHidden()
                     }
                     Text("An open decision model double-checks every folder choice. Files only move when both agree.")
-                        .font(Theme.Typo.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .typo(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
                         if let kevModel {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
@@ -403,13 +449,13 @@ private struct EngineTab: View {
                             Text("Checking…")
                         }
                     }
-                    .font(Theme.Typo.caption).foregroundStyle(.secondary).padding(.top, 2)
+                    .typo(.caption).foregroundStyle(.secondary).padding(.top, 2)
                 }
             }
             .padding(Theme.Space.l)
             .surface(.card, radius: Theme.Radius.card).cardShadow()
 
-            Text("Whichever engine you choose, your files never leave this Mac.").font(Theme.Typo.caption).foregroundStyle(.secondary).padding(.top, Theme.Space.xs)
+            Text("Whichever engine you choose, your files never leave this Mac.").typo(.caption).foregroundStyle(.secondary).padding(.top, Theme.Space.xs)
             let unsure = model.scans.reduce(0) { $0 + $1.toCheck }
             if unsure > 0, choice != "builtIn" || model.settings.useKev {
                 Button("Re-read \(countText(unsure, "file")) Sift was unsure about") { for s in model.scans where s.toCheck > 0 { model.read(s) } }.buttonStyle(QuietButtonStyle())
@@ -417,7 +463,7 @@ private struct EngineTab: View {
         }
         .task(id: model.settings.kevEndpoint) {
             while !Task.isCancelled {
-                kevModel = await Self.kevModelName(model.settings.kevEndpoint)
+                kevModel = await KevRefiner(endpoint: URL(string: model.settings.kevEndpoint) ?? URL(string: "http://127.0.0.1:8009")!).modelName()
                 kevChecked = true
                 try? await Task.sleep(for: .seconds(4))
             }
@@ -427,53 +473,71 @@ private struct EngineTab: View {
         } message: { Text("This frees 1.1 GB. You can download it again at any time.") }
     }
 
-    static func kevModelName(_ endpoint: String) async -> String? {
-        guard let u = URL(string: endpoint)?.appendingPathComponent("v1/models") else { return nil }
-        var req = URLRequest(url: u); req.timeoutInterval = 1.5
-        guard let (data, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        struct Models: Decodable { struct M: Decodable { let id: String }; let data: [M] }
-        return (try? JSONDecoder().decode(Models.self, from: data))?.data.first?.id ?? "Kev"
-    }
-
     private var modelStatus: String {
         switch engine.state {
-        case .notInstalled: "1.1 GB"
+        case .notInstalled, .noSpace: "1.1 GB"
         case .downloading: "Downloading"
+        case .paused: "Paused"
+        case .verifying: "Checking"
         case .installed, .running: "Ready"
         case .starting: "Starting"
         case .failed: "Not ready"
         }
     }
 
+    private func mb(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+
+    private var etaText: String {
+        guard let eta = engine.eta, eta.isFinite, eta > 0 else { return "" }
+        if eta < 60 { return " · less than a minute" }
+        let m = Int((eta / 60).rounded())
+        return " · about \(m) \(m == 1 ? "minute" : "minutes")"
+    }
+
     @ViewBuilder private var modelControls: some View {
-        let need = LocalEngine.downloadSize
         switch engine.state {
         case .notInstalled:
-            if freeSpace < need {
-                Text("Needs 1.1 GB. This Mac has \(ByteCountFormatter.string(fromByteCount: freeSpace, countStyle: .file)) free.").font(Theme.Typo.caption).foregroundStyle(Theme.warn)
+            HStack { Spacer(); Button("Download") { engine.install() }.buttonStyle(PrimaryButtonStyle()) }
+        case .noSpace(let needed, let free):
+            HStack {
+                Text("Needs \(mb(needed)). This Mac has \(mb(free)) free.").typo(.caption).foregroundStyle(Theme.warn)
+                Spacer()
                 Button("Download") {}.buttonStyle(QuietButtonStyle()).disabled(true)
-            } else {
-                HStack { Spacer(); Button("Download") { Task { await engine.install() } }.buttonStyle(PrimaryButtonStyle()) }
             }
         case .downloading(let p):
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 ProgressView(value: p).tint(Theme.accent)
-                Text(p > 0.995 ? "Checking the download…" : "\(ByteCountFormatter.string(fromByteCount: Int64(Double(need) * p), countStyle: .file)) of 1.1 GB")
-                    .font(Theme.Typo.caption).foregroundStyle(.secondary).monospacedDigit()
+                HStack {
+                    Text("\(mb(engine.bytesDone)) of \(mb(engine.bytesTotal))\(etaText)").typo(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Spacer()
+                    Button("Pause") { engine.pause() }.buttonStyle(QuietButtonStyle())
+                }
+            }
+        case .paused:
+            HStack {
+                Text("Paused at \(mb(engine.bytesDone))").typo(.caption).foregroundStyle(.secondary).monospacedDigit()
+                Spacer()
+                Button("Cancel") { engine.cancel() }.buttonStyle(QuietButtonStyle())
+                Button("Resume") { engine.resume() }.buttonStyle(PrimaryButtonStyle())
+            }
+        case .verifying:
+            VStack(alignment: .leading, spacing: 6) {
+                ProgressView().progressViewStyle(.linear).tint(Theme.accent)
+                Text("Checking the download…").typo(.caption).foregroundStyle(.secondary)
             }
         case .installed, .running, .starting:
             HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+                DrawnCheck()
                 Text(engine.state == .running ? "Using about 1.4 GB of memory while reading." : engine.state == .starting ? "Starting the model…" : "Downloaded and ready.")
-                    .font(Theme.Typo.caption).foregroundStyle(.secondary)
+                    .typo(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Remove…") { confirmRemove = true }.buttonStyle(QuietButtonStyle())
             }
         case .failed(let why):
             HStack {
-                Text(why.lowercased().contains("start") ? "The model did not start." : "The download did not finish.").font(Theme.Typo.caption).foregroundStyle(Theme.danger)
+                Text(why.lowercased().contains("start") ? "The model did not start." : "The download did not finish.").typo(.caption).foregroundStyle(Theme.danger)
                 Spacer()
-                Button("Try Again") { Task { if engine.state == .failed(why), why.lowercased().contains("start") { await engine.start() } else { await engine.install() } } }.buttonStyle(QuietButtonStyle())
+                Button("Try Again") { if why.lowercased().contains("start") { Task { await engine.start() } } else { engine.resume() } }.buttonStyle(QuietButtonStyle())
             }
         }
     }
@@ -484,11 +548,11 @@ private struct EngineTab: View {
                 .frame(width: 20, height: 20)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(title).font(Theme.Typo.name).foregroundStyle(selectable || selected ? .primary : .secondary)
+                    Text(title).typo(.name).foregroundStyle(selectable || selected ? .primary : .secondary)
                     Spacer()
-                    Text(status).font(Theme.Typo.caption).foregroundStyle(.secondary)
+                    Text(status).typo(.caption).foregroundStyle(.secondary)
                 }
-                Text(detail).font(Theme.Typo.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(detail).typo(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 extra().padding(.top, Theme.Space.xs)
             }
         }
@@ -505,9 +569,23 @@ private struct EngineTab: View {
 
 // MARK: Shortcuts
 
+/// "Ready" checkmark that draws itself in when the download completes.
+private struct DrawnCheck: View {
+    @State private var t: CGFloat = 0
+    var body: some View {
+        ZStack {
+            Circle().fill(Theme.accent)
+            Path { p in p.move(to: CGPoint(x: 4, y: 7.5)); p.addLine(to: CGPoint(x: 6.3, y: 9.8)); p.addLine(to: CGPoint(x: 10.2, y: 4.8)) }
+                .trim(from: 0, to: t).stroke(Theme.onAccent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 14, height: 14)
+        .onAppear { withAnimation(.easeOut(duration: 0.3)) { t = 1 } }
+    }
+}
+
 private struct ShortcutsTab: View {
+    @EnvironmentObject private var model: AppModel
     private let rows: [([String], String)] = [
-        (["⌃", "⌥", "S"], "Search from any app"),
         (["⌘", "1–6"], "Inbox, first folder, All Files, Duplicates, History, Rules"),
         (["⌘", "F"], "Search"),
         (["⌘", "R"], "Read the current folder again"),
@@ -526,9 +604,11 @@ private struct ShortcutsTab: View {
     ]
     var body: some View {
         SettingsCard {
+            SettingRow(title: "Search from any app", caption: "Click, then press the keys you want.") { ShortcutRecorder() }
+            rowLine
             ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                 HStack {
-                    Text(r.1).font(Theme.Typo.body)
+                    Text(r.1).typo(.body)
                     Spacer()
                     KeyCaps(keys: r.0)
                 }
@@ -536,5 +616,147 @@ private struct ShortcutsTab: View {
                 if i < rows.count - 1 { rowLine }
             }
         }
+    }
+}
+
+// MARK: Shortcut recorder
+
+/// Shows the global search shortcut. Click it, press a new combination, and it is registered at once.
+struct ShortcutRecorder: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var recording = false
+    @State private var monitor: Any?
+
+    var body: some View {
+        Button { recording ? stop() : start() } label: {
+            Group {
+                if recording { Text("Press keys…").typo(.caption).foregroundStyle(Theme.accent).padding(.horizontal, 8) } else { KeyCaps(keys: model.prefs.hotKeyLabel) }
+            }
+            .frame(minHeight: 28)
+            .padding(.horizontal, 4)
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(recording ? Theme.accent : Theme.hairline, lineWidth: recording ? 1.5 : 0.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Change the shortcut")
+        .onDisappear { stop() }
+    }
+
+    private func start() {
+        recording = true
+        HotKey.unregister()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if event.keyCode == 53 { stop(); return nil }
+            // A global shortcut needs at least ⌘, ⌥ or ⌃ so it cannot swallow ordinary typing.
+            guard !flags.intersection([.command, .option, .control]).isEmpty, let chars = event.charactersIgnoringModifiers?.uppercased(), !chars.isEmpty else { NSSound.beep(); return nil }
+            var label: [String] = [], mods: UInt32 = 0
+            if flags.contains(.control) { label.append("⌃"); mods |= 0x1000 }
+            if flags.contains(.option) { label.append("⌥"); mods |= 0x0800 }
+            if flags.contains(.shift) { label.append("⇧"); mods |= 0x0200 }
+            if flags.contains(.command) { label.append("⌘"); mods |= 0x0100 }
+            label.append(event.keyCode == 49 ? "Space" : chars)
+            model.prefs.hotKeyCode = UInt32(event.keyCode); model.prefs.hotKeyMods = mods; model.prefs.hotKeyLabel = label
+            stop()
+            return nil
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if recording || true { HotKey.register(code: model.prefs.hotKeyCode, mods: model.prefs.hotKeyMods) }
+        recording = false
+    }
+}
+
+// MARK: Agents
+
+private struct AgentsTab: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var installed = AgentsTab.linkTarget()
+    @State private var message: String?
+    @State private var copied: String?
+
+    static let link = "/usr/local/bin/sift"
+    static var bundled: String { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/sift-cli").path }
+    static func linkTarget() -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: link) }
+
+    private let setups: [(name: String, hint: String, text: String)] = [
+        ("Claude Code", "Run in Terminal", "claude mcp add sift -- sift mcp"),
+        ("Codex", "~/.codex/config.toml", "[mcp_servers.sift]\ncommand = \"sift\"\nargs = [\"mcp\"]"),
+        ("Cursor", ".cursor/mcp.json", "{\"mcpServers\": {\"sift\": {\"command\": \"sift\", \"args\": [\"mcp\"]}}}"),
+        ("Claude Desktop", "claude_desktop_config.json", "{\"mcpServers\": {\"sift\": {\"command\": \"/usr/local/bin/sift\", \"args\": [\"mcp\"]}}}"),
+    ]
+
+    var body: some View {
+        let hasBundled = FileManager.default.isExecutableFile(atPath: Self.bundled)
+        let linked = installed == Self.bundled
+        let other = FileManager.default.fileExists(atPath: Self.link) && !linked
+        VStack(alignment: .leading, spacing: Theme.Space.l) {
+            Text("Agents propose. Every change they make is one batch in History, and you can undo it here.")
+                .typo(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            SettingsCard {
+                SettingRow(title: "Command-line tool",
+                           caption: !hasBundled ? "This copy of Sift does not include the tool." : linked ? "Installed at \(Self.link)." : other ? "Another sift is at \(Self.link). Installing replaces it." : "Lets Terminal and agents run sift.") {
+                    if linked {
+                        Label("Installed", systemImage: "checkmark.circle.fill").typo(.caption).foregroundStyle(Theme.accent)
+                    } else {
+                        Button("Install Command-Line Tool…") { install() }.buttonStyle(PrimaryButtonStyle()).disabled(!hasBundled)
+                    }
+                }
+                if let message {
+                    rowLine
+                    Text(message).typo(.caption).foregroundStyle(Theme.danger).padding(.horizontal, Theme.Space.l).padding(.vertical, Theme.Space.s).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            Text("Connect over MCP").labelStyle()
+            SettingsCard {
+                ForEach(Array(setups.enumerated()), id: \.offset) { i, s in
+                    HStack(alignment: .top, spacing: Theme.Space.m) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) { Text(s.name).typo(.name); Text(s.hint).typo(.caption).foregroundStyle(.secondary) }
+                            Text(s.text).typo(.was).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: Theme.Space.s)
+                        Button(copied == s.name ? "Copied" : "Copy") {
+                            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s.text, forType: .string)
+                            withAnimation(Theme.Motion.snap) { copied = s.name }
+                        }
+                        .buttonStyle(QuietButtonStyle())
+                    }
+                    .padding(.horizontal, Theme.Space.l).padding(.vertical, 10)
+                    if i < setups.count - 1 { rowLine }
+                }
+            }
+            Text("Links").labelStyle()
+            SettingsCard {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Agents and scripts can open Sift at the right place.").typo(.body)
+                    ForEach(["sift://scan?path=/Users/you/Downloads", "sift://why?path=/path/to/file.pdf", "sift://search?q=flight%20to%20Tokyo"], id: \.self) {
+                        Text($0).typo(.was).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                }
+                .padding(Theme.Space.l).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func install() {
+        message = nil
+        let fm = FileManager.default
+        let dir = (Self.link as NSString).deletingLastPathComponent
+        if fm.isWritableFile(atPath: dir) {
+            try? fm.removeItem(atPath: Self.link)
+            do { try fm.createSymbolicLink(atPath: Self.link, withDestinationPath: Self.bundled) } catch { message = "Sift could not create the link. \(error.localizedDescription)" }
+        } else {
+            // /usr/local/bin belongs to root on most Macs, so macOS asks for an administrator password.
+            let quoted = Self.bundled.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            let script = "do shell script \"mkdir -p /usr/local/bin && ln -sf \\\"\(quoted)\\\" /usr/local/bin/sift\" with administrator privileges"
+            var error: NSDictionary?
+            NSAppleScript(source: script)?.executeAndReturnError(&error)
+            if let error, (error[NSAppleScript.errorNumber] as? Int) != -128 { message = "Sift could not install the tool. \(error[NSAppleScript.errorMessage] as? String ?? "")" }
+        }
+        installed = Self.linkTarget()
     }
 }

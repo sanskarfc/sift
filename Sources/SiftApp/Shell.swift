@@ -28,7 +28,7 @@ struct MainView: View {
 
     @ViewBuilder private var content: some View {
         if model.searchActive || !model.query.isEmpty {
-            SearchResults().transition(.opacity)
+            SearchResults(query: $model.query, hits: model.hits, selected: $model.searchIndex).transition(.opacity)
         } else {
             switch model.pane {
             case .inbox: InboxView()
@@ -46,7 +46,7 @@ struct MainView: View {
     private var inspector: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Why this name").font(Theme.Typo.heading)
+                Text("Why this name").typo(.heading)
                 Spacer()
                 IconButton(symbol: "sidebar.trailing", help: "Hide (⌘I)") { withAnimation(Theme.Motion.glide) { model.inspectorOpen = false } }
             }
@@ -93,7 +93,7 @@ struct Sidebar: View {
                     Button { model.chooseFolder() } label: {
                         HStack(spacing: Theme.Space.s) {
                             Image(systemName: "plus").font(.system(size: 12, weight: .medium)).frame(width: 20)
-                            Text("Add Folder").font(Theme.Typo.body)
+                            Text("Add Folder").typo(.body)
                             Spacer()
                         }
                         .foregroundStyle(.secondary).padding(.horizontal, Theme.Space.s).frame(height: 28).contentShape(Rectangle())
@@ -120,8 +120,8 @@ struct Sidebar: View {
             HStack(spacing: Theme.Space.s) {
                 Image(systemName: "bolt.fill").font(.system(size: 12)).foregroundStyle(model.settings.autoSort ? Theme.accent : .secondary).frame(width: 20)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Auto-sort").font(Theme.Typo.name)
-                    Text(model.autoSortSubtitle).font(Theme.Typo.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text("Auto-sort").typo(.name)
+                    Text(model.autoSortSubtitle).typo(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 Toggle("Auto-sort", isOn: $model.settings.autoSort).toggleStyle(.switch).controlSize(.small).labelsHidden()
@@ -172,12 +172,13 @@ private struct SidebarRow: View {
         let selected = model.pane == pane && model.query.isEmpty && !model.searchActive
         Button {
             model.query = ""; model.searchActive = false
+            model.libraryRule = nil
             model.pane = pane
             model.selection = nil
         } label: {
             HStack(spacing: Theme.Space.s) {
                 Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(selected ? Theme.accent : .secondary).frame(width: 20)
-                Text(title).font(Theme.Typo.body).lineLimit(1)
+                Text(title).typo(.body).lineLimit(1)
                 Spacer()
                 if busy {
                     ProgressView().controlSize(.mini)
@@ -186,7 +187,7 @@ private struct SidebarRow: View {
                         Text("\(count)").font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 16).background(Theme.accent, in: Capsule())
                     } else {
-                        Text(count.formatted()).font(Theme.Typo.count).foregroundStyle(.secondary).contentTransition(.numericText())
+                        Text(count.formatted()).typo(.count).foregroundStyle(.secondary).contentTransition(.numericText())
                     }
                 }
             }
@@ -214,14 +215,14 @@ struct Header: View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
                 TextField("Search by what it is", text: $model.query)
-                    .textFieldStyle(.plain).font(Theme.Typo.body)
+                    .textFieldStyle(.plain).typo(.body)
                     .focused($searchFocus)
-                    .onSubmit { if let h = model.hits.first { model.open(h.file.url) } }
+                    .onKeyPress { press in searchKey(press, query: model.query, hits: model.hits, selected: &model.searchIndex, limit: 40) {} }
                     .onExitCommand { model.query = ""; searchFocus = false }
                 if !model.query.isEmpty {
                     Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain)
                 } else {
-                    Text("⌘F").font(Theme.Typo.caption).foregroundStyle(.tertiary)
+                    Text("⌘F").typo(.caption).foregroundStyle(.tertiary)
                 }
             }
             .padding(.horizontal, Theme.Space.s).frame(width: 240, height: 28)
@@ -241,13 +242,13 @@ private struct HeaderTitle: View {
     @EnvironmentObject private var model: AppModel
     var body: some View {
         if model.searchActive || !model.query.isEmpty {
-            Text("Search").font(Theme.Typo.heading)
+            Text("Search").typo(.heading)
         } else if case .folder(let u) = model.pane, let scan = model.scan(for: u) {
             FolderTitle(scan: scan)
         } else {
             let (title, caption) = plain
-            Text(title).font(Theme.Typo.heading)
-            if !caption.isEmpty { Text(caption).font(Theme.Typo.caption).foregroundStyle(.secondary) }
+            Text(title).typo(.heading)
+            if !caption.isEmpty { Text(caption).typo(.caption).foregroundStyle(.secondary) }
         }
     }
 
@@ -257,8 +258,9 @@ private struct HeaderTitle: View {
         case .allFiles: return ("All Files", countText(model.library.count, "file"))
         case .category(let c): return (c, countText(model.library.filter { $0.analysis.category == c }.count, "file"))
         case .duplicates:
-            let extra = model.duplicates.reduce(0) { $0 + $1.files.count - 1 }
-            return ("Duplicates", model.duplicates.isEmpty ? "" : "\(countText(model.duplicates.count, "set")) · \(extra) extra \(extra == 1 ? "copy" : "copies")")
+            let extra = model.duplicates.reduce(0) { $0 + $1.members.count - 1 }
+            let bytes = ByteCountFormatter.string(fromByteCount: Int64(model.duplicates.reduce(0) { $0 + $1.recoverable }), countStyle: .file)
+            return ("Duplicates", model.duplicates.isEmpty ? "" : "\(countText(model.duplicates.count, "set")) · \(bytes) to recover")
         case .history: return ("History", "")
         case .rules: return ("Rules", "")
         case .folder(let u): return (u.lastPathComponent, "")
@@ -270,17 +272,17 @@ private struct FolderTitle: View {
     @ObservedObject var scan: FolderScan
     @EnvironmentObject private var model: AppModel
     var body: some View {
-        Text(scan.name).font(Theme.Typo.heading)
+        Text(scan.name).typo(.heading)
         switch scan.phase {
         case .scanning:
             HStack(spacing: Theme.Space.s) {
                 ProgressView(value: Double(scan.done), total: Double(max(scan.total, 1))).progressViewStyle(.circular).controlSize(.small).tint(Theme.accent)
-                Text("Reading \(scan.done) of \(scan.total)").font(Theme.Typo.caption).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
+                Text("Reading \(scan.done) of \(scan.total)").typo(.caption).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
                 Button("Stop") { model.stop(scan) }.buttonStyle(QuietButtonStyle())
             }
         case .ready where !scan.items.isEmpty:
             let n = scan.items.count, c = scan.toCheck
-            Text("\(countText(n, "file")) · \(c == 0 ? "all clear" : "\(c) to check")").font(Theme.Typo.caption).foregroundStyle(.secondary)
+            Text("\(countText(n, "file")) · \(c == 0 ? "all clear" : "\(c) to check")").typo(.caption).foregroundStyle(.secondary)
             IconButton(symbol: "arrow.clockwise", help: "Read again (⌘R)") { model.read(scan) }
         default: EmptyView()
         }
@@ -305,7 +307,7 @@ struct InboxView: View {
             }
             .overlay(alignment: .bottom) {
                 HStack(spacing: Theme.Space.s) {
-                    Text("Sift was not sure about these. Check the name, then file it.").font(Theme.Typo.caption).foregroundStyle(.secondary)
+                    Text("Sift was not sure about these. Check the name, then file it.").typo(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("Leave All Alone") { model.dropFromInbox(model.inbox.map(\.source)) }.buttonStyle(QuietButtonStyle())
                     Button("File \(model.inbox.count)") { model.fileInbox(model.inbox.map(\.source)) }.buttonStyle(PrimaryButtonStyle(large: true))
@@ -323,19 +325,20 @@ struct InboxView: View {
 struct FileRow: View {
     let file: IndexedFile
     var snippet: AttributedString?
+    var highlighted = false
     @EnvironmentObject private var model: AppModel
     @State private var hover = false
 
     var body: some View {
-        let selected = model.selection == file.url
+        let selected = model.selection == file.url || highlighted
         HStack(spacing: Theme.Space.m) {
             Thumb(url: file.url, kind: file.analysis.kind)
             VStack(alignment: .leading, spacing: 3) {
-                Text(file.url.lastPathComponent).font(Theme.Typo.name).lineLimit(1).truncationMode(.middle)
+                Text(file.url.lastPathComponent).typo(.name).lineLimit(1).truncationMode(.middle)
                 if let snippet {
-                    Text(snippet).font(Theme.Typo.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(snippet).typo(.caption).foregroundStyle(.secondary).lineLimit(1)
                 } else if file.originalName != file.url.lastPathComponent {
-                    Text("was \(file.originalName)").font(Theme.Typo.was).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text("was \(file.originalName)").typo(.was).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
             }
             Spacer(minLength: Theme.Space.s)
@@ -345,9 +348,9 @@ struct FileRow: View {
                     IconButton(symbol: "folder", help: "Reveal in Finder") { model.reveal(file.url) }
                 }
             }
-            Text(shortLocation(file.url)).font(Theme.Typo.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(shortLocation(file.url)).typo(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-        .padding(.horizontal, Theme.Space.m).frame(height: 56)
+        .padding(.horizontal, Theme.Space.m).frame(minHeight: 56)
         .background {
             RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                 .fill(selected ? AnyShapeStyle(Theme.accentSoft) : hover ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(.clear))
@@ -370,13 +373,28 @@ struct LibraryView: View {
     let category: String?
     @EnvironmentObject private var model: AppModel
     var body: some View {
-        let files = model.library.filter { category == nil || $0.analysis.category == category }
-        if files.isEmpty {
-            EmptyState(symbol: "square.stack", title: "Nothing here yet.", message: "Files Sift has named and sorted will be listed here.")
-        } else {
-            ScrollView {
-                LazyVStack(spacing: 0) { ForEach(files) { FileRow(file: $0) } }
-                    .padding(Theme.Space.m)
+        let rule = category == nil ? model.libraryRule : nil
+        let files = model.library.filter { f in
+            (category == nil || f.analysis.category == category) && (rule.map { $0.matches(f.analysis, url: f.url, text: f.text) } ?? true)
+        }
+        VStack(spacing: 0) {
+            if rule != nil {
+                HStack(spacing: Theme.Space.s) {
+                    Image(systemName: "slider.horizontal.3").foregroundStyle(Theme.accent)
+                    Text("\(countText(files.count, "file")) matched by a rule").typo(.body)
+                    Spacer()
+                    Button("Show All") { model.libraryRule = nil }.buttonStyle(QuietButtonStyle())
+                }
+                .padding(.horizontal, Theme.Space.xl).frame(height: 44)
+                .background(Theme.accentSoft)
+            }
+            if files.isEmpty {
+                EmptyState(symbol: "square.stack", title: "Nothing here yet.", message: "Files Sift has named and sorted will be listed here.")
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) { ForEach(files) { FileRow(file: $0) } }
+                        .padding(Theme.Space.m)
+                }
             }
         }
     }

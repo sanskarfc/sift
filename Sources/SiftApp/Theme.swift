@@ -48,6 +48,24 @@ enum Theme {
         static let bigNumber = Font.system(size: 44, weight: .semibold, design: .rounded).monospacedDigit()
     }
 
+    enum TypoToken { case display, title, heading, name, body, was, caption, label, count, bigNumber }
+
+    /// A type token at the user's text size. `scale` comes from `@ScaledMetric`.
+    static func font(_ t: TypoToken, scale: CGFloat) -> Font {
+        switch t {
+        case .display: .system(size: 34 * scale, weight: .semibold, design: .serif)
+        case .title: .system(size: 24 * scale, weight: .semibold, design: .serif)
+        case .heading: .system(size: 15 * scale, weight: .semibold)
+        case .name: .system(size: 13 * scale, weight: .medium)
+        case .body: .system(size: 13 * scale)
+        case .was: .system(size: 11 * scale, design: .monospaced)
+        case .caption: .system(size: 11 * scale)
+        case .label: .system(size: 10 * scale, weight: .semibold)
+        case .count: .system(size: 13 * scale, weight: .semibold, design: .rounded).monospacedDigit()
+        case .bigNumber: .system(size: 44 * scale, weight: .semibold, design: .rounded).monospacedDigit()
+        }
+    }
+
     enum Motion {
         static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
         private static let calm = Animation.easeOut(duration: 0.2)
@@ -160,7 +178,16 @@ struct SurfaceModifier<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// Applies a type token scaled to the user's preferred text size.
+struct ScaledTypo: ViewModifier {
+    let token: Theme.TypoToken
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    func body(content: Content) -> some View { content.font(Theme.font(token, scale: scale)) }
+}
+
 extension View {
+    func typo(_ token: Theme.TypoToken) -> some View { modifier(ScaledTypo(token: token)) }
+
     func surface(_ kind: Surface, radius: CGFloat, stroke: Bool = true) -> some View {
         modifier(SurfaceModifier(kind: kind, shape: RoundedRectangle(cornerRadius: radius, style: .continuous), stroke: stroke))
     }
@@ -169,7 +196,7 @@ extension View {
     func liftedShadow() -> some View { modifier(ThemedShadow(opacity: 0.18, radius: 24, y: 12)) }
     func pageShadow() -> some View { modifier(ThemedShadow(opacity: 0.12, radius: 16, y: 6)) }
 
-    func labelStyle() -> some View { font(Theme.Typo.label).tracking(0.6).textCase(.uppercase).foregroundStyle(.secondary) }
+    func labelStyle() -> some View { typo(.label).tracking(0.6).textCase(.uppercase).foregroundStyle(.secondary) }
 }
 
 struct ThemedShadow: ViewModifier {
@@ -214,7 +241,7 @@ struct CategoryChip: View {
         let c = Theme.category(name)
         HStack(spacing: 6) {
             GlyphChip(symbol: c.symbol, color: c.color, size: 18)
-            Text(name).font(Theme.Typo.caption).foregroundStyle(.secondary)
+            Text(name).typo(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -281,8 +308,8 @@ struct EmptyState<Actions: View>: View {
     var body: some View {
         VStack(spacing: Theme.Space.m) {
             Image(systemName: symbol).font(.system(size: 40, weight: .light)).foregroundStyle(.tertiary)
-            Text(title).font(Theme.Typo.title).multilineTextAlignment(.center)
-            Text(message).font(Theme.Typo.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            Text(title).typo(.title).multilineTextAlignment(.center)
+            Text(message).typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             HStack(spacing: Theme.Space.s) { actions }.padding(.top, Theme.Space.s)
         }
         .padding(Theme.Space.xxl)

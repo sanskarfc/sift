@@ -49,39 +49,47 @@ struct SearchChip: Hashable, Identifiable {
     }
 }
 
+/// Keyword matches first, then meaning-only matches, after the query's own filters are applied.
+@MainActor func searchOrder(_ query: String, _ hits: [SearchHit], limit: Int) -> (best: [SearchHit], related: [SearchHit]) {
+    let hard = SearchChip.parse(query, library: AppModel.shared.library).filter { if case .sender = $0.kind { return false }; return true }
+    var list = hits
+    let narrowed = list.filter { h in hard.allSatisfy { $0.matches(h.file) } }
+    if !narrowed.isEmpty { list = narrowed }
+    list = Array(list.prefix(limit))
+    return (list.filter { !$0.isRelated }, list.filter(\.isRelated))
+}
+
 struct SearchResults: View {
+    @Binding var query: String
+    let hits: [SearchHit]
+    @Binding var selected: Int
     var compact = false
     var limit = 40
     @EnvironmentObject private var model: AppModel
 
-    private var chips: [SearchChip] { SearchChip.parse(model.query, library: model.library) }
-
-    private var results: (best: [SearchHit], related: [SearchHit]) {
-        let chips = chips
-        let hard = chips.filter { if case .sender = $0.kind { return false }; return true }
-        var hits = model.hits
-        let narrowed = hits.filter { h in hard.allSatisfy { $0.matches(h.file) } }
-        if !narrowed.isEmpty { hits = narrowed }
-        hits = Array(hits.prefix(limit))
-        let top = hits.first?.score ?? 0
-        let best = hits.filter { $0.score >= max(0.45, top * 0.6) }
-        return (best, hits.filter { h in !best.contains { $0.id == h.id } })
-    }
+    private var chips: [SearchChip] { SearchChip.parse(query, library: model.library) }
 
     var body: some View {
-        let q = model.query.trimmingCharacters(in: .whitespaces)
-        Group {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        VStack(spacing: 0) {
+            if let reading = model.scans.first(where: { $0.phase == .scanning }) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: Double(reading.done), total: Double(max(reading.total, 1))).progressViewStyle(.linear).tint(Theme.accent).scaleEffect(y: 0.5)
+                    Text("Still reading \(countText(max(reading.total - reading.done, 0), "file")). Results may be incomplete.").typo(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, Theme.Space.xl).padding(.top, Theme.Space.s)
+            }
             if q.isEmpty { suggestions } else {
-                let r = results
+                let r = searchOrder(query, hits, limit: limit)
                 if r.best.isEmpty && r.related.isEmpty {
                     VStack(spacing: Theme.Space.s) {
                         Text("Nothing matches “\(q)”.").font(compact ? Theme.Typo.heading : Theme.Typo.title)
                         if let unread = model.scans.first(where: { $0.phase == .idle && ($0.fileCount ?? 0) > 0 }), !compact {
-                            Text("Sift has not read \(unread.name) yet.").font(Theme.Typo.body).foregroundStyle(.secondary)
+                            Text("Sift has not read \(unread.name) yet.").typo(.body).foregroundStyle(.secondary)
                             Button("Read \(unread.name)") { model.query = ""; model.searchActive = false; model.pane = .folder(unread.folder); model.read(unread) }
                                 .buttonStyle(QuietButtonStyle()).padding(.top, Theme.Space.xs)
                         } else {
-                            Text("Search covers every file Sift has named.").font(Theme.Typo.body).foregroundStyle(.secondary)
+                            Text("Search covers every file Sift has named.").typo(.body).foregroundStyle(.secondary)
                         }
                     }
                     .padding(Theme.Space.xl).frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity)
@@ -90,19 +98,20 @@ struct SearchResults: View {
                 }
             }
         }
-        .animation(Theme.Motion.fade, value: model.hits.map(\.id))
+        .animation(Theme.Motion.fade, value: hits.map(\.id))
+        .onChange(of: query) { _, _ in selected = 0 }
     }
 
     private func list(_ best: [SearchHit], _ related: [SearchHit]) -> some View {
-        let terms = model.query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 1 }
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if !chips.isEmpty {
+        let terms = query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 1 }
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     FlowLayout(spacing: 6, lineSpacing: 6) {
                         ForEach(chips) { chip in
                             Button { remove(chip) } label: {
                                 HStack(spacing: 5) {
-                                    Text(chip.label).font(Theme.Typo.caption)
+                                    Text(chip.label).typo(.caption)
                                     Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
                                 }
                                 .padding(.horizontal, 9).frame(height: 24)
@@ -111,23 +120,68 @@ struct SearchResults: View {
                             }
                             .buttonStyle(.plain).help("Remove this filter")
                         }
+                        filterMenu
                     }
                     .padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.s)
-                }
-                Text(summary(best)).font(Theme.Typo.caption).foregroundStyle(.secondary).monospacedDigit()
-                    .padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.xs)
-                ForEach(best) { h in FileRow(file: h.file, snippet: highlight(h.snippet, terms)) }
-                if !related.isEmpty {
-                    HStack(spacing: Theme.Space.s) {
-                        Text("Related").labelStyle()
-                        Theme.hairline.frame(height: 0.5)
+                    Text(summary(best.isEmpty ? related : best)).typo(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        .padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.xs)
+                    ForEach(Array(best.enumerated()), id: \.element.id) { i, h in
+                        FileRow(file: h.file, snippet: highlight(h.snippet, terms), highlighted: i == selected).id(i)
                     }
-                    .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.l).padding(.bottom, Theme.Space.xs)
-                    ForEach(related) { h in FileRow(file: h.file, snippet: highlight(h.snippet, terms)).opacity(0.85) }
+                    if !related.isEmpty {
+                        HStack(spacing: Theme.Space.s) {
+                            Text("Related").labelStyle()
+                            Theme.hairline.frame(height: 0.5)
+                        }
+                        .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.l).padding(.bottom, Theme.Space.xs)
+                        ForEach(Array(related.enumerated()), id: \.element.id) { i, h in
+                            FileRow(file: h.file, snippet: highlight(h.snippet, terms), highlighted: best.count + i == selected).id(best.count + i).opacity(0.85)
+                        }
+                    }
+                }
+                .padding(compact ? Theme.Space.s : Theme.Space.m)
+            }
+            .onChange(of: selected) { _, i in proxy.scrollTo(i) }
+        }
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            Menu("Kind") {
+                ForEach([DocKind.invoice, .receipt, .bill, .statement, .payslip, .ticket, .boardingPass, .booking, .contract, .letter, .screenshot, .photo], id: \.self) { k in
+                    Button(k.label) { add(k.label.lowercased().split(separator: " ").first.map(String.init) ?? k.rawValue) }
                 }
             }
-            .padding(compact ? Theme.Space.s : Theme.Space.m)
+            Menu("Folder") {
+                ForEach(Array(Set(model.library.map(\.analysis.category))).filter { !$0.isEmpty }.sorted(), id: \.self) { c in Button(c) { add(c.lowercased()) } }
+            }
+            Menu("From") {
+                ForEach(Array(Set(model.library.compactMap(\.analysis.who))).sorted().prefix(20), id: \.self) { w in
+                    Button(w) { add(w.lowercased().split(separator: " ").first.map(String.init) ?? w) }
+                }
+            }
+            Menu("When") {
+                let now = Date()
+                Button("This month") { add(Format.date(now, format: "MMMM").lowercased()) }
+                Button("Last month") { add(Format.date(Calendar.current.date(byAdding: .month, value: -1, to: now) ?? now, format: "MMMM").lowercased()) }
+                Button("This year") { add(Format.date(now, format: "yyyy")) }
+                Button("Last year") { add(String((Int(Format.date(now, format: "yyyy")) ?? 2026) - 1)) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "plus").font(.system(size: 8, weight: .bold))
+                Text("Filter").typo(.caption)
+            }
+            .foregroundStyle(.secondary).padding(.horizontal, 9).frame(height: 24)
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+            .contentShape(Rectangle())
         }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+    }
+
+    private func add(_ word: String) {
+        guard !query.lowercased().split(separator: " ").contains(Substring(word)) else { return }
+        query = (query.trimmingCharacters(in: .whitespaces) + " " + word).trimmingCharacters(in: .whitespaces)
     }
 
     private var suggestions: some View {
@@ -135,7 +189,7 @@ struct SearchResults: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if recent.isEmpty {
-                    Text("Search finds files by what they are, once Sift has named them.").font(Theme.Typo.body).foregroundStyle(.secondary)
+                    Text("Search finds files by what they are, once Sift has named them.").typo(.body).foregroundStyle(.secondary)
                         .padding(Theme.Space.xl).frame(maxWidth: .infinity)
                 } else {
                     let tries = examples
@@ -143,13 +197,13 @@ struct SearchResults: View {
                         Text("Try").labelStyle().padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.s)
                         FlowLayout(spacing: 6, lineSpacing: 6) {
                             ForEach(tries, id: \.self) { t in
-                                Button(t) { model.query = t }.buttonStyle(QuietButtonStyle())
+                                Button(t) { query = t }.buttonStyle(QuietButtonStyle())
                             }
                         }
                         .padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.l)
                     }
                     Text("Recent").labelStyle().padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.xs)
-                    ForEach(recent) { FileRow(file: $0) }
+                    ForEach(Array(recent.enumerated()), id: \.element.id) { i, f in FileRow(file: f, highlighted: i == selected) }
                 }
             }
             .padding(compact ? Theme.Space.s : Theme.Space.m).padding(.top, Theme.Space.s)
@@ -171,7 +225,7 @@ struct SearchResults: View {
     }
 
     private func remove(_ chip: SearchChip) {
-        model.query = model.query.split(separator: " ").filter { $0.lowercased() != chip.word }.joined(separator: " ")
+        query = query.split(separator: " ").filter { $0.lowercased() != chip.word }.joined(separator: " ")
     }
 
     private func summary(_ hits: [SearchHit]) -> String {
@@ -200,6 +254,23 @@ struct SearchResults: View {
             }
         }
         return a
+    }
+}
+
+/// Arrow keys, Return and ⌘Return for a search field, shared by the toolbar field and the global panel.
+@MainActor func searchKey(_ press: KeyPress, query: String, hits: [SearchHit], selected: inout Int, limit: Int, close: () -> Void) -> KeyPress.Result {
+    let model = AppModel.shared
+    let r = searchOrder(query, hits, limit: limit)
+    let urls: [URL] = query.trimmingCharacters(in: .whitespaces).isEmpty ? model.library.prefix(8).map(\.url) : (r.best + r.related).map(\.file.url)
+    switch press.key {
+    case .downArrow: selected = min(selected + 1, max(urls.count - 1, 0)); return .handled
+    case .upArrow: selected = max(selected - 1, 0); return .handled
+    case .return:
+        guard urls.indices.contains(selected) else { return .ignored }
+        if press.modifiers.contains(.command) { model.reveal(urls[selected]) } else { model.open(urls[selected]) }
+        close()
+        return .handled
+    default: return .ignored
     }
 }
 
@@ -243,7 +314,7 @@ struct HistoryView: View {
         case .manual: return "Sorted \(n) from \(b.sourceName)"
         case .auto: return "Auto-sorted \(n)"
         case .finder: return "Sorted \(n) from Finder"
-        case .cli: return "Sorted \(n) from the command line"
+        case .cli: return "An agent sorted \(n) from \(b.sourceName)"
         case .duplicates: return "Duplicates cleaned · \(n) to Trash"
         }
     }
@@ -252,19 +323,20 @@ struct HistoryView: View {
         let expanded = open.contains(b.id)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: Theme.Space.m) {
-                Text(b.date.formatted(date: .omitted, time: .shortened)).font(Theme.Typo.caption).foregroundStyle(.secondary).monospacedDigit().frame(width: 62, alignment: .leading).padding(.top, 2)
+                Text(b.date.formatted(date: .omitted, time: .shortened)).typo(.caption).foregroundStyle(.secondary).monospacedDigit().frame(width: 62, alignment: .leading).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
                         if b.origin == .auto { Image(systemName: "bolt.fill").font(.system(size: 10)).foregroundStyle(Theme.accent) }
-                        Text(title(b)).font(Theme.Typo.name).strikethrough(b.isUndone, color: .secondary).foregroundStyle(b.isUndone ? .secondary : .primary)
+                        if b.origin == .cli { Image(systemName: "terminal").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.accent).help("Done through the sift command or an MCP agent") }
+                        Text(title(b)).typo(.name).strikethrough(b.isUndone, color: .secondary).foregroundStyle(b.isUndone ? .secondary : .primary)
                     }
                     if b.origin != .duplicates {
-                        Text(b.categoryCounts.map { "\($0.0.isEmpty ? "Renamed" : $0.0) \($0.1)" }.joined(separator: " · ")).font(Theme.Typo.caption).foregroundStyle(.secondary)
+                        Text(b.categoryCounts.map { "\($0.0.isEmpty ? "Renamed" : $0.0) \($0.1)" }.joined(separator: " · ")).typo(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
                 if b.isUndone {
-                    Text("Undone").font(Theme.Typo.caption).foregroundStyle(.secondary)
+                    Text("Undone").typo(.caption).foregroundStyle(.secondary)
                     Button("Redo") { model.redo(batch: b.id) }.buttonStyle(QuietButtonStyle())
                 } else {
                     Button("Undo") { model.undo(batch: b.id) }.buttonStyle(QuietButtonStyle())
@@ -292,16 +364,16 @@ struct HistoryView: View {
         return HStack(spacing: Theme.Space.m) {
             Thumb(url: here, kind: m.analysis.kind, width: 26, height: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(m.toTrash ? m.from.lastPathComponent : m.to.lastPathComponent).font(Theme.Typo.body).lineLimit(1).truncationMode(.middle)
+                Text(m.toTrash ? m.from.lastPathComponent : m.to.lastPathComponent).typo(.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(m.undone ? .secondary : .primary)
                 Text(m.toTrash ? "\(shortLocation(m.from).split(separator: "/").last.map(String.init) ?? "") → Trash"
                      : "was \(m.from.lastPathComponent) · \(m.from.deletingLastPathComponent().lastPathComponent) → \(shortLocation(m.to))")
-                    .font(Theme.Typo.was).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .typo(.was).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
-            if let p = m.problem { Text(p).font(Theme.Typo.caption).foregroundStyle(Theme.warn).lineLimit(1) }
+            if let p = m.problem { Text(p).typo(.caption).foregroundStyle(Theme.warn).lineLimit(1) }
             if m.undone {
-                Text("Put back").font(Theme.Typo.caption).foregroundStyle(.tertiary)
+                Text("Put back").typo(.caption).foregroundStyle(.tertiary)
             } else {
                 Button("Put Back") { model.putBack(m) }.buttonStyle(QuietButtonStyle())
             }
@@ -315,14 +387,15 @@ struct HistoryView: View {
 
 struct DuplicatesView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var focused: String?
 
     var body: some View {
         Group {
             if let id = model.lastTrash, model.duplicates.isEmpty, let b = model.history.first(where: { $0.id == id }), !b.isUndone {
                 VStack(spacing: Theme.Space.l) {
-                    Text("\(b.moves.count)").font(Theme.Typo.bigNumber)
-                    Text("\("copy".plural(b.moves.count).replacingOccurrences(of: "copys", with: "copies")) moved to Trash").font(Theme.Typo.heading)
-                    Text("They stay in the Trash until you empty it.").font(Theme.Typo.caption).foregroundStyle(.secondary)
+                    Text("\(b.moves.count)").typo(.bigNumber)
+                    Text("\("copy".plural(b.moves.count).replacingOccurrences(of: "copys", with: "copies")) moved to Trash").typo(.heading)
+                    Text("They stay in the Trash until you empty it.").typo(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button("Undo") { model.undo(batch: id) }.buttonStyle(QuietButtonStyle())
                         Button("Done") { model.lastTrash = nil }.buttonStyle(PrimaryButtonStyle())
@@ -331,7 +404,7 @@ struct DuplicatesView: View {
                 .padding(Theme.Space.xxl).frame(width: 420).surface(.card, radius: Theme.Radius.sheet).cardShadow()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !model.duplicatesScanned {
-                EmptyState(symbol: "square.on.square", title: "Looking for copies.", message: "Sift compares files byte for byte.") { ProgressView().controlSize(.small) }
+                EmptyState(symbol: "square.on.square", title: "Looking for copies.", message: "Sift compares files byte for byte, then looks for the same picture or document saved twice.") { ProgressView().controlSize(.small) }
             } else if model.duplicates.isEmpty {
                 EmptyState(symbol: "square.on.square", title: "No duplicates.", message: "Sift checks as it reads.")
             } else {
@@ -342,14 +415,18 @@ struct DuplicatesView: View {
     }
 
     private var list: some View {
-        let extra = model.duplicates.reduce(0) { $0 + $1.files.count - 1 }
+        let extra = model.duplicates.reduce(0) { $0 + $1.members.count - 1 }
         return ScrollView {
             LazyVStack(spacing: Theme.Space.m) {
                 ForEach(model.duplicates) { set in
                     VStack(alignment: .leading, spacing: 0) {
-                        HStack {
-                            Text("Identical · \(set.files.count) copies").font(Theme.Typo.name)
+                        HStack(spacing: Theme.Space.s) {
+                            Text(set.kind == .identical ? "Identical · \(set.members.count) copies" : "Same content · \(set.members.count) versions").typo(.name)
+                            if set.kind == .similar {
+                                Text("Not byte for byte. Compare before you choose.").typo(.caption).foregroundStyle(.secondary)
+                            }
                             Spacer()
+                            Button("Compare") { compare(set) }.buttonStyle(QuietButtonStyle()).help("Look at them side by side (Space)")
                             Button("Keep Both") {
                                 model.prefs.keptBoth.append(set.id)
                                 withAnimation(Theme.Motion.glide) { model.duplicates.removeAll { $0.id == set.id } }
@@ -357,26 +434,28 @@ struct DuplicatesView: View {
                             .buttonStyle(QuietButtonStyle())
                         }
                         .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.m).padding(.bottom, Theme.Space.xs)
-                        ForEach(set.files, id: \.self) { f in
-                            let keep = f == set.keep
+                        ForEach(Array(set.members.enumerated()), id: \.element.url) { i, m in
+                            let keep = i == set.keep
                             HStack(spacing: Theme.Space.m) {
                                 Image(systemName: keep ? "largecircle.fill.circle" : "circle").font(.system(size: 15)).foregroundStyle(keep ? Theme.accent : .secondary).frame(width: 28, height: 28)
-                                Thumb(url: f, width: 26, height: 34)
+                                Thumb(url: m.url, width: 26, height: 34)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(f.lastPathComponent).font(keep ? Theme.Typo.name : Theme.Typo.body).lineLimit(1).truncationMode(.middle)
-                                    Text(meta(f)).font(Theme.Typo.caption).foregroundStyle(.secondary)
+                                    Text(m.url.lastPathComponent).font(keep ? Theme.Typo.name : Theme.Typo.body).lineLimit(1).truncationMode(.middle)
+                                    Text(meta(m)).typo(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Text(keep ? "Keep" : "To Trash").font(Theme.Typo.caption).foregroundStyle(keep ? Theme.accent : .secondary)
+                                if let px = m.pixelSize { Text("\(Int(px.width)) × \(Int(px.height))").typo(.caption).foregroundStyle(.secondary).monospacedDigit() }
+                                Text(keep ? "Keep" : "To Trash").typo(.caption).foregroundStyle(keep ? Theme.accent : .secondary).frame(width: 56, alignment: .trailing)
                             }
-                            .padding(.horizontal, Theme.Space.s).frame(height: 48)
+                            .padding(.horizontal, Theme.Space.s).frame(minHeight: 48)
                             .contentShape(Rectangle())
                             .onTapGesture {
-                                if let i = model.duplicates.firstIndex(where: { $0.id == set.id }) { withAnimation(Theme.Motion.snap) { model.duplicates[i].keep = f } }
+                                focused = set.id
+                                if let k = model.duplicates.firstIndex(where: { $0.id == set.id }) { withAnimation(Theme.Motion.snap) { model.duplicates[k].keep = i } }
                             }
                             .contextMenu {
-                                Button("Quick Look") { QuickLook.shared.toggle(f) }
-                                Button("Reveal in Finder") { model.reveal(f) }
+                                Button("Quick Look") { QuickLook.shared.show([m.url]) }
+                                Button("Reveal in Finder") { model.reveal(m.url) }
                             }
                             .accessibilityElement(children: .combine)
                             .accessibilityAddTraits(keep ? .isSelected : [])
@@ -384,14 +463,20 @@ struct DuplicatesView: View {
                         Color.clear.frame(height: Theme.Space.xs)
                     }
                     .surface(.card, radius: Theme.Radius.card).cardShadow()
+                    .overlay { if focused == set.id { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.accent.opacity(0.5), lineWidth: 1) } }
                 }
             }
             .padding(Theme.Space.xl).padding(.bottom, 64)
             .frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
+        .focusable().focusEffectDisabled()
+        .onKeyPress(.space) {
+            if let set = model.duplicates.first(where: { $0.id == focused }) ?? model.duplicates.first { compare(set) }
+            return .handled
+        }
         .overlay(alignment: .bottom) {
             HStack(spacing: Theme.Space.s) {
-                Text("Copies go to the Trash. Nothing is deleted.").font(Theme.Typo.caption).foregroundStyle(.secondary)
+                Text("Copies go to the Trash. Nothing is deleted.").typo(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Keep All") { withAnimation(Theme.Motion.glide) { model.prefs.keptBoth += model.duplicates.map(\.id); model.duplicates = [] } }.buttonStyle(QuietButtonStyle())
                 Button("Move \(extra) \(extra == 1 ? "Copy" : "Copies") to Trash") { model.trashDuplicates() }.buttonStyle(PrimaryButtonStyle(large: true))
@@ -402,11 +487,55 @@ struct DuplicatesView: View {
         }
     }
 
-    private func meta(_ u: URL) -> String {
-        let v = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        let size = ByteCountFormatter.string(fromByteCount: Int64(v?.fileSize ?? 0), countStyle: .file)
-        let date = v?.contentModificationDate.map { $0.formatted(.dateTime.day().month(.abbreviated)) } ?? ""
-        return [shortLocation(u), size, date].filter { !$0.isEmpty }.joined(separator: " · ")
+    private func compare(_ set: DuplicateSet) {
+        focused = set.id
+        CompareWindow.shared.show(set)
+    }
+
+    private func meta(_ m: DuplicateSet.Member) -> String {
+        let size = ByteCountFormatter.string(fromByteCount: Int64(m.size), countStyle: .file)
+        let date = m.created.map { $0.formatted(.dateTime.day().month(.abbreviated)) } ?? ""
+        return [shortLocation(m.url), size, date, m.sortedBySift ? "sorted by Sift" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+/// Side-by-side look at the members of a duplicate set.
+@MainActor
+final class CompareWindow {
+    static let shared = CompareWindow()
+    private var window: NSWindow?
+
+    func show(_ set: DuplicateSet) {
+        let w = NSPanel(contentRect: NSRect(x: 0, y: 0, width: min(CGFloat(set.members.count) * 340 + 40, 1060), height: 520),
+                        styleMask: [.titled, .closable, .fullSizeContentView, .utilityWindow], backing: .buffered, defer: false)
+        w.titlebarAppearsTransparent = true; w.title = "Compare"
+        w.isReleasedWhenClosed = false
+        w.contentView = hosting(CompareView(set: set).background(.thickMaterial).tint(Theme.accent))
+        w.center()
+        window?.close(); window = w
+        w.makeKeyAndOrderFront(nil)
+    }
+
+    var windowNumber: Int? { window?.isVisible == true ? window?.windowNumber : nil }
+}
+
+private struct CompareView: View {
+    let set: DuplicateSet
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.Space.l) {
+            ForEach(Array(set.members.enumerated()), id: \.element.url) { i, m in
+                VStack(spacing: Theme.Space.s) {
+                    EvidencePage(url: m.url, evidence: [], maxPixel: 1000).frame(maxHeight: .infinity)
+                    Text(m.url.lastPathComponent).typo(.name).lineLimit(1).truncationMode(.middle)
+                    Text([shortLocation(m.url), ByteCountFormatter.string(fromByteCount: Int64(m.size), countStyle: .file),
+                          m.pixelSize.map { "\(Int($0.width)) × \(Int($0.height))" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .typo(.caption).foregroundStyle(.secondary)
+                    Text(i == set.keep ? "Sift would keep this one" : " ").typo(.caption).foregroundStyle(Theme.accent)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(Theme.Space.xl).padding(.top, Theme.Space.l)
     }
 }
 
@@ -419,7 +548,7 @@ struct RulesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 HStack {
-                    Text("Sift works without any rules. Add one when you want something handled your way.").font(Theme.Typo.body).foregroundStyle(.secondary)
+                    Text("Sift works without any rules. Add one when you want something handled your way.").typo(.body).foregroundStyle(.secondary)
                     Spacer()
                     Menu {
                         Button("Name: call a sender something else") { add(.alias("", to: "")) }
@@ -438,8 +567,8 @@ struct RulesView: View {
                     ForEach(model.suggestions) { s in
                         HStack(spacing: Theme.Space.m) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(s.sentence).font(Theme.Typo.body)
-                                Text(s.field == .who ? "Always call it \(s.to)?" : "Always file \(s.from.lowercased()) files under \(s.to)?").font(Theme.Typo.name)
+                                Text(s.sentence).typo(.body)
+                                Text(s.field == .who ? "Always call it \(s.to)?" : "Always file \(s.from.lowercased()) files under \(s.to)?").typo(.name)
                             }
                             Spacer()
                             Button("Not Now") { Task { await Learning.shared.dismiss(s); await model.refreshSuggestions() } }.buttonStyle(QuietButtonStyle())
@@ -468,6 +597,18 @@ struct RulesView: View {
 
     private func add(_ r: Rule) { withAnimation(Theme.Motion.glide) { model.settings.rules.append(r) } }
 
+    /// Drag a rule onto another in the same section to place it there. First match wins.
+    private func move(_ dragged: String?, before target: UUID, in section: Rule.Section) -> Bool {
+        var rules = model.settings.rules
+        guard let dragged, let id = UUID(uuidString: dragged), id != target,
+              let from = rules.firstIndex(where: { $0.id == id }), rules[from].section == section else { return false }
+        let r = rules.remove(at: from)
+        guard let to = rules.firstIndex(where: { $0.id == target }) else { return false }
+        rules.insert(r, at: from <= to ? to + 1 : to)
+        withAnimation(Theme.Motion.glide) { model.settings.rules = rules }
+        return true
+    }
+
     @ViewBuilder private func section(_ title: String, _ s: Rule.Section) -> some View {
         let ids = model.settings.rules.filter { $0.section == s }.map(\.id)
         if !ids.isEmpty {
@@ -476,6 +617,10 @@ struct RulesView: View {
                 ForEach(ids, id: \.self) { id in
                     if let i = model.settings.rules.firstIndex(where: { $0.id == id }) {
                         RuleRow(rule: $model.settings.rules[i]) { withAnimation(Theme.Motion.glide) { model.settings.rules.removeAll { $0.id == id } } }
+                            .draggable(id.uuidString) {
+                                Label("Move rule", systemImage: "line.3.horizontal").padding(8).background(.regularMaterial, in: Capsule())
+                            }
+                            .dropDestination(for: String.self) { dropped, _ in move(dropped.first, before: id, in: s) }
                         if id != ids.last { Theme.hairline.frame(height: 0.5).padding(.leading, Theme.Space.l) }
                     }
                 }
@@ -496,12 +641,20 @@ private struct RuleRow: View {
             HStack(spacing: 6) {
                 sentence
                 Spacer(minLength: Theme.Space.s)
-                if hover { IconButton(symbol: "trash", help: "Delete rule", action: delete) }
+                if hover {
+                    Image(systemName: "line.3.horizontal").font(.system(size: 11)).foregroundStyle(.tertiary).help("Drag to reorder. The first matching rule wins.")
+                    IconButton(symbol: "trash", help: "Delete rule", action: delete)
+                }
                 Toggle("Enabled", isOn: $rule.enabled).toggleStyle(.switch).controlSize(.mini).labelsHidden()
             }
             let n = RuleEngine.matchCount(rule, in: model.library)
             if !rule.value.isEmpty {
-                Text("Matches \(countText(n, "file")) Sift has read.").font(Theme.Typo.caption).foregroundStyle(.tertiary)
+                HStack(spacing: 6) {
+                    Text("Matches \(countText(n, "file")) Sift has read.").typo(.caption).foregroundStyle(.tertiary)
+                    if n > 0 {
+                        Button("Show") { model.libraryRule = rule; model.pane = .allFiles }.buttonStyle(.plain).typo(.caption).foregroundStyle(Theme.accent)
+                    }
+                }
             }
         }
         .padding(.horizontal, Theme.Space.l).padding(.vertical, Theme.Space.m)
@@ -576,11 +729,11 @@ private struct RuleRow: View {
         })
     }
 
-    private func word(_ s: String) -> some View { Text(s).font(Theme.Typo.body).foregroundStyle(.secondary).fixedSize() }
+    private func word(_ s: String) -> some View { Text(s).typo(.body).foregroundStyle(.secondary).fixedSize() }
 
     private func pill(_ s: String) -> some View {
         HStack(spacing: 4) {
-            Text(s).font(Theme.Typo.name)
+            Text(s).typo(.name)
             Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 8).frame(height: 24)
@@ -615,7 +768,7 @@ struct InlineField: View {
     @FocusState private var focus: Bool
     var body: some View {
         TextField(placeholder, text: $text)
-            .textFieldStyle(.plain).font(Theme.Typo.name)
+            .textFieldStyle(.plain).typo(.name)
             .padding(.horizontal, 8).frame(height: 24)
             .frame(minWidth: 60, maxWidth: 220)
             .fixedSize(horizontal: true, vertical: false)

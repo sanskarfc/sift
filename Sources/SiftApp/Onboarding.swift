@@ -75,21 +75,21 @@ struct OnboardingView: View {
     private var stepFolders: some View {
         VStack(spacing: 0) {
             AppIconView(size: 96).padding(.top, 44)
-            Text("Every file, named for what it is.").font(Theme.Typo.display).padding(.top, Theme.Space.m)
+            Text("Every file, named for what it is.").typo(.display).padding(.top, Theme.Space.m)
             Text("Sift reads your files on this Mac, names them clearly, and files them away.\nNothing leaves your computer.")
-                .font(Theme.Typo.body).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(2).padding(.top, Theme.Space.s)
+                .typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(2).padding(.top, Theme.Space.s)
             VStack(spacing: 0) {
                 ForEach($choices) { $c in
                     HStack(spacing: Theme.Space.s) {
                         Checkbox(on: c.on) { c.on.toggle(); useSamples = false; if c.on { count(c.url) } }
                         Image(systemName: "folder").foregroundStyle(.secondary).frame(width: 20)
-                        Text(c.url.lastPathComponent).font(Theme.Typo.body)
+                        Text(c.url.lastPathComponent).typo(.body)
                         Spacer()
                         if c.denied {
-                            Text("No access").font(Theme.Typo.caption).foregroundStyle(Theme.warn)
+                            Text("No access").typo(.caption).foregroundStyle(Theme.warn)
                             Button("Open Privacy Settings") { model.openPrivacySettings() }.buttonStyle(QuietButtonStyle())
                         } else if let n = c.count, c.on {
-                            Text(countText(n, "file")).font(Theme.Typo.caption).foregroundStyle(.secondary).monospacedDigit()
+                            Text(countText(n, "file")).typo(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
                     .padding(.horizontal, Theme.Space.s).frame(height: 38)
@@ -101,7 +101,7 @@ struct OnboardingView: View {
                 } label: {
                     HStack(spacing: Theme.Space.s) {
                         Image(systemName: "plus").frame(width: 28)
-                        Text("Add another folder…").font(Theme.Typo.body)
+                        Text("Add another folder…").typo(.body)
                         Spacer()
                     }
                     .foregroundStyle(.secondary).padding(.horizontal, Theme.Space.s).frame(height: 38).contentShape(Rectangle())
@@ -117,7 +117,7 @@ struct OnboardingView: View {
                 Text("Nothing will be renamed or moved yet.").foregroundStyle(.secondary)
                 Button("Try it on sample files") { useSamples = true; go(1) }.buttonStyle(.plain).foregroundStyle(Theme.accent)
             }
-            .font(Theme.Typo.caption).padding(.top, Theme.Space.s).padding(.bottom, 44)
+            .typo(.caption).padding(.top, Theme.Space.s).padding(.bottom, 44)
         }
         .onAppear { for c in choices where c.on { count(c.url) } }
     }
@@ -137,7 +137,7 @@ struct OnboardingView: View {
 
     private var stepAuto: some View {
         VStack(spacing: 0) {
-            Text("Keep it tidy from here.").font(Theme.Typo.display).padding(.top, 56)
+            Text("Keep it tidy from here.").typo(.display).padding(.top, 56)
             VStack(spacing: 0) {
                 option("bolt.fill", "Sort new files as they arrive",
                        "When Sift is sure, it files the file and tells you. When it is not, it waits in your Inbox. One click undoes anything.") {
@@ -159,7 +159,7 @@ struct OnboardingView: View {
             Spacer(minLength: 0)
             Button(total > 0 ? "Review \(countText(total, "file"))" : "Open Sift") { finish(read: true) }
                 .buttonStyle(PrimaryButtonStyle(large: true)).keyboardShortcut(.defaultAction)
-            Button("Open Sift without sorting") { finish(read: false) }.buttonStyle(.plain).font(Theme.Typo.caption).foregroundStyle(.secondary)
+            Button("Open Sift without sorting") { finish(read: false) }.buttonStyle(.plain).typo(.caption).foregroundStyle(.secondary)
                 .padding(.top, Theme.Space.s).padding(.bottom, 44)
         }
     }
@@ -168,8 +168,8 @@ struct OnboardingView: View {
         HStack(alignment: detail == nil ? .center : .top, spacing: Theme.Space.m) {
             Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Theme.accent).frame(width: 24, height: 22)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(Theme.Typo.name)
-                if let detail { Text(detail).font(Theme.Typo.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).lineSpacing(1.5) }
+                Text(title).typo(.name)
+                if let detail { Text(detail).typo(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).lineSpacing(1.5) }
             }
             Spacer(minLength: Theme.Space.m)
             trailing()
@@ -203,7 +203,7 @@ private struct LivePreview: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Here is what Sift sees.").font(Theme.Typo.display).padding(.top, 44)
+            Text("Here is what Sift sees.").typo(.display).padding(.top, 44)
             HStack(alignment: .top, spacing: Theme.Space.xl) {
                 ZStack {
                     if let p = proposal {
@@ -227,7 +227,7 @@ private struct LivePreview: View {
                                     RoundedRectangle(cornerRadius: 1.5).fill(Theme.color(row.0)).frame(width: 3, height: 9)
                                     Text(Theme.label(row.0)).labelStyle()
                                 }
-                                Text(row.1 ?? "").font(Theme.Typo.heading).lineLimit(2)
+                                Text(row.1 ?? "").typo(.heading).lineLimit(2)
                             }
                             .opacity(fields > i ? 1 : 0).offset(y: fields > i ? 0 : 6)
                         }
@@ -239,22 +239,22 @@ private struct LivePreview: View {
             VStack(spacing: 4) {
                 if let p = proposal, named {
                     if p.renames {
-                        TokenName(url: p.source, name: p.newName, analysis: p.analysis, fresh: true, interactive: false, font: Theme.Typo.heading).id(p.source)
-                        Text("was \(p.originalName)").font(Theme.Typo.was).foregroundStyle(.secondary).transition(.offset(y: -14).combined(with: .opacity))
+                        TokenName(url: p.source, name: p.newName, analysis: p.analysis, fresh: true, interactive: false, token: .heading).id(p.source)
+                        Text("was \(p.originalName)").typo(.was).foregroundStyle(.secondary).transition(.offset(y: -14).combined(with: .opacity))
                     } else {
-                        Text(p.originalName).font(Theme.Typo.heading)
-                        Text("already has a clear name, so Sift leaves it alone").font(Theme.Typo.caption).foregroundStyle(.secondary)
+                        Text(p.originalName).typo(.heading)
+                        Text("already has a clear name, so Sift leaves it alone").typo(.caption).foregroundStyle(.secondary)
                     }
                 } else if let p = proposal {
-                    Text(p.originalName).font(Theme.Typo.heading).foregroundStyle(.secondary).transition(.opacity)
-                    Text(" ").font(Theme.Typo.was)
+                    Text(p.originalName).typo(.heading).foregroundStyle(.secondary).transition(.opacity)
+                    Text(" ").typo(.was)
                 }
             }
             .frame(height: 44).padding(.top, Theme.Space.m).padding(.horizontal, Theme.Space.xl)
             Spacer(minLength: 0)
             HStack {
                 Text(samples ? "Sample files. Yours will look like this." : files.isEmpty ? "" : "\(min(index + 1, files.count)) of \(files.count)")
-                    .font(Theme.Typo.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .typo(.caption).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 Button("Skip") { onDone() }.buttonStyle(QuietButtonStyle())
                 Button("Continue") { onDone() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)

@@ -19,50 +19,11 @@ enum Tokenizer {
     static func tokens(name: String, source: URL, analysis a: Analysis, settings: Settings) -> (tokens: [Tok], ext: String) {
         let ext = (name as NSString).pathExtension
         let stem = (name as NSString).deletingPathExtension
-        // The engine knows exactly which word came from which field. Fall back to matching for names the user typed.
-        if let exact = Namer.tokens(for: a, original: source, settings: settings), exact.map(\.text).joined(separator: " ") == stem {
-            return (exact.map { Tok(id: $0.id, text: $0.text, field: $0.field) }, ext)
-        }
-        let chars = Array(stem)
-        var marks = [Field?](repeating: nil, count: chars.count)
-
-        func mark(_ field: Field, _ candidates: [String]) {
-            for c in candidates where c.count >= 2 {
-                var from = stem.startIndex
-                while let r = stem.range(of: c, options: [.caseInsensitive, .diacriticInsensitive], range: from..<stem.endIndex) {
-                    let lo = stem.distance(from: stem.startIndex, to: r.lowerBound), hi = stem.distance(from: stem.startIndex, to: r.upperBound)
-                    if hi <= marks.count, marks[lo..<hi].allSatisfy({ $0 == nil }) {
-                        for i in lo..<hi { marks[i] = field }
-                        return
-                    }
-                    from = r.upperBound
-                }
-            }
-        }
-
-        if let amount = a.amount { mark(.amount, [amount, amount.replacingOccurrences(of: ",", with: "")]) }
-        if let d = a.date {
-            mark(.date, [Format.date(d, format: settings.dateFormat) + " " + Format.date(d, format: "HH.mm"), Format.date(d, format: settings.dateFormat),
-                         Format.date(d, format: "yyyy-MM-dd"), Format.date(d, format: "yyyy-MM"), Format.date(d, format: "d MMM yyyy"), Format.date(d, format: "yyyy")])
-        }
-        if let who = a.who {
-            let words = who.split(separator: " ").map(String.init)
-            var c = [who]
-            for n in stride(from: words.count - 1, through: 1, by: -1) { c.append(words.prefix(n).joined(separator: " ").trimmingCharacters(in: .punctuationCharacters)) }
-            mark(.who, c.filter { $0.count >= 3 })
-        }
-        if let place = a.place { mark(.place, [place]) }
-
-        var out: [Tok] = []
-        var i = 0
-        while i < chars.count {
-            var j = i
-            while j < chars.count, marks[j] == marks[i] { j += 1 }
-            let text = String(chars[i..<j]).trimmingCharacters(in: CharacterSet(charactersIn: " -_,"))
-            if !text.isEmpty { out.append(Tok(id: out.count, text: text, field: marks[i] ?? .what)) }
-            i = j
-        }
-        return (out, ext)
+        var list = Namer.tokens(for: a, original: source, settings: settings) ?? []
+        // A name the user typed, or one already on disk: link its words back to fields.
+        if list.map(\.text).joined(separator: settings.separator) != stem { list = Namer.tokens(forName: name, analysis: a, settings: settings) }
+        let toks = list.enumerated().map { Tok(id: $0.offset, text: $0.element.text, field: $0.element.field) }
+        return (toks.isEmpty ? [Tok(id: 0, text: stem, field: nil)] : toks, ext)
     }
 }
 
@@ -153,6 +114,8 @@ struct Thumb: View {
 // MARK: - Token name
 
 /// A proposed name drawn as linked tokens. Each token is tinted on hover and opens a menu of other things Sift read.
+/// The words sit exactly where plain text would put them; when the name does not fit, the whole name is
+/// shown as one line truncated in the middle.
 struct TokenName: View {
     let url: URL
     let name: String
@@ -161,31 +124,32 @@ struct TokenName: View {
     var fresh = false
     var interactive = true
     var wraps = false
-    var font: Font = Theme.Typo.name
+    var token: Theme.TypoToken = .name
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
         let parts = Tokenizer.tokens(name: name, source: source ?? url, analysis: analysis, settings: model.settings)
         let ext = parts.ext.isEmpty ? "" : "." + parts.ext
+        let sep = model.settings.separator
         Group {
             if wraps {
-                FlowLayout(spacing: 0) { tokens(parts.tokens, ext: ext) }
+                FlowLayout(spacing: 0) { tokens(parts.tokens, ext: ext, sep: sep) }
             } else {
-                // Linked tokens when they fit; otherwise the plain name, truncated in the middle.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 0) { tokens(parts.tokens, ext: ext) }
-                    Text(name).lineLimit(1).truncationMode(.middle).padding(.horizontal, 2).padding(.vertical, 1.5)
+                    HStack(spacing: 0) { tokens(parts.tokens, ext: ext, sep: sep) }
+                    Text(name).lineLimit(1).truncationMode(.middle)
                 }
             }
         }
-        .font(font)
+        .typo(token)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
     }
 
-    @ViewBuilder private func tokens(_ list: [Tok], ext: String) -> some View {
+    @ViewBuilder private func tokens(_ list: [Tok], ext: String, sep: String) -> some View {
         ForEach(list) { t in
-            TokenView(url: url, token: t, suffix: t.id == list.count - 1 ? ext : "", analysis: analysis, fresh: fresh, interactive: interactive, truncates: false)
+            if t.id > 0 { Text(sep).fixedSize().foregroundStyle(sep == " " ? .primary : .secondary) }
+            TokenView(url: url, token: t, suffix: t.id == list.count - 1 ? ext : "", analysis: analysis, fresh: fresh, interactive: interactive && t.field != nil)
         }
     }
 }
@@ -197,7 +161,6 @@ private struct TokenView: View {
     let analysis: Analysis
     let fresh: Bool
     let interactive: Bool
-    let truncates: Bool
     @EnvironmentObject private var model: AppModel
     @State private var hover = false
     @State private var shown = false
@@ -206,16 +169,13 @@ private struct TokenView: View {
     var body: some View {
         let field = token.field ?? .what
         let color = Theme.color(field)
-        let lit = hover || (model.selection == url && model.hoverField == field)
+        let lit = token.field != nil && (hover || (model.selection == url && model.hoverField == field))
+        // The highlight and underline are drawn outside the text's own bounds, so they never change the spacing.
         let label = (Text(token.text) + Text(suffix).foregroundColor(.secondary))
             .lineLimit(1)
-            .truncationMode(.middle)
-            .fixedSize(horizontal: !truncates, vertical: false)
-            .padding(.horizontal, 2).padding(.vertical, 1.5)
-            .background(color.opacity(lit ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            .overlay(alignment: .bottom) {
-                Capsule().fill(color).frame(height: 2).padding(.horizontal, 2).opacity(underline ? 1 : 0)
-            }
+            .fixedSize()
+            .background { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(color.opacity(lit ? 0.16 : 0)).padding(.horizontal, -2).padding(.vertical, -1.5) }
+            .overlay(alignment: .bottom) { Capsule().fill(color).frame(height: 2).offset(y: 2.5).opacity(underline ? 1 : 0) }
             .contentShape(Rectangle())
         Group {
             if interactive {
@@ -230,13 +190,13 @@ private struct TokenView: View {
                     Button("Remove") { model.setField(field, to: nil, for: url) }
                 } label: { label }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-                .fixedSize(horizontal: !truncates, vertical: true)
+                .fixedSize()
             } else { label }
         }
         .contentTransition(.interpolate)
         .onHover { h in
             withAnimation(Theme.Motion.snap) { hover = h }
-            if model.selection == url { model.hoverField = h ? field : nil }
+            if model.selection == url, token.field != nil { model.hoverField = h ? field : nil }
         }
         .opacity(shown || !fresh ? 1 : 0)
         .offset(y: shown || !fresh ? 0 : 8)
@@ -247,7 +207,7 @@ private struct TokenView: View {
             withAnimation(Theme.Motion.glide.delay(0.12 + Double(token.id) * 0.045)) { shown = true; underline = true }
             withAnimation(.easeOut(duration: 0.3).delay(0.85 + Double(token.id) * 0.045)) { underline = false }
         }
-        .help("\(Theme.label(field)): \(token.text)")
+        .help(token.field == nil ? token.text : "\(Theme.label(field)): \(token.text)")
     }
 }
 
@@ -288,7 +248,7 @@ struct DoubtChip: View {
     var body: some View {
         HStack(spacing: 5) {
             Circle().fill(Theme.warn).frame(width: 6, height: 6)
-            Text(text).font(Theme.Typo.caption).foregroundStyle(.secondary)
+            Text(text).typo(.caption).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 7).frame(height: 20)
         .background(Theme.warn.opacity(0.12), in: Capsule())
@@ -307,6 +267,14 @@ final class QuickLook: NSObject, QLPreviewPanelDataSource {
         guard let panel = QLPreviewPanel.shared() else { return }
         if panel.isVisible, urls == [url] { panel.orderOut(nil); return }
         urls = [url]
+        panel.dataSource = self
+        panel.reloadData()
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    @MainActor func show(_ list: [URL]) {
+        guard let panel = QLPreviewPanel.shared(), !list.isEmpty else { return }
+        urls = list
         panel.dataSource = self
         panel.reloadData()
         panel.makeKeyAndOrderFront(nil)

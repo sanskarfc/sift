@@ -23,6 +23,7 @@ enum Debug {
                 CompactPanel.shared.windowNumbers.forEach { w[$0] = $1 }
                 if let n = Toasts.shared.windowNumber { w["toast"] = n }
                 if let n = SearchPanel.shared.windowNumber { w["search"] = n }
+                if let n = CompareWindow.shared.windowNumber { w["compare"] = n }
                 if let n = AppDelegate.shared.statusBar?.popoverWindowNumber { w["popover"] = n }
                 let out = w.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: "\n")
                 try? out.write(toFile: path + ".windows", atomically: true, encoding: .utf8)
@@ -72,7 +73,8 @@ enum Debug {
         case "redo": m.redoLast()
         case "toast": Toasts.shared.show(.init(url: m.library.first?.url, line1: m.library.first.map { ($0.url.lastPathComponent as NSString).deletingPathExtension } ?? "Nimbus Cloud Services Invoice 2026-10-02 $138.80", line2: "Filed in Finance", button: "Undo") {})
         case "popover": AppDelegate.shared.statusBar?.toggle()
-        case "globalsearch": SearchPanel.shared.show(); if !arg.isEmpty { m.query = arg }
+        case "globalsearch": SearchPanel.shared.show(); if !arg.isEmpty { GlobalSearchState.shared.query = arg }
+        case "searchdown": GlobalSearchState.shared.selected += 1; m.searchIndex += 1
         case "service": m.handleIncoming(arg.split(separator: "|").map { URL(fileURLWithPath: String($0)) }, sort: true)
         case "rename": m.handleIncoming(arg.split(separator: "|").map { URL(fileURLWithPath: String($0)) }, sort: false)
         case "arrived": Task { await m.arrived(arg.split(separator: "|").map { URL(fileURLWithPath: String($0)) }) }
@@ -83,6 +85,9 @@ enum Debug {
             m.settings.rules.append(.ignore(.inFolder, "~/Downloads/Torrents"))
         case "closepanels": CompactPanel.shared.close(); SearchPanel.shared.hide()
         case "places": NSLog("SIFT places: %@", Places.nearest(lat: 15.49, lon: 73.82) ?? "nil")
+        case "compare": if let d = m.duplicates.first(where: { $0.kind == .similar }) ?? m.duplicates.first { CompareWindow.shared.show(d) }
+        case "ruleshow": if let r = m.settings.rules.first { m.libraryRule = r; m.pane = .allFiles }
+        case "undoresult": if let id = scan?.result?.batchID { m.undo(batch: id) }
         case "norules": m.settings.rules = []
         case "mksamples": _ = try? Samples.make(in: URL(fileURLWithPath: arg))
         case "autosort": m.settings.autoSort = arg != "off"
