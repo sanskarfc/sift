@@ -1,0 +1,61 @@
+DESIGN.md
+  s_ddb45590150710::t_529f2a1cfca064 184,205-213,488-489,929-930,940,1098-1100,1112
+Sources/SiftApp/Ask/AskView.swift
+  s_ddb45590150710::t_c2de2a097a4e81 136,171,188-189,229,257,291,314,372
+Sources/SiftApp/Bulk.swift
+  s_ddb45590150710::t_7dbecad1a5e685 373,405
+Sources/SiftApp/Cleanup/CleanupView.swift
+  s_ddb45590150710::t_a0ba3bbbf69b12 66-68,74,79-93,95-98,101,205,237,251-264,292,328,413
+Sources/SiftApp/CommandBar/CommandBar.swift
+  s_ddb45590150710::t_b3023e8095f45b 270,272,278,416
+Sources/SiftApp/Components.swift
+  s_ddb45590150710::t_733ec41c2ba49d 186
+Sources/SiftApp/Engine/EngineProtocols.swift
+  s_ddb45590150710::t_94b63c0684de4f 93-98,101-102
+Sources/SiftApp/Engine/EngineWiring.swift
+  s_ddb45590150710::t_1dfd01b699c369 147-172,174,176
+Sources/SiftApp/Inspector.swift
+  s_ddb45590150710::t_5605fd4c3fba5f 55-56,75-76,78-79,106-107,156,159,164,167,294,389,422,428,437,457,539
+Sources/SiftApp/Lists.swift
+  s_ddb45590150710::t_14589c0e0cf214 112,136,195,318-324,408-409,423,552,782,807-809,813,820-821,829,832,876,879,888,908-909,913,918-919,923-926
+Sources/SiftApp/Onboarding.swift
+  s_ddb45590150710::t_b20ee6b08e4d59 182,233,244
+Sources/SiftApp/Panels.swift
+  s_ddb45590150710::t_7976f947706b2a 95,370
+Sources/SiftApp/Review.swift
+  s_ddb45590150710::t_7befdab99ba30a 158,160,162,205,246,462,682,687
+Sources/SiftApp/SettingsMore.swift
+  s_ddb45590150710::t_24585020a1e291 200
+Sources/SiftApp/SettingsView.swift
+  s_ddb45590150710::t_5500d751eeb48c 38,43,151-152,339,374-375,434,551,598,610-612,648
+Sources/SiftApp/Shell.swift
+  s_ddb45590150710::t_29b29628afd1f9 101,129,195,202,210,231,247-248,362
+Sources/SiftApp/Theme.swift
+  s_ddb45590150710::t_b3e2c85248f748 31,51-61,76-79,223,326,329,347
+Sources/SiftApp/Tidy/TidyView.swift
+  s_ddb45590150710::t_7ee553b2620d61 129,131,265-269,329-330,340,395,398
+Sources/SiftCore/Analyzer.swift
+  s_ddb45590150710::t_b3d45bf0b56788 229-240
+Sources/SiftCore/Cleanup/Cleanup.swift
+  s_ddb45590150710::t_a0bfa2a03c7f85 84-89,94-96
+Tests/SiftCoreTests/Sorting/CleanupTests.swift
+  s_ddb45590150710::t_4f940b9e5e3241 119-141
+docs/design/2026-12-01-taste-audit.md
+  s_ddb45590150710::t_959037d33cfeda 139-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "2032b7c88808a90b72f2dab9c9035f9d11436bda",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
