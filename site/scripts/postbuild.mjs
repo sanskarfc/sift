@@ -27,12 +27,14 @@ const gz = (b) => gzipSync(b, { level: 9 }).length;
 const kb = (n) => (n / 1024).toFixed(1) + " KB";
 const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"[^>]*>/g)].filter((m) => !/nomodule/i.test(m[0])).map((m) => m[1]);
 const css = [...html.matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map((m) => m[1]);
-const size = (p) => gz(readFileSync(join(out, p.replace(/^\//, ""))));
+// Vercel appends ?dpl=… for skew protection; measure the file, not the URL.
+const file = (p) => join(out, p.split("?")[0].replace(/^\//, ""));
+const size = (p) => gz(readFileSync(file(p)));
 const js = scripts.reduce((a, s) => a + size(s), 0);
 const cs = css.reduce((a, s) => a + size(s), 0);
 console.log(`budget: HTML ${kb(gz(Buffer.from(html)))} + CSS ${kb(cs)} = ${kb(gz(Buffer.from(html)) + cs)} gzip (≤ 40 KB)`);
 const br = (b) => brotliCompressSync(b).length;
-const cssBr = css.reduce((a, s) => a + br(readFileSync(join(out, s.replace(/^\//, "")))), 0);
+const cssBr = css.reduce((a, s) => a + br(readFileSync(file(s))), 0);
 console.log(`budget: HTML ${kb(br(Buffer.from(html)))} + CSS ${kb(cssBr)} = ${kb(br(Buffer.from(html)) + cssBr)} brotli, as Vercel serves it (≤ 40 KB)`);
 console.log(`budget: first-load JS ${kb(js)} over ${scripts.length} files (≤ 130 KB)`);
 const fonts = readdirSync(join(out, "_next/static/media")).filter((f) => f.endsWith(".woff2"));
