@@ -1,0 +1,25 @@
+Sources/SiftCore/Commands+Sorting.swift
+  s_ddb45590150710::t_9e7131d6ecaa29 5,91-112
+Sources/SiftCore/DuplicateSets.swift
+  s_ddb45590150710::t_67393bbba8ba27 128-145
+Sources/SiftCore/Scanner.swift
+  s_ddb45590150710::t_ff9cc6b94e3bdd 40-41,62-68
+Tests/SiftCoreTests/Sorting/DuplicatesAndCloudTests.swift
+  s_ddb45590150710::t_e5b9b27af17ab8 1-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "ee59126d9ad524c4ceca2ff5f9ef9ae66941d1f3",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
