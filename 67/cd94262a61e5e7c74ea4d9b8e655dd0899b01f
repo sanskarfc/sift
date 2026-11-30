@@ -1,0 +1,59 @@
+Sources/SiftApp/App.swift
+  s_ddb45590150710::t_b654bbd0a521e6 10-12,17,20,54,227-228,244-245,247-248,250-255,261,264,274,278,284-288,291,296,298
+Sources/SiftApp/AppModel.swift
+  s_ddb45590150710::t_15173592062353 141-145,156-158,167,177,202-207,222,272,803,815-816,818-819,821-825,832-853
+Sources/SiftApp/Ask/AskView.swift
+  s_ddb45590150710::t_f8dbba4cd5abb8 1-443
+Sources/SiftApp/Bulk.swift
+  s_ddb45590150710::t_10560f775b77e8 1-401
+Sources/SiftApp/Cleanup/CleanupView.swift
+  s_ddb45590150710::t_e6f93bb053883c 1-415
+Sources/SiftApp/CommandBar/CommandBar.swift
+  s_ddb45590150710::t_c022089968a5bb 1-412
+Sources/SiftApp/Debug.swift
+  s_ddb45590150710::t_8c2fab89072d48 25,69-71,79-82,91,110-140
+Sources/SiftApp/Engine/EngineProtocols.swift
+  s_ddb45590150710::t_06e8ca01f147b4 1-304
+Sources/SiftApp/Engine/EngineWiring.swift
+  s_ddb45590150710::t_5d334f425658d7 1-119
+Sources/SiftApp/Engine/Fixtures.swift
+  s_ddb45590150710::t_9f0fde4c57f80d 1-408
+Sources/SiftApp/Inspector.swift
+  s_ddb45590150710::t_74db75234481d2 22-24,41,62,71-83,107-108,190,193-195,208-210,239-240,242,268-277
+Sources/SiftApp/L.swift
+  s_ddb45590150710::t_f0fe46e1788a08 1-17
+Sources/SiftApp/Lists.swift
+  s_ddb45590150710::t_cb8d3904c5e796 84,106-124,127,150,159,163,166-167,420-421,428-430,480,511,513-517,519,604-605
+Sources/SiftApp/Panels.swift
+  s_ddb45590150710::t_55be52f951228d 434
+Sources/SiftApp/Review.swift
+  s_ddb45590150710::t_e645f7bdb23be6 659,685
+Sources/SiftApp/SettingsMore.swift
+  s_ddb45590150710::t_4cf0cb917af994 1-246
+Sources/SiftApp/SettingsView.swift
+  s_ddb45590150710::t_c4e7d2ebfc0bf8 6,8-9,16,35,59,75,95,102,121,123,193,593,595,610-611,615
+Sources/SiftApp/Shell.swift
+  s_ddb45590150710::t_52d697ed86ae73 27-28,44-46,54,95,119-120,164-175,192,264-267,289-291,354-355,360-361,363,390,392,394-400,431,433-440,442-443
+Sources/SiftApp/Theme.swift
+  s_ddb45590150710::t_20e78294fc6b34 188-195
+Sources/SiftApp/Tidy/TidyView.swift
+  s_ddb45590150710::t_a5e9afa801dc87 1-442
+Sources/SiftCore/Settings+Appearance.swift
+  s_ddb45590150710::t_5f9083e8177d0c 5-7,11-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "67cd94262a61e5e7c74ea4d9b8e655dd0899b01f",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
