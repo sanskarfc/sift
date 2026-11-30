@@ -80,7 +80,6 @@ final class StatusBar: NSObject {
 
 struct MenuBarView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var query = ""
 
     private var recent: [(move: Move, batch: Batch)] {
         var out: [(Move, Batch)] = []
@@ -110,12 +109,17 @@ struct MenuBarView: View {
                 .padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.m)
             }
             line
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
-                TextField("Search by what it is", text: $query).textFieldStyle(.plain).typo(.body)
-                    .onSubmit { model.query = query; close(); AppDelegate.shared.showMain(); model.searchActive = true }
+            // One way to search everywhere: this opens the command bar rather than being a second, lesser search field.
+            Button { close(); CommandBar.shared.show("") } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").typo(.caption).foregroundStyle(.secondary)
+                    Text(L("Search, ask, or run a command")).typo(.body).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("⌘K").typo(.caption).foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, Theme.Space.s).frame(height: 28).contentShape(Rectangle())
             }
-            .padding(.horizontal, Theme.Space.m).frame(height: 36)
+            .buttonStyle(HoverRowStyle()).padding(Theme.Space.xs)
             line
             if !model.inbox.isEmpty {
                 HStack { Text("Needs a look").labelStyle(); Spacer(); Text("\(model.inbox.count)").typo(.count).foregroundStyle(.secondary) }
@@ -136,7 +140,16 @@ struct MenuBarView: View {
                 Text("Nothing yet. New files will show up here.").typo(.body).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(.vertical, Theme.Space.xl)
             } else if !recent.isEmpty {
-                Text("Just now").labelStyle().padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.m).padding(.bottom, Theme.Space.xs)
+                HStack {
+                    Text("Recently filed").labelStyle()
+                    Spacer()
+                    if let b = recent.first?.batch, b.moves.filter({ !$0.undone }).count > 1 {
+                        Button("Undo All \(b.moves.filter { !$0.undone }.count)") { model.undo(batch: b.id, announce: true) }
+                            .buttonStyle(.plain).typo(.caption).foregroundStyle(Theme.accent)
+                            .help("Put back everything from the last sort")
+                    }
+                }
+                .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.m).padding(.bottom, Theme.Space.xs)
                 ForEach(recent, id: \.move.id) { r in
                     row(url: r.move.to, kind: r.move.analysis.kind, title: (r.move.to.lastPathComponent as NSString).deletingPathExtension,
                         detail: "\(r.move.label) · \(r.batch.date.relative)", doubt: nil, button: "Undo") { model.putBack(r.move) }

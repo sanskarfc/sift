@@ -28,7 +28,7 @@ enum Theme {
     static let paper = Color.white
 
     enum Radius {
-        static let thumb: CGFloat = 4, chip: CGFloat = 6, control: CGFloat = 10, card: CGFloat = 14, sheet: CGFloat = 20, hero: CGFloat = 28
+        static let thumb: CGFloat = 4, chip: CGFloat = 6, button: CGFloat = 8, control: CGFloat = 10, buttonLarge: CGFloat = 12, card: CGFloat = 14, sheet: CGFloat = 20, hero: CGFloat = 28
     }
 
     enum Space {
@@ -189,6 +189,15 @@ struct ScaledTypo: ViewModifier {
     func body(content: Content) -> some View { content.font(Theme.font(token, scale: scale * size.scale)) }
 }
 
+/// A control's own size and weight, at the user's text size. Buttons use this so they grow with the text around them.
+struct ScaledFont: ViewModifier {
+    let size: CGFloat
+    var weight: Font.Weight = .regular
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    @ObservedObject private var text = TextSize.shared
+    func body(content: Content) -> some View { content.font(.system(size: size * scale * text.scale, weight: weight)) }
+}
+
 /// Settings › General › Text size (85–130%), on top of the system text size.
 @MainActor final class TextSize: ObservableObject {
     static let shared = TextSize()
@@ -261,11 +270,12 @@ struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: large ? 15 : 13, weight: .semibold))
+            .modifier(ScaledFont(size: large ? 15 : 13, weight: .semibold))
+            .lineLimit(1).fixedSize()
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, large ? 24 : 14)
             .frame(minHeight: large ? 40 : 28)
-            .background(Theme.accent.opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.35), in: RoundedRectangle(cornerRadius: large ? 12 : 8, style: .continuous))
+            .background(Theme.accent.opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.35), in: RoundedRectangle(cornerRadius: large ? Theme.Radius.buttonLarge : Theme.Radius.button, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(Theme.Motion.snap, value: configuration.isPressed)
             .contentShape(Rectangle())
@@ -274,15 +284,17 @@ struct PrimaryButtonStyle: ButtonStyle {
 
 struct QuietButtonStyle: ButtonStyle {
     var tint: Color? = nil
+    var large = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .medium))
+            .modifier(ScaledFont(size: large ? 15 : 13, weight: .medium))
+            .lineLimit(1).fixedSize()
             .foregroundStyle(tint ?? Color.primary)
             .opacity(enabled ? 1 : 0.4)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 28)
-            .background(Color.primary.opacity(configuration.isPressed ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.horizontal, large ? 20 : 12)
+            .frame(minHeight: large ? 40 : 28)
+            .background(Color.primary.opacity(configuration.isPressed ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: large ? Theme.Radius.buttonLarge : Theme.Radius.button, style: .continuous))
             .contentShape(Rectangle())
     }
 }

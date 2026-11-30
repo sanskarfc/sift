@@ -7,6 +7,8 @@ import SiftCore
 
 /// The real page, on white paper, with one highlight box per thing Sift read from it.
 struct EvidencePage: View {
+    /// Room a field's tag needs beside its box, so a long label ("How much") goes above rather than off the page.
+    static func tagWidth(_ f: Field, small: Bool) -> CGFloat { CGFloat(Theme.label(f).count) * (small ? 5.4 : 6.6) + (small ? 14 : 18) }
     let url: URL
     let evidence: [Evidence]
     var page = 0
@@ -62,7 +64,7 @@ struct EvidencePage: View {
                         EvidenceBox(field: e.field, state: cite != nil ? .dim : highlight == nil ? .normal : (highlight == e.field || (highlight == .what && e.field == .kind) ? .lit : .dim),
                                     animate: reveal && !revealed, delay: 0.25 + 0.9 * Double(max(0, min(1, e.box?.minY ?? 0))) + Double(i) * 0.02,
                                     strokeWidth: contrast == .increased ? 2.5 : 1.5,
-                                    tag: r.maxX + (g.size.width < 300 ? 44 : 58) < g.size.width ? .side : r.minY < 14 ? .below : .above, small: g.size.width < 300)
+                                    tag: r.maxX + Self.tagWidth(e.field, small: g.size.width < 300) < g.size.width ? .side : r.minY < 14 ? .below : .above, small: g.size.width < 300)
                             .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
                             .onHover { onHover($0 ? e.field : nil) }
                             .accessibilityElement()
@@ -165,7 +167,7 @@ private struct EvidenceBox: View {
                     .background(color, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
                     .fixedSize()
                     .scaleEffect((tagShown || on) ? 1 : 0.4, anchor: tag == .side ? .leading : .trailing)
-                    .opacity((tagShown || on) ? 1 : 0)
+                    .opacity((tagShown || on) && state != .dim ? 1 : 0)
                     .alignmentGuide(.trailing) { d in tag == .side ? d[.leading] - 3 : d[.trailing] }
                     .alignmentGuide(.top) { d in d[.bottom] + 2 }
                     .alignmentGuide(.bottom) { d in d[.top] - 2 }

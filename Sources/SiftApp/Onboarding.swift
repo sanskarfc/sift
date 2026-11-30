@@ -112,12 +112,17 @@ struct OnboardingView: View {
             .surface(.card, radius: Theme.Radius.card).cardShadow()
             .padding(.top, Theme.Space.xl)
             Spacer(minLength: 0)
-            Button("Take a look") { go(1) }.buttonStyle(PrimaryButtonStyle(large: true)).keyboardShortcut(.defaultAction).disabled(chosen.isEmpty)
-            HStack(spacing: 4) {
-                Text("Nothing will be renamed or moved yet.").foregroundStyle(.secondary)
-                Button("Try it on sample files") { useSamples = true; go(1) }.buttonStyle(.plain).foregroundStyle(Theme.accent)
+            // Two equal ways in. With no folder chosen, Return takes the sample files, so the first thing Sift does is show itself working.
+            let none = choices.allSatisfy { !$0.on || $0.denied }
+            HStack(spacing: Theme.Space.s) {
+                if none {
+                    Button("Try It on Sample Files") { useSamples = true; go(1) }.buttonStyle(PrimaryButtonStyle(large: true)).keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Try It on Sample Files") { useSamples = true; go(1) }.buttonStyle(QuietButtonStyle(large: true))
+                    Button("Take a Look") { useSamples = false; go(1) }.buttonStyle(PrimaryButtonStyle(large: true)).keyboardShortcut(.defaultAction)
+                }
             }
-            .typo(.caption).padding(.top, Theme.Space.s).padding(.bottom, 44)
+            Text("Nothing will be renamed or moved yet.").typo(.caption).foregroundStyle(.secondary).padding(.top, Theme.Space.s).padding(.bottom, 44)
         }
         .onAppear { for c in choices where c.on { count(c.url) } }
     }
@@ -157,9 +162,9 @@ struct OnboardingView: View {
             .surface(.card, radius: Theme.Radius.card).cardShadow()
             .padding(.top, Theme.Space.xl)
             Spacer(minLength: 0)
-            Button(total > 0 ? "Review \(countText(total, "file"))" : "Open Sift") { finish(read: true) }
+            Button(total > 0 ? "Review \(countText(total, "File"))" : "Open Sift") { finish(read: true) }
                 .buttonStyle(PrimaryButtonStyle(large: true)).keyboardShortcut(.defaultAction)
-            Button("Open Sift without sorting") { finish(read: false) }.buttonStyle(.plain).typo(.caption).foregroundStyle(.secondary)
+            Button("Open Sift Without Sorting") { finish(read: false) }.buttonStyle(.plain).typo(.caption).foregroundStyle(.secondary)
                 .padding(.top, Theme.Space.s).padding(.bottom, 44)
         }
     }
@@ -288,12 +293,13 @@ private struct LivePreview: View {
             fields = 0; named = false
             withAnimation(Theme.Motion.glide) { proposal = p }
             let boxes = p.analysis.evidence.count
-            try? await Task.sleep(for: .milliseconds(quick ? 100 : 700))
+            // The first file is the first impression: its name lands inside about a second and a half.
+            try? await Task.sleep(for: .milliseconds(quick ? 100 : i == 0 ? 350 : 600))
             for n in 1...5 {
                 withAnimation(Theme.Motion.glide) { fields = n }
-                try? await Task.sleep(for: .milliseconds(quick ? 0 : 150))
+                try? await Task.sleep(for: .milliseconds(quick ? 0 : 110))
             }
-            try? await Task.sleep(for: .milliseconds(quick ? 0 : (boxes > 0 ? 350 : 0)))
+            try? await Task.sleep(for: .milliseconds(quick ? 0 : (boxes > 0 ? 250 : 0)))
             withAnimation(Theme.Motion.glide) { named = true }
             try? await Task.sleep(for: .milliseconds(1900))
         }

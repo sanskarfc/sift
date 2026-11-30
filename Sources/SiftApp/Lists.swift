@@ -315,7 +315,7 @@ struct HistoryView: View {
                     }
                 }
                 .padding(Theme.Space.xl)
-                .frame(maxWidth: 760).frame(maxWidth: .infinity)
+                .readingColumn(alignment: .center)
             }
             .onAppear { if open.isEmpty, let first = model.history.first, first.moves.count <= 12 { open.insert(first.id) } }
         }
@@ -499,7 +499,7 @@ struct DuplicatesView: View {
                 }
             }
             .padding(Theme.Space.xl).padding(.bottom, 64)
-            .frame(maxWidth: 760).frame(maxWidth: .infinity)
+            .readingColumn(alignment: .center)
         }
         .focusable().focusEffectDisabled()
         .onKeyPress(.space) {
@@ -507,20 +507,19 @@ struct DuplicatesView: View {
             return .handled
         }
         .overlay(alignment: .bottom) {
-            HStack(spacing: Theme.Space.s) {
-                Text(toTrash ? "Copies go to the Trash. Nothing is deleted." : "Copies go to a Duplicates folder beside the one Sift keeps. Nothing is deleted.").typo(.caption).foregroundStyle(.secondary).lineLimit(2)
-                Spacer()
-                Menu {
-                    Button("Move to a Duplicates Folder") { withAnimation(Theme.Motion.snap) { toTrash = false } }
-                    Button("Move to Trash Instead") { withAnimation(Theme.Motion.snap) { toTrash = true } }
-                } label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary).frame(width: 28, height: 28).contentShape(Rectangle()) }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Choose where the copies go").accessibilityLabel("Where the copies go")
+            ActionBar {
+                BarStatus(title: "\(countText(extra, "copy").replacingOccurrences(of: "copys", with: "copies")) in \(countText(model.duplicates.count, "set"))",
+                          detail: toTrash ? "Copies go to the Trash. Nothing is deleted." : "Copies go to a Duplicates folder beside the one Sift keeps.")
+            } trailing: {
+                Picker("Where the copies go", selection: $toTrash) {
+                    Text("Duplicates Folder").tag(false)
+                    Text("Trash").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize().help("Choose where the copies go")
                 Button("Keep All") { withAnimation(Theme.Motion.glide) { model.prefs.keptBoth += model.duplicates.map(\.id); model.duplicates = [] } }.buttonStyle(QuietButtonStyle())
-                Button("Move \(extra) \(extra == 1 ? "Copy" : "Copies") to \(toTrash ? "Trash" : "Duplicates")") { model.moveDuplicates(toTrash: toTrash) }.buttonStyle(PrimaryButtonStyle(large: true))
+                Button("Move \(extra) \(extra == 1 ? "Copy" : "Copies")") { model.moveDuplicates(toTrash: toTrash) }
+                    .buttonStyle(PrimaryButtonStyle(large: true)).keyboardShortcut(.return, modifiers: .command).disabled(extra == 0)
             }
-            .padding(.horizontal, Theme.Space.xl).frame(height: 64).frame(maxWidth: .infinity)
-            .background(.ultraThinMaterial)
-            .overlay(alignment: .top) { Theme.hairline.frame(height: 0.5) }
         }
     }
 
@@ -632,7 +631,7 @@ struct RulesView: View {
                 section("Ignore", .ignore)
             }
             .padding(Theme.Space.xl)
-            .frame(maxWidth: 760).frame(maxWidth: .infinity)
+            .readingColumn(alignment: .center)
         }
     }
 

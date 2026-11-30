@@ -252,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ClosureItem("Stop Reading", key: ".", blocked: { self.currentScan?.phase == .scanning ? nil : L("Nothing is being read") }) { if let s = self.currentScan { m.stop(s) } },
             ClosureItem("Sort Selected Files", key: "\r", blocked: { [.inbox, .cleanup, .tidy].contains(m.pane) ? nil : needsFolder() }) {
                 if m.pane == .cleanup { CleanupState.shared.apply() } else if m.pane == .tidy { TidyState.shared.apply() }
-                else if let s = self.currentScan, s.phase == .ready || s.phase == .scanning { m.sort(s) } else if m.pane == .inbox { m.fileInbox(m.inbox.map(\.source)) }
+                else if let s = self.currentScan, s.phase == .ready || s.phase == .scanning || s.phase == .done { m.sort(s) } else if m.pane == .inbox { m.fileInbox(m.inbox.map(\.source)) }
             },
         ] + (EngineHub.bundles.isAvailable ? [ClosureItem("Bundle Receipts…", blocked: { m.folders.isEmpty ? L("No folders yet") : nil }) { self.showMain(); m.bundling = true }] : []) + [
             .separator(),

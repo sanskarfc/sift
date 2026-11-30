@@ -135,10 +135,7 @@ struct TidyTitle: View {
         }
         switch state.phase {
         case .looking:
-            HStack(spacing: Theme.Space.s) {
-                ProgressView().controlSize(.small)
-                Text(L("Looking at the folders in %@", state.root?.lastPathComponent ?? "")).typo(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            LookingNote(text: L("Looking at the folders in %@", state.root?.lastPathComponent ?? ""))
         case .ready where !state.groups.isEmpty:
             Text(L("%@ · %@", countText(state.groups.count, "group"), countText(state.groups.reduce(0) { $0 + $1.folders.count }, "folder"))).typo(.caption).foregroundStyle(.secondary).monospacedDigit()
             IconButton(symbol: "arrow.clockwise", help: L("Look again (⌘R)")) { state.look() }
@@ -167,7 +164,7 @@ struct TidyView: View {
             } else if state.phase == .done, let r = state.result {
                 resultCard(r).transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if state.phase == .looking || state.phase == .idle {
-                EmptyState(symbol: "rectangle.3.group", title: L("Looking at the folders in %@.", state.root?.lastPathComponent ?? ""), message: L("Folders move whole. Nothing inside them changes.")) { ProgressView().controlSize(.small) }
+                SkeletonRows(count: 4, label: L("Looking at the folders in %@.", state.root?.lastPathComponent ?? "")).readingColumn()
             } else if state.groups.isEmpty {
                 EmptyState(symbol: "checkmark.circle", title: L("%@ is tidy.", state.root?.lastPathComponent ?? ""), message: L("Sift groups folders whose names start the same way.")) {
                     if !state.others.isEmpty { Button(L("New Group…")) { state.newGroup(with: nil) }.buttonStyle(QuietButtonStyle()) }
@@ -206,7 +203,7 @@ struct TidyView: View {
                 .dropDestination(for: URL.self) { urls, _ in for u in urls { state.move(u, to: nil) }; return true }
             }
             .padding(Theme.Space.xl).padding(.bottom, 76)
-            .frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
+            .readingColumn()
         }
         .focusable().focusEffectDisabled().focused($listFocus)
         .onKeyPress { keys($0) }
@@ -276,42 +273,23 @@ struct TidyView: View {
 
     private var actionBar: some View {
         let n = state.folderCount, g = state.ready.count
-        return HStack(spacing: Theme.Space.m) {
-            Text(n == 0 ? L("Nothing selected · nothing has moved yet") : L("%@ into %@ · nothing has moved yet", countText(n, "folder"), countText(g, "group")))
-                .typo(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
-            Text(L("Folders move whole. Nothing inside them changes.")).typo(.caption).foregroundStyle(.tertiary).lineLimit(1)
-            Spacer()
-            Button(L("Tidy %@", countText(n, "Folder"))) { state.apply() }.buttonStyle(PrimaryButtonStyle(large: true)).disabled(n == 0 || state.phase == .working)
+        return ActionBar {
+            BarStatus(title: n == 0 ? L("Nothing selected") : L("%@ into %@", countText(n, "folder"), countText(g, "group")),
+                      detail: L("Nothing has moved yet. Folders move whole; nothing inside them changes."))
+        } trailing: {
+            Button(n == 0 ? L("Tidy") : L("Tidy %@", countText(n, "Folder"))) { state.apply() }
+                .buttonStyle(PrimaryButtonStyle(large: true)).disabled(n == 0 || state.phase == .working)
         }
-        .padding(.horizontal, Theme.Space.xl).frame(height: 64).frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) { Theme.hairline.frame(height: 0.5) }
     }
 
     private func resultCard(_ r: TidyResult) -> some View {
-        VStack(spacing: Theme.Space.l) {
-            VStack(spacing: Theme.Space.s) {
-                Text("\(r.count)").typo(.bigNumber)
-                Text(r.count == 0 ? L("Nothing was moved") : r.count == 1 ? L("folder grouped") : L("folders grouped")).typo(.heading)
-                Text(r.groups.map { "\($0.0) \($0.1)" }.joined(separator: " · ")).typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
-            if !r.failures.isEmpty {
-                VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                    Label(L("%@ could not be moved.", countText(r.failures.count, "folder")), systemImage: "exclamationmark.triangle.fill").typo(.name).foregroundStyle(Theme.warn)
-                    ForEach(r.failures.prefix(4), id: \.self) { Text($0).typo(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
-                }
-                .padding(Theme.Space.m).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.warn.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-            }
-            HStack(spacing: Theme.Space.s) {
-                if r.batch != nil { Button(L("Undo")) { state.undo() }.buttonStyle(QuietButtonStyle()) }
-                if let u = r.reveal { Button(L("Show in Finder")) { NSWorkspace.shared.open(u) }.buttonStyle(QuietButtonStyle()) }
-                Button(L("Done")) { state.result = nil; state.phase = .idle; state.look() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(Theme.Space.xxl).frame(width: 420)
-        .surface(.card, radius: Theme.Radius.sheet).cardShadow()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        OutcomeCard(count: r.count,
+                    headline: r.count == 0 ? L("Nothing was moved") : r.count == 1 ? L("folder grouped") : L("folders grouped"),
+                    detail: r.groups.map { "\($0.0) \($0.1)" }.joined(separator: " · "),
+                    failures: r.failures, failureNoun: "folder",
+                    undo: r.batch == nil ? nil : { state.undo() },
+                    reveal: r.reveal,
+                    done: { state.result = nil; state.phase = .idle; state.look() })
     }
 }
 

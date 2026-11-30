@@ -306,9 +306,10 @@ struct ReviewView: View {
                     Button("Locate…") { model.removeFolder(scan.folder); model.chooseFolder() }.buttonStyle(QuietButtonStyle())
                     Button("Remove from Sift") { model.removeFolder(scan.folder) }.buttonStyle(QuietButtonStyle())
                 }
-            } else if scan.phase == .done, let r = scan.result {
+            } else if scan.phase == .done, let r = scan.result, scan.actionable.isEmpty || !r.failures.isEmpty {
+                // The card is for when the folder is finished. While rows remain, the list stays and the bar reports (4.0).
                 ResultCard(scan: scan, result: r).transition(.opacity.combined(with: .scale(scale: 0.96)))
-            } else if scan.phase == .idle || (scan.phase == .ready && scan.items.isEmpty) {
+            } else if scan.phase == .idle || ((scan.phase == .ready || scan.phase == .done) && scan.items.isEmpty) {
                 idle
             } else {
                 list
@@ -321,7 +322,7 @@ struct ReviewView: View {
         if (scan.fileCount ?? 0) == 0 {
             EmptyState(symbol: "checkmark.circle", title: "\(scan.name) is in order.", message: "New files will show up here.") {
                 if !model.settings.autoSort {
-                    Button("Sort new files automatically") { withAnimation(Theme.Motion.snap) { model.settings.autoSort = true } }.buttonStyle(QuietButtonStyle())
+                    Button("Sort New Files Automatically") { withAnimation(Theme.Motion.snap) { model.settings.autoSort = true } }.buttonStyle(QuietButtonStyle())
                 }
             }
         } else {
@@ -470,31 +471,31 @@ struct ReviewView: View {
 
     private var actionBar: some View {
         let n = scan.checked.count
-        return HStack(spacing: Theme.Space.l) {
+        return ActionBar {
             if scan.phase == .sorting {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Sorting \(scan.done) of \(scan.total)").typo(.body).monospacedDigit().contentTransition(.numericText())
                     ProgressView(value: Double(scan.done), total: Double(max(scan.total, 1))).tint(Theme.accent).animation(Theme.Motion.glide, value: scan.done)
                 }
+                .frame(maxWidth: .infinity)
                 .transition(.opacity)
+            } else if scan.phase == .done, let r = scan.result {
+                // Something was sorted and there is still more to look at: say so here and keep the list.
+                BarOutcome(text: "\(countText(r.count, "file")) sorted",
+                           detail: r.byCategory.map { "\($0) \(r.counts[$0] ?? 0)" }.joined(separator: " · "),
+                           undo: r.batchID.map { id in { model.undo(batch: id) } }, reveal: r.revealURL)
             } else {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("\(n) selected").typo(.name).monospacedDigit().contentTransition(.numericText())
-                    Text("Nothing has moved yet.").typo(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(n == 0 ? "Nothing selected" : scan.phase == .scanning ? "Sort \(countText(n, "file")) so far" : "Sort \(countText(n, "file"))") { model.sort(scan) }
+                BarStatus(title: n == 0 ? "Nothing selected" : "\(n) selected")
+            }
+        } trailing: {
+            if scan.phase != .sorting {
+                Button(n == 0 ? "Sort" : scan.phase == .scanning ? "Sort \(countText(n, "File")) So Far" : "Sort \(countText(n, "File"))") { model.sort(scan) }
                     .buttonStyle(PrimaryButtonStyle(large: true))
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(n == 0)
                     .transition(.opacity)
             }
         }
-        .padding(.horizontal, Theme.Space.xl)
-        .frame(height: 64)
-        .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) { Theme.hairline.frame(height: 0.5) }
         .animation(Theme.Motion.glide, value: scan.phase)
     }
 
@@ -721,42 +722,17 @@ struct ResultCard: View {
     @ObservedObject var scan: FolderScan
     let result: SortResult
     @EnvironmentObject private var model: AppModel
-    @State private var shown = 0
 
     var body: some View {
-        VStack(spacing: Theme.Space.l) {
-            VStack(spacing: Theme.Space.s) {
-                Text("\(shown)").typo(.bigNumber).contentTransition(.numericText(value: Double(shown)))
-                Text(result.count == 0 ? "Nothing was moved" : "\("file".plural(result.count)) named and sorted").typo(.heading)
-                    .padding(.bottom, Theme.Space.xs)
-                Text(result.byCategory.map { "\($0) \(result.counts[$0] ?? 0)" }.joined(separator: " · "))
-                    .typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                let extra = [result.waiting > 0 ? "\(result.waiting) still to check" : nil, result.leftAlone > 0 ? "\(result.leftAlone) left alone" : nil, result.inbox > 0 ? "\(result.inbox) waiting in Inbox" : nil].compactMap { $0 }
-                if !extra.isEmpty { Text(extra.joined(separator: " · ")).typo(.caption).foregroundStyle(.tertiary) }
-            }
-            if !result.failures.isEmpty {
-                VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                    Label("\(countText(result.failures.count, "file")) could not be moved.", systemImage: "exclamationmark.triangle.fill").typo(.name).foregroundStyle(Theme.warn)
-                    ForEach(result.failures.prefix(4), id: \.self) { Text($0).typo(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
-                    Button("Try Again") { model.dismissResult(scan) }.buttonStyle(QuietButtonStyle()).padding(.top, Theme.Space.xs)
-                }
-                .padding(Theme.Space.m).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.warn.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-            }
-            HStack(spacing: Theme.Space.s) {
-                if let id = result.batchID { Button("Undo") { model.undo(batch: id) }.buttonStyle(QuietButtonStyle()) }
-                if let u = result.revealURL { Button("Show in Finder") { NSWorkspace.shared.open(u) }.buttonStyle(QuietButtonStyle()) }
-                Button("Done") { model.dismissResult(scan) }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(Theme.Space.xxl)
-        .frame(width: 420)
-        .surface(.card, radius: Theme.Radius.sheet)
-        .cardShadow()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear {
-            shown = 0
-            withAnimation(.easeOut(duration: 0.6).delay(0.15)) { shown = result.count }
-        }
+        let extra = [result.waiting > 0 ? "\(result.waiting) still to check" : nil, result.leftAlone > 0 ? "\(result.leftAlone) left alone" : nil, result.inbox > 0 ? "\(result.inbox) waiting in Inbox" : nil].compactMap { $0 }
+        OutcomeCard(count: result.count,
+                    headline: result.count == 0 ? "Nothing was moved" : "\("file".plural(result.count)) named and sorted",
+                    detail: result.byCategory.map { "\($0) \(result.counts[$0] ?? 0)" }.joined(separator: " · "),
+                    note: extra.joined(separator: " · "),
+                    failures: result.failures,
+                    retry: result.failures.isEmpty ? nil : { model.dismissResult(scan) },
+                    undo: result.batchID.map { id in { model.undo(batch: id) } },
+                    reveal: result.revealURL,
+                    done: { model.dismissResult(scan) })
     }
 }
