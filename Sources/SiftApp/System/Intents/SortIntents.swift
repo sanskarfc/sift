@@ -94,28 +94,27 @@ struct AskSiftIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Ask Sift \(\.$question)") }
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        // Until the Ask engine (W1, Ask.answer) lands: the closest files, never a guess.
-        let hits = await AgentAPI.search(question, limit: 5)
-        guard !hits.isEmpty else { return .result(value: "I couldn't find that in your files.") }
-        let list = hits.map { "• \($0.name)" }.joined(separator: "\n")
-        return .result(value: "These files look closest:\n\(list)")
+        let a = await Ask.answer(question, writer: await Writers.available(settings: Settings.load()))
+        guard a.answered else { return .result(value: a.text) }
+        let files = Array(Set(a.citations.map(\.name))).sorted().map { "• \($0)" }.joined(separator: "\n")
+        return .result(value: "\(a.text)\n\(a.routeLabel), from:\n\(files)")
     }
 }
 
 struct CleanUpIntent: AppIntent {
     static let title: LocalizedStringResource = "Clean Up"
-    static let description = IntentDescription("Finds identical copies in a folder and returns the extras. Nothing is deleted.")
+    static let description = IntentDescription("Finds clutter in a folder (installers already installed, old screenshots, files not opened in months, near-identical photos) and returns the files Sift would clear. Nothing is deleted.")
 
     @Parameter(title: "Folder", supportedTypeIdentifiers: ["public.folder"])
     var folder: IntentFile
 
-    static var parameterSummary: some ParameterSummary { Summary("Find extra copies in \(\.$folder)") }
+    static var parameterSummary: some ParameterSummary { Summary("Find clutter in \(\.$folder)") }
 
     func perform() async throws -> some IntentResult & ReturnsValue<[IntentFile]> {
-        // Duplicates only for now; the Cleanup finders (W2) join here when they land.
+        // The files the Clean Up panel preselects (never the largest-files list, never the best shot).
         let root = try IntentWork.url(folder)
-        let files = Scanner.candidates(in: root, settings: Settings.load())
-        let extras = Duplicates.groups(files).flatMap { $0.dropFirst() }
-        return .result(value: extras.map { IntentFile(fileURL: $0, filename: $0.lastPathComponent, type: UTType(filenameExtension: $0.pathExtension)) })
+        let report = Cleanup.report([root], options: CleanupOptions(settings: Settings.load().sorting))
+        let urls = report.sections.flatMap(\.items).filter(\.include).map(\.url)
+        return .result(value: urls.map { IntentFile(fileURL: $0, filename: $0.lastPathComponent, type: UTType(filenameExtension: $0.pathExtension)) })
     }
 }
