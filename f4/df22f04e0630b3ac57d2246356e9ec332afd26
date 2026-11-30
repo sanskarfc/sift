@@ -1,0 +1,23 @@
+CHANGELOG.md
+  s_ddb45590150710::t_9535c66dd1fff9 3-7
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_179d9cce574560 80-88,243,269,294,308,334,371,506,541,547,561,568,580-581,593,602
+Tests/SiftCoreTests/Intelligence/IndexTests.swift
+  s_ddb45590150710::t_9ac6ce2daa8503 235-261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "f4df22f04e0630b3ac57d2246356e9ec332afd26",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
