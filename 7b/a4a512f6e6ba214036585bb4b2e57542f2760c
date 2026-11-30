@@ -1,0 +1,27 @@
+.github/workflows/release.yml
+  s_ddb45590150710::t_bbb1180bd675a7 13-14,19,21
+README.md
+  s_ddb45590150710::t_d2a8f61ee16f7e 53
+scripts/make-dmg
+  s_ddb45590150710::t_66e48e82102dec 1-13
+site/content/copy.ts
+  s_ddb45590150710::t_f9bf2514189d14 41
+site/content/links.ts
+  s_ddb45590150710::t_7f6a850f16adf6 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "7ba4a512f6e6ba214036585bb4b2e57542f2760c",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
