@@ -39,7 +39,8 @@ public enum AccuracySet {
         let manifest = folder.appendingPathComponent("labels.json")
         if let d = try? Data(contentsOf: manifest), let l = try? JSONDecoder().decode([Label].self, from: d) { return l }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var rng = BenchCorpus.RNG(s: 0xACC)
+        // SIFT_ACC_SEED builds a held-out set from the same generator (to check a fix isn't tuned to these files).
+        var rng = BenchCorpus.RNG(s: ProcessInfo.processInfo.environment["SIFT_ACC_SEED"].flatMap { UInt64($0) } ?? 0xACC)
         var labels: [Label] = []
         var n = 0
         for t in templates {
@@ -261,6 +262,9 @@ public enum AccuracySet {
         var label: Label
         var name: String
         var who: Bool, date: Bool, amount: Bool, kind: Bool
+        /// The name equals the one Sift would give with every field right (sender, date, amount, kind).
+        var nameRight = false
+        var got: [String: String] = [:]
         /// Faint-sign photos: the gate let OCR run / accurate OCR read the sign.
         var gate: Bool?, signRead: Bool?
         var ms: Double
@@ -296,11 +300,39 @@ public enum AccuracySet {
         let who = a.who.map { w in let n = norm(w), v = norm(l.who); return n.count >= 4 && (n.contains(v) || v.contains(n)) } ?? false
         let date = a.date.map { f.string(from: $0) == l.date } ?? false
         let amount = value(a.amount).map { abs($0 - l.amount) < 0.01 } ?? false && (a.amount?.contains(l.currency) ?? false)
+        var truth = a
+        truth.kind = DocKind(rawValue: l.kind) ?? a.kind
+        truth.who = l.who
+        truth.date = f.date(from: l.date)
+        truth.amount = Format.money(l.amount, symbol: l.currency)
+        truth.doubts = []
+        truth.confidence = 1
+        let expected = Namer.name(for: truth, original: u, settings: Settings())
         if ProcessInfo.processInfo.environment["SIFT_ACC_DEBUG"] != nil, !(who && date && amount) {
             print("ACC", OCRStrategy.current.rawValue, l.file, l.template, l.degradation, "| who", a.who ?? "-", "want", l.who, "| date", a.date.map(f.string) ?? "-", "want", l.date,
                   "| amount", a.amount ?? "-", "want", l.currency, l.amount)
         }
-        return Outcome(label: l, name: name, who: who, date: date, amount: amount, kind: a.kind.rawValue == l.kind, gate: nil, signRead: nil, ms: ms)
+        var o = Outcome(label: l, name: name, who: who, date: date, amount: amount, kind: a.kind.rawValue == l.kind, gate: nil, signRead: nil, ms: ms)
+        o.nameRight = name == expected
+        o.got = ["who": a.who ?? "", "date": a.date.map(f.string) ?? "", "amount": a.amount ?? "", "kind": a.kind.rawValue, "name": name, "expected": expected, "text": x.text]
+        return o
+    }
+
+    /// Field and name accuracy by degradation, currency and template.
+    static func breakdown(_ outs: [Outcome]) -> String {
+        func table(_ title: String, _ key: (Outcome) -> String, _ order: [String]) -> String {
+            var t = "### \(title)\n\n| \(title.lowercased()) | files | sender | date | amount | kind | name |\n|---|---:|---:|---:|---:|---:|---:|\n"
+            for k in order + ["all"] {
+                let o = k == "all" ? outs : outs.filter { key($0) == k }
+                guard !o.isEmpty else { continue }
+                func p(_ f: (Outcome) -> Bool) -> String { String(format: "%d (%.0f%%)", o.filter(f).count, 100 * Double(o.filter(f).count) / Double(o.count)) }
+                t += "| \(k) | \(o.count) | \(p { $0.who }) | \(p { $0.date }) | \(p { $0.amount }) | \(p { $0.kind }) | \(p { $0.nameRight }) |\n"
+            }
+            return t + "\n"
+        }
+        return table("Degradation", { $0.label.degradation }, degradations)
+            + table("Currency", { $0.label.currency }, ["₹", "€", "¥", "$", "£"])
+            + table("Template", { $0.label.template }, templates)
     }
 
     public static func run(_ folder: URL, strategies: [OCRStrategy], log: (String) -> Void) async throws -> String {
@@ -337,12 +369,17 @@ public enum AccuracySet {
             report += "| \(s.rawValue) | \(same)/\(outs.count) | \(pct(\.who)) | \(pct(\.date)) | \(pct(\.amount)) | \(pct(\.kind)) | \(lost) | \(gained) | \(String(format: "%.1f", wall)) |\n"
             if s == .accurate {
                 // Accuracy of the shipped behaviour by degradation.
-                var by = "\n### Accurate OCR by degradation (what Sift reads today)\n\n| degradation | files | sender | date | amount | kind |\n|---|---:|---:|---:|---:|---:|\n"
-                for d in degradations {
-                    let o = outs.filter { $0.label.degradation == d }
-                    func p(_ k: KeyPath<Outcome, Bool>) -> String { "\(o.filter { $0[keyPath: k] }.count)" }
-                    by += "| \(d) | \(o.count) | \(p(\.who)) | \(p(\.date)) | \(p(\.amount)) | \(p(\.kind)) |\n"
+                var by = breakdown(outs)
+                if let path = ProcessInfo.processInfo.environment["SIFT_ACC_OUT"] {
+                    let rows = outs.sorted { $0.label.file < $1.label.file }.map { o -> [String: String] in
+                        var r = o.got
+                        r["file"] = o.label.file; r["template"] = o.label.template; r["degradation"] = o.label.degradation; r["currency"] = o.label.currency
+                        for (k, v) in [("whoOK", o.who), ("dateOK", o.date), ("amountOK", o.amount), ("kindOK", o.kind), ("nameOK", o.nameRight)] { r[k] = v ? "1" : "0" }
+                        return r
+                    }
+                    try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: path))
                 }
+                by = "\n" + by
                 detail = by + "\n### Names that differ from accurate\n\n| strategy | file | set | accurate | strategy |\n|---|---|---|---|---|\n"
             }
         }
