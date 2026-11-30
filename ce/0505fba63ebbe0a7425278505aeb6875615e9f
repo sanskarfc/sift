@@ -1,0 +1,14 @@
+site/.gitignore
+  h_07750f1124a05c 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "ce0505fba63ebbe0a7425278505aeb6875615e9f",
+  "prompts": {},
+  "humans": {
+    "h_07750f1124a05c": {
+      "author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
