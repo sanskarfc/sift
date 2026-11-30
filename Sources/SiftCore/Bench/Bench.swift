@@ -1,6 +1,7 @@
 import Foundation
 import Vision
 import ImageIO
+import CoreImage
 
 /// `sift bench`: a repeatable benchmark on the synthetic corpus. Needs SIFT_DATA_DIR (never the real index).
 public enum Bench {
@@ -100,6 +101,32 @@ public enum Bench {
                     try? VNImageRequestHandler(cgImage: cg, options: [:]).perform([r]); rects = r.results?.count ?? 0
                 }
                 out += "\(u.lastPathComponent)\t\(Int(ta))\t\(acc)\t\(Int(tf))\t\(fast)\t\(Int(tr))\t\(rects)\n"
+            }
+        }
+        return out
+    }
+
+    /// Gate probe (tuning): for each picture, what each candidate check sees and costs.
+    public static func gateProbe(_ urls: [URL]) -> String {
+        var out = "file\tacc2400_ms\tacc2400_text\tacc1600_ms\tacc1600_text\tacc1200_ms\tacc1200_text\trects_fast_ms\tgate\trectsBoost_ms\trectsBoost\n"
+        for u in urls {
+            autoreleasepool {
+                guard let src = CGImageSourceCreateWithURL(u as CFURL, nil),
+                      let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 2400, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return }
+                func text(_ ls: [TextLine]) -> String { ls.map(\.text).joined(separator: " ").replacingOccurrences(of: "\t", with: " ") }
+                var a = "", b = "", c = "", gate = false, boost = 0
+                let ta = ms { a = text(Extractor.ocr(cg, page: 0)) }
+                let tb = ms { b = text(Extractor.ocr(Extractor.scaled(cg, max: 1600), page: 0)) }
+                let tc = ms { c = text(Extractor.ocr(Extractor.scaled(cg, max: 1200), page: 0)) }
+                let tg = ms { gate = Extractor.mayHaveText(cg) }
+                let tr = ms {
+                    let ci = CIImage(cgImage: cg).applyingFilter("CIColorControls", parameters: ["inputContrast": 2.5])
+                    if let img = AccuracySet.ci.createCGImage(ci, from: ci.extent) {
+                        let r = VNDetectTextRectanglesRequest()
+                        try? VNImageRequestHandler(cgImage: img, options: [:]).perform([r]); boost = r.results?.count ?? 0
+                    }
+                }
+                out += "\(u.lastPathComponent)\t\(Int(ta))\t\(a.prefix(40))\t\(Int(tb))\t\(b.prefix(40))\t\(Int(tc))\t\(c.prefix(40))\t\(Int(tg))\t\(gate)\t\(Int(tr))\t\(boost)\n"
             }
         }
         return out

@@ -161,8 +161,6 @@ extension Duplicates {
         let w = autoreleasepool { () -> Set<String> in
             guard let src = CGImageSourceCreateWithURL(u as CFURL, nil),
                   let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 1600, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return [] }
-            // No text seen by the cheap detectors: accurate OCR would at most read a stray fragment (< 5 words).
-            guard Extractor.mayHaveText(cg) else { return [] }
             let text = Extractor.ocr(cg, page: 0).map(\.text).joined(separator: " ").lowercased()
             return Set(text.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 })
         }
