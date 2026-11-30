@@ -1,0 +1,23 @@
+name: Wrong or worse name
+description: Sift named or sorted a file badly
+labels: [naming]
+body:
+  - type: input
+    id: original
+    attributes: { label: Original file name, placeholder: IMG_4100.JPG }
+    validations: { required: true }
+  - type: input
+    id: proposed
+    attributes: { label: What Sift proposed (name and folder) }
+    validations: { required: true }
+  - type: input
+    id: expected
+    attributes: { label: What it should be }
+  - type: textarea
+    id: what
+    attributes:
+      label: What kind of file is it?
+      description: e.g. "electricity bill PDF from a utility", "iPhone screenshot of a chat". Please don't attach private documents.
+  - type: input
+    id: version
+    attributes: { label: Sift version, placeholder: "0.1.2 (Settings → About, or `sift status`)" }
