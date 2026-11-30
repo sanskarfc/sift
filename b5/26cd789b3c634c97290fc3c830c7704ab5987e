@@ -1,0 +1,43 @@
+README.md
+  s_ddb45590150710::t_bcd0ebdfcf0c22 23
+Sources/SiftApp/App.swift
+  s_ddb45590150710::t_8208f6e9d32943 5,41,88-89,97,99,152-184,269-272
+Sources/SiftApp/AppModel.swift
+  s_ddb45590150710::t_dbe86e8f7740ed 190,261-278,280-287,295,813-814
+Sources/SiftApp/Components.swift
+  s_ddb45590150710::t_dca89ed17239bf 300-303
+Sources/SiftApp/Debug.swift
+  s_ddb45590150710::t_96a7f832427473 9,91-100
+Sources/SiftApp/Inspector.swift
+  s_ddb45590150710::t_a8db336071c567 17-18,81,186,212
+Sources/SiftApp/Lists.swift
+  s_ddb45590150710::t_1990f2de0f6a00 20,33,156,551-553
+Sources/SiftApp/Onboarding.swift
+  s_ddb45590150710::t_47944a328f68b8 152
+Sources/SiftApp/Panels.swift
+  s_ddb45590150710::t_703e1b56aa9ae4 76-77,99
+Sources/SiftApp/Review.swift
+  s_ddb45590150710::t_985a0a532a03a6 42-43,53-55,57,74,79,87,115,120,168-206,214-215,234-237,246-248,383
+Sources/SiftApp/SettingsView.swift
+  s_ddb45590150710::t_534af1875e1b88 86-87
+Sources/SiftApp/Shell.swift
+  s_ddb45590150710::t_dfaa662c7f51fa 106-107,126,208-209,215-216,225,232-233,235,257,376
+scripts/package-app
+  s_ddb45590150710::t_e9107f653f65f6 77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "b526cd789b3c634c97290fc3c830c7704ab5987e",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
