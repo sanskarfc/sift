@@ -1,0 +1,25 @@
+CHANGELOG.md
+  s_ddb45590150710::t_8d4ead339a7fbf 6,12
+docs/perf/2026-12-01-main-thread.md
+  s_ddb45590150710::t_81dcb43eef5f27 1-46
+docs/perf/2026-12-01-ocr-accuracy.md
+  s_ddb45590150710::t_fe54a97343c14c 1-120
+docs/perf/2026-12-01-results.md
+  s_ddb45590150710::t_9d989d2bad5c6b 3-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "6badd776624e45429cb858fa52b0f0eef7045287",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
