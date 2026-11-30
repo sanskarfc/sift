@@ -34,3 +34,15 @@ final class ReadersTests: XCTestCase {
         XCTAssertTrue(x.text.contains("Quarterly Planning"), x.text)
     }
 }
+
+final class IndicTests: XCTestCase {
+    func line(_ s: String) -> TextLine { TextLine(text: s, box: .zero, page: 0) }
+
+    func testVisualOrderIsRepairedAndLogicalOrderKept() {
+        XCTAssertEqual(Indic.fixVisualOrder([line("गुप्ता िकराना"), line("शमार् इलेिक्ट्रकल्स")]).map(\.text), ["गुप्ता किराना", "शर्मा इलेक्ट्रिकल्स"])
+        XCTAssertEqual(Indic.fixVisualOrder([line("दिक्षण िबजली")]).map(\.text), ["दक्षिण बिजली"])
+        let correct = ["किराना स्टोर", "शर्मा इलेक्ट्रिकल्स", "दक्षिण बिजली वितरण", "निर्धारण वर्ष"]
+        XCTAssertEqual(Indic.fixVisualOrder(correct.map(line)).map(\.text), correct, "logical order is never touched")
+        XCTAssertEqual(Indic.fixVisualOrder([line("31 अक्ट ू बर 2026")]).map(\.text), ["31 अक्टूबर 2026"])
+    }
+}

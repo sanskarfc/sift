@@ -2,7 +2,7 @@ import Foundation
 
 // Owned by W2 (see docs/PLAN.md). Add commands here; they appear in the CLI and MCP automatically.
 extension AgentCommands {
-    public static var sorting: [AgentCommand] { [tidy, tidyApply, cleanup, cleanupApply, duplicatesCollect, folderPresets, bundleReceipts] }
+    public static var sorting: [AgentCommand] { [tidy, tidyApply, cleanup, cleanupApply, duplicatesCollect, folderPresets, bundleReceipts, ocrLanguages] }
 
     static func folderURL(_ a: [String: Any], _ key: String = "folder") throws -> URL {
         guard let p = string(a, key) ?? strings(a, "args").first else { throw AgentError("usage", "Give a folder.") }
@@ -151,6 +151,14 @@ extension AgentCommands {
             let kinds = Set((list(a, "kinds") ?? []).compactMap(DocKind.init(rawValue:)))
             let docs = await readDocuments(in: folder, settings: Settings.load())
             return try await ReceiptBundler.bundle(docs, period: period, into: folder, kinds: kinds.isEmpty ? ReceiptBundler.defaultKinds : kinds)
+        }
+    }
+
+    static var ocrLanguages: AgentCommand {
+        AgentCommand(name: "ocr-languages", summary: "Languages Sift can read: OCR languages this Mac supports (asked at run time) and text-layer languages.",
+                     mutates: false) { _ in
+            struct R: Encodable { let ocr: [String]; let text_layer: [String]; let devanagari_ocr: Bool }
+            return R(ocr: Lexicon.ocrLanguages(), text_layer: Lexicon.languages, devanagari_ocr: Lexicon.hasDevanagariOCR)
         }
     }
 }

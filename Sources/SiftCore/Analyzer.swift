@@ -9,7 +9,10 @@ public enum Analyzer {
 
     struct Signal { let kind: DocKind; let phrases: [String]; let weight: Double }
 
-    static let signals: [Signal] = [
+    /// English signals plus the other languages' phrases for each kind.
+    static let signals: [Signal] = englishSignals.map { Signal(kind: $0.kind, phrases: $0.phrases + (Lexicon.kindPhrases[$0.kind] ?? []), weight: $0.weight) }
+
+    static let englishSignals: [Signal] = [
         Signal(kind: .invoice, phrases: ["invoice no", "invoice number", "invoice #", "invoice date", "bill to", "billed to", "amount due", "tax invoice", "due date", "invoice"], weight: 1),
         Signal(kind: .receipt, phrases: ["receipt", "thank you for your purchase", "thank you for shopping", "cash", "change due", "subtotal", "sub total", "payment method", "order total", "you paid", "visa ****", "transaction id", "your order", "visit again", "cgst", "sgst", "qty"], weight: 0.8),
         Signal(kind: .bill, phrases: ["billing period", "bill date", "bill no", "consumer no", "electricity", "water bill", "gas bill", "broadband", "mobile bill", "previous balance", "units consumed", "bill amount", "total amount payable", "pay before"], weight: 1),
@@ -26,7 +29,9 @@ public enum Analyzer {
         Signal(kind: .report, phrases: ["abstract", "introduction", "conclusion", "executive summary", "table of contents", "references", "methodology"], weight: 0.6),
     ]
 
-    static let titleWords: [DocKind: [String]] = [
+    static let titleWords: [DocKind: [String]] = englishTitleWords.merging(Lexicon.titleWords) { $0 + $1 }
+
+    static let englishTitleWords: [DocKind: [String]] = [
         .invoice: ["invoice", "tax invoice"], .receipt: ["receipt", "cash memo"], .bill: ["bill", "electricity bill"],
         .statement: ["statement"], .payslip: ["payslip", "pay slip", "salary slip"], .boardingPass: ["boarding pass"],
         .ticket: ["ticket", "e-ticket"], .booking: ["booking confirmation", "reservation"], .itinerary: ["itinerary"],
@@ -338,9 +343,9 @@ public enum Analyzer {
 
     // MARK: Who
 
-    static let legalSuffixes = ["inc", "llc", "ltd", "limited", "llp", "gmbh", "pvt", "private", "corp", "co", "plc", "s.a", "sa", "ag", "bv", "pte"]
+    static let legalSuffixes = ["inc", "llc", "ltd", "limited", "llp", "gmbh", "pvt", "private", "corp", "co", "plc", "s.a", "sa", "ag", "bv", "pte", "s.l", "sl", "sarl", "sas", "kg", "e.k", "株式会社", "有限会社", "प्रा", "लि"]
     static let orgWords = ["airways", "airlines", "air", "bank", "telecom", "hotels", "hotel", "resorts", "railways", "rail", "services", "technologies", "store", "mart", "market", "foods", "cafe", "restaurant", "pharmacy", "insurance", "energy", "power", "broadband", "studio", "labs", "university", "school", "college", "hospital", "clinic", "basket"]
-    static let notWho = ["invoice", "receipt", "bill to", "billed to", "ship to", "date", "total", "amount", "tax", "statement", "page", "description", "qty", "quantity", "rate", "price", "payment", "due", "paid", "subtotal", "sub total", "number", "no.", "address", "phone", "email", "www", "http", "attn", "dear", "boarding", "ticket", "booking", "flight", "seat", "gate", "order", "thank", "customer", "account", "summary", "details", "welcome", "hello", "home", "search", "menu", "sign in", "log in", "settings", "passenger", "e-ticket", "admit", "fresh", "on time", "departure", "arrival", "offer letter", "letter"]
+    static let notWho = Lexicon.notWho + ["invoice", "receipt", "bill to", "billed to", "ship to", "date", "total", "amount", "tax", "statement", "page", "description", "qty", "quantity", "rate", "price", "payment", "due", "paid", "subtotal", "sub total", "number", "no.", "address", "phone", "email", "www", "http", "attn", "dear", "boarding", "ticket", "booking", "flight", "seat", "gate", "order", "thank", "customer", "account", "summary", "details", "welcome", "hello", "home", "search", "menu", "sign in", "log in", "settings", "passenger", "e-ticket", "admit", "fresh", "on time", "departure", "arrival", "offer letter", "letter"]
 
     struct WhoHit { let text: String; let raw: String; let line: TextLine; let score: Double; let why: String }
 
@@ -370,7 +375,7 @@ public enum Analyzer {
                 let words = l.split(separator: " ").map { String($0).trimmingCharacters(in: .punctuationCharacters) }
                 var s = 0.0
                 var why = "position"
-                if words.contains(where: { legalSuffixes.contains($0) }) { s += 3.5; why = "legal" }
+                if words.contains(where: { legalSuffixes.contains($0) }) || t.contains("株式会社") || t.contains("有限会社") { s += 3.5; why = "legal" }
                 else if words.contains(where: { orgWords.contains($0) }) { s += 2.5; why = "org" }
                 if orgs.contains(where: { t.localizedCaseInsensitiveContains($0) && $0.count > 2 }) { s += 2; if why == "position" { why = "ner" } }
                 if i < 3 { s += 2 - Double(i) * 0.5 }
@@ -474,7 +479,7 @@ public enum Analyzer {
                 if Parse.amount(in: t) != nil || !Parse.dates(in: t).isEmpty { continue }
                 if t.filter(\.isNumber).count > t.count / 3 && !low.hasPrefix("form ") { continue }
                 if low.hasPrefix("http") || t.contains("@") || low.hasPrefix("dear") { continue }
-                if ["invoice", "receipt", "tax invoice", "bill", "statement", "e-ticket", "ticket", "boarding pass"].contains(low) { continue }
+                if ["invoice", "receipt", "tax invoice", "bill", "statement", "e-ticket", "ticket", "boarding pass"].contains(low) || Lexicon.titleWords.values.contains(where: { $0.contains(low) }) { continue }
                 if !kindWord.isEmpty, low == kindWord { continue }
                 t = Format.cleanName(t)
                 let words = t.split(separator: " ").count
@@ -492,7 +497,9 @@ public enum Analyzer {
 
     // MARK: Amount
 
-    static let totalLabels: [(String, Double)] = [
+    static let totalLabels: [(String, Double)] = Lexicon.totalLabels.filter { $0.0.count > 4 } + englishTotalLabels + Lexicon.totalLabels.filter { $0.0.count <= 4 }
+
+    static let englishTotalLabels: [(String, Double)] = [
         ("grand total", 10), ("total amount payable", 10), ("total amount", 9), ("amount paid", 8.5), ("total paid", 8.5), ("you paid", 8.5),
         ("net pay", 9), ("net salary", 9), ("total due", 8), ("balance due", 7.5), ("amount due", 7), ("amount payable", 8), ("total", 7.5),
         ("fare", 5), ("ticket price", 6), ("amount", 4), ("price", 3), ("paid", 3),
@@ -544,7 +551,9 @@ public enum Analyzer {
 
     // MARK: Date
 
-    static let dateLabels: [(String, Double)] = [
+    static let dateLabels: [(String, Double)] = Lexicon.dateLabels.filter { $0.1 > 4 } + englishDateLabels + Lexicon.dateLabels.filter { $0.1 <= 4 }
+
+    static let englishDateLabels: [(String, Double)] = [
         ("invoice date", 6), ("issued", 6), ("date of issue", 6), ("bill date", 6), ("statement date", 6), ("pay date", 5), ("dated", 5),
         ("travel date", 7), ("date of journey", 7), ("departure", 6), ("departs", 6), ("check-in", 6), ("check in", 6), ("show date", 7), ("event date", 7),
         ("start date", 4), ("date", 4), ("due", -2), ("pay before", -3), ("valid until", -3), ("expires", -3), ("generated", -1), ("printed", -1), ("billing period", -1),

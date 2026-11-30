@@ -93,6 +93,7 @@ public enum Extractor {
             }
             if total > textLimit { break }
         }
+        x.lines = Indic.fixVisualOrder(x.lines)
         // Scanned PDF: no text layer — render and OCR the first page.
         if !x.hasText, let page = doc.page(at: 0) {
             let img = page.thumbnail(of: CGSize(width: 1800, height: 1800), for: .mediaBox)
@@ -155,6 +156,8 @@ public enum Extractor {
         req.recognitionLevel = .accurate
         req.usesLanguageCorrection = true
         req.automaticallyDetectsLanguage = true
+        // Devanagari once macOS can read it: ask for it alongside English (checked at run time).
+        if let indic = indicOCR { req.recognitionLanguages = indic }
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         try? handler.perform([req])
         let obs = (req.results ?? []).compactMap { o -> TextLine? in
@@ -164,6 +167,12 @@ public enum Extractor {
         }
         return mergeRows(obs)
     }
+
+    static let indicOCR: [String]? = {
+        let langs = Lexicon.ocrLanguages()
+        let indic = langs.filter { $0.hasPrefix("hi") || $0.hasPrefix("mr") }
+        return indic.isEmpty ? nil : ["en-US"] + indic
+    }()
 
     static let moneyLabels = ["total", "price", "amount", "fare", "paid", "payable", "due", "net pay"]
 
