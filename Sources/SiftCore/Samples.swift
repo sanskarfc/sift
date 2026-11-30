@@ -44,7 +44,7 @@ public enum Samples {
             .init("Indus Airways", 64, bold: true, y: 120),
             .init("BOARDING PASS", 40, y: 210),
             .init("BOM  →  DEL", 88, bold: true, y: 330),
-            .init("Passenger   SHARMA/SANSKAR", 36, y: 520),
+            .init("Passenger   MEHTA/AARAV", 36, y: 520),
             .init("Flight   IA 442", 36, y: 590),
             .init("Date   16 Nov 2026", 36, y: 660),
             .init("Boarding time   06:10", 36, y: 730),
@@ -89,7 +89,7 @@ public enum Samples {
         try """
         Offer Letter
 
-        Dear Sanskar,
+        Dear Aarav,
         We are delighted to offer you the position of Product Designer at Lumen Studio LLP.
         Your start date will be 05 Jan 2027.
         Kind regards,

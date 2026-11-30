@@ -10,7 +10,7 @@ final class AccuracyTests: XCTestCase {
     static let cases: [Case] = [
         Case(file: "payslip_oct.pdf", lines: [
             L("LUMEN STUDIO LLP", 18, bold: true, y: 50), L("Payslip for the month of October 2026", 12, y: 80),
-            L("Employee: Sanskar Sharma", 10, y: 110), L("Pay date: 31 Oct 2026", 10, y: 126),
+            L("Employee: Aarav Mehta", 10, y: 110), L("Pay date: 31 Oct 2026", 10, y: 126),
             L("Basic salary", 11, y: 170), L("₹1,20,000.00", 11, x: 420, y: 170),
             L("Deductions", 11, y: 192), L("₹14,400.00", 11, x: 420, y: 192),
             L("Net pay", 12, bold: true, y: 230), L("₹1,05,600.00", 12, bold: true, x: 420, y: 230),
@@ -34,7 +34,7 @@ final class AccuracyTests: XCTestCase {
             L("2. Governing law. This agreement is governed by the laws of India.", 10, y: 160),
         ], name: "Orbit Analytics Master Services Agreement 2026-09-01.pdf", category: "Work", image: false),
         Case(file: "receipt-1029.pdf", lines: [
-            L("ZipRide", 20, bold: true, y: 50), L("Receipt", 14, y: 80), L("Thanks for riding, Sanskar", 10, y: 110),
+            L("ZipRide", 20, bold: true, y: 50), L("Receipt", 14, y: 80), L("Thanks for riding, Aarav", 10, y: 110),
             L("Trip on 03 Nov 2026", 10, y: 126), L("Fare", 11, y: 170), L("$13.40", 11, x: 420, y: 170),
             L("Booking fee", 11, y: 190), L("$1.80", 11, x: 420, y: 190), L("Total", 12, bold: true, y: 220), L("$15.20", 12, bold: true, x: 420, y: 220),
             L("Paid with Visa ****4417", 10, y: 250),
@@ -45,7 +45,7 @@ final class AccuracyTests: XCTestCase {
         Case(file: "scan0001.pdf", lines: [
             L("Indus Airways", 20, bold: true, y: 50), L("E-Ticket / Itinerary Receipt", 14, y: 80),
             L("PNR: K7XQ2M", 10, y: 110), L("DEL → NRT   IA 7  Departure 16 Nov 2026 22:40", 11, y: 140),
-            L("Passenger: SHARMA/SANSKAR", 10, y: 160), L("Total fare", 12, bold: true, y: 200), L("₹48,250", 12, bold: true, x: 420, y: 200),
+            L("Passenger: MEHTA/AARAV", 10, y: 160), L("Total fare", 12, bold: true, y: 200), L("₹48,250", 12, bold: true, x: 420, y: 200),
         ], name: "Indus Airways Ticket DEL-NRT 2026-11-16 ₹48,250.pdf", category: "Travel", image: false),
         Case(file: "CV-2026.pdf", lines: [
             L("Rohan Mehta", 22, bold: true, y: 50), L("Product Designer · Mumbai · linkedin.com/in/rohanmehta", 10, y: 82),
