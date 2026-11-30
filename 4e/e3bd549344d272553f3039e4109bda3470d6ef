@@ -1,0 +1,23 @@
+Sources/SiftCore/Commands+Sorting.swift
+  s_ddb45590150710::t_410896df6fdb4e 5,164-206
+Sources/SiftCore/Rules.swift
+  s_ddb45590150710::t_5e48b78e7644b6 38-44,51-69,71-89,102-105,154,210-406
+Tests/SiftCoreTests/Sorting/RuleParserTests.swift
+  s_ddb45590150710::t_c5317c24ede979 1-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "4ee3bd549344d272553f3039e4109bda3470d6ef",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
