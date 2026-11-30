@@ -1,0 +1,43 @@
+Sources/SiftCore/Analyzer.swift
+  s_ddb45590150710::t_4ff02b01871999 18,126,303,311-338,440
+Sources/SiftCore/Commands+Sorting.swift
+  s_ddb45590150710::t_5225b4454872c5 5,113-155
+Sources/SiftCore/Grouping/FinancialYear.swift
+  s_ddb45590150710::t_35c1892c4926cf 1-49
+Sources/SiftCore/Grouping/Grouping.swift
+  s_ddb45590150710::t_20fdd1ca4772fc 1-91
+Sources/SiftCore/Grouping/ReceiptBundle.swift
+  s_ddb45590150710::t_fd012088c142bc 1-82
+Sources/SiftCore/Models.swift
+  s_ddb45590150710::t_0476c6f2325fbe 134-137,161,187-188
+Sources/SiftCore/Namer.swift
+  s_ddb45590150710::t_01592ae2b67ec5 74,138,142-143
+Sources/SiftCore/Parse.swift
+  s_ddb45590150710::t_44782aa7be66a1 87-114
+Sources/SiftCore/Readers/Zip.swift
+  s_ddb45590150710::t_88dfa1b6ebff75 1-146
+Sources/SiftCore/Scanner.swift
+  s_ddb45590150710::t_36006c32483064 127-130
+Sources/SiftCore/Settings+Sorting.swift
+  s_ddb45590150710::t_0139d3dab564e7 9-19,23-25,32-37
+Tests/SiftCoreTests/AccuracyTests.swift
+  s_ddb45590150710::t_be57ee3d163b63 28,49,60-70
+Tests/SiftCoreTests/Sorting/GroupingTests.swift
+  s_ddb45590150710::t_6323eec6a8a87c 1-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "5b9035e919a47aab9cc754b97506255b4706af0e",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
