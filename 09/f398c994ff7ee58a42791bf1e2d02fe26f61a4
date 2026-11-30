@@ -1,0 +1,31 @@
+Sources/SiftApp/AppModel.swift
+  s_ddb45590150710::t_9687320783cd1c 122-124,126-137,139-141,237,327,330-344,346-360,363,381-396,551,924-941
+  s_ddb45590150710::t_ad11893622fe93 942
+Sources/SiftApp/Components.swift
+  s_ddb45590150710::t_942ba4f8278a3b 43-46,48-54
+Sources/SiftApp/CommandBar/CommandBar.swift
+  s_ddb45590150710::t_ff36b99de74788 331
+Sources/SiftApp/main.swift
+  s_ddb45590150710::t_1fe90712178300 2,5,17
+Sources/SiftApp/App.swift
+  s_ddb45590150710::t_3d3a9b75601d52 48,54-69,78-82
+  s_ddb45590150710::t_52b3c38f86cf3d 83-84
+Sources/SiftApp/Debug.swift
+  s_ddb45590150710::t_0aeb69b43eb4be 18-22,28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "09f398c994ff7ee58a42791bf1e2d02fe26f61a4",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
