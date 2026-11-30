@@ -418,7 +418,7 @@ struct DuplicatesView: View {
     @EnvironmentObject private var model: AppModel
     @State private var focused: String?
     /// Where the extras go this time; starts from Settings › Folders.
-    @State private var toTrash = AppModel.shared.prefs.engine.duplicatesToTrash
+    @State private var toTrash = AppModel.shared.settings.sorting.duplicatesAction == "trash"
 
     var body: some View {
         Group {

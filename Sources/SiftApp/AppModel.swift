@@ -138,8 +138,6 @@ struct Prefs: Codable {
     var hotKeyCode: UInt32 = 1
     var hotKeyMods: UInt32 = 0x1000 | 0x0800
     var hotKeyLabel: [String] = ["⌃", "⌥", "S"]
-    /// Settings the 0.2.0 engines own, until their own fields land (see EngineProtocols.swift).
-    var engine = EngineSettings()
     var askHistory: [AskAnswer] = []
     /// Files the user said "Not This" to in Cleanup.
     var cleanupHidden: [String] = []
@@ -153,7 +151,6 @@ struct Prefs: Codable {
         hotKeyCode = try c.decodeIfPresent(UInt32.self, forKey: .hotKeyCode) ?? hotKeyCode
         hotKeyMods = try c.decodeIfPresent(UInt32.self, forKey: .hotKeyMods) ?? hotKeyMods
         hotKeyLabel = try c.decodeIfPresent([String].self, forKey: .hotKeyLabel) ?? hotKeyLabel
-        engine = (try? c.decodeIfPresent(EngineSettings.self, forKey: .engine)) ?? engine
         askHistory = (try? c.decodeIfPresent([AskAnswer].self, forKey: .askHistory)) ?? []
         cleanupHidden = (try? c.decodeIfPresent([String].self, forKey: .cleanupHidden)) ?? []
     }
@@ -174,7 +171,7 @@ final class AppModel: ObservableObject {
     static let shared = AppModel()
 
     @Published var settings: Settings { didSet { if settings != oldValue { settings.save(); settingsChanged(oldValue) } } }
-    @Published var prefs: Prefs { didSet { prefs.save(); if prefs.engine != oldValue.engine { EngineHub.sync(prefs.engine, into: &settings) } } }
+    @Published var prefs: Prefs { didSet { prefs.save() } }
     @Published var pane: Pane = .inbox
     @Published var scans: [FolderScan] = []
     @Published var selection: URL?
@@ -218,6 +215,8 @@ final class AppModel: ObservableObject {
     private init() {
         settings = Settings.load()
         prefs = Prefs.load()
+        // 0.1's sound switch is now W3's, which also honours Focus.
+        if settings.playSound { settings.system.sounds = true; settings.playSound = false }
         scans = folders.map { FolderScan(folder: $0) }
         TextSize.shared.scale = settings.appearance.textSize
         if let first = folders.first { pane = .folder(first) }
@@ -270,6 +269,7 @@ final class AppModel: ObservableObject {
     private func settingsChanged(_ old: Settings) {
         if old.autoSort != settings.autoSort || old.watchedFolders != settings.watchedFolders { restartWatcher() }
         if old.appearance.textSize != settings.appearance.textSize { TextSize.shared.scale = settings.appearance.textSize }
+        if old.watchedFolders != settings.watchedFolders, settings.intelligence.crawlFolders { EngineHub.start(model: self) }
     }
 
     var autoSortSubtitle: String {
@@ -484,7 +484,7 @@ final class AppModel: ObservableObject {
             }
             scan.snapshot.removeAll { failed.contains($0.url) }
             if Theme.Motion.reduced == false { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default) }
-            if settings.playSound { NSSound(named: "Glass")?.play() }
+            SystemHooks.play(.filed)
             withAnimation(Theme.Motion.glide) {
                 scan.items.removeAll { moved.contains($0.url) }
                 for i in scan.items.indices where failed.contains(scan.items[i].url) { scan.items[i].failure = "Could not be moved" }
@@ -541,6 +541,12 @@ final class AppModel: ObservableObject {
         Task {
             guard let b = history.first(where: { $0.id == id }) else { return }
             _ = await Library.shared.undo(batch: id)
+            // What came back is found where it is again (a Tidy undo brings whole folders back).
+            for m in b.moves where !m.undone && !m.toTrash && m.effectiveKind == .move && FileManager.default.fileExists(atPath: m.from.path) {
+                var dir: ObjCBool = false
+                await SearchIndex.shared.moved(from: m.to, to: m.from)
+                if FileManager.default.fileExists(atPath: m.from.path, isDirectory: &dir), dir.boolValue { await SearchIndex.shared.moved(folder: m.to, to: m.from) }
+            }
             await refreshAll()
             for s in scans where s.result?.batchID == id {
                 // Bring the rows back as they were and fly their thumbnails home; no need to read again.
@@ -559,7 +565,7 @@ final class AppModel: ObservableObject {
             if b.origin == .cleanup, CleanupState.shared.phase == .ready { CleanupState.shared.look() }
             if b.origin == .tidy, TidyState.shared.phase == .ready || TidyState.shared.phase == .done { TidyState.shared.result = nil; TidyState.shared.phase = .idle; TidyState.shared.look() }
             if announce {
-                Toasts.shared.show(.init(url: b.moves.first?.from, line1: "Put back", line2: b.moves.count == 1 ? b.moves[0].from.lastPathComponent : countText(b.moves.count, "file"), duration: 2))
+                SystemHooks.notify(.init(url: b.moves.first?.from, line1: "Put back", line2: b.moves.count == 1 ? b.moves[0].from.lastPathComponent : countText(b.moves.count, "file"), duration: 2), sound: .undo)
             }
             NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                                  userInfo: [.announcement: "\(countText(b.moves.count, "file")) put back", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
@@ -617,10 +623,10 @@ final class AppModel: ObservableObject {
                 s.refreshCount(settings: settings)
             }
             if !query.isEmpty { runSearch(query) }
-            if let newest = history.first, newest.id != before, newest.origin == .cli, !newest.isUndone {
+            if let newest = history.first, newest.id != before, [.cli, .agent, .shortcut].contains(newest.origin), !newest.isUndone {
                 let id = newest.id
-                Toasts.shared.show(.init(url: newest.moves.first?.to, line1: "An agent sorted \(countText(newest.moves.count, "file"))",
-                                         line2: newest.categoryCounts.map { "\($0.0) \($0.1)" }.joined(separator: " · "), button: "Undo") { AppModel.shared.undo(batch: id, announce: true) })
+                SystemHooks.notify(.init(url: newest.moves.first?.to, line1: "An agent sorted \(countText(newest.moves.count, "file"))",
+                                         line2: newest.categoryCounts.map { "\($0.0) \($0.1)" }.joined(separator: " · "), button: "Undo") { AppModel.shared.undo(batch: id, announce: true) }, sound: .filed)
             }
         }
     }
@@ -718,9 +724,9 @@ final class AppModel: ObservableObject {
         await refreshInbox()
         await refreshAll()
         if result.batch == nil, let p = result.held.first {
-            Toasts.shared.show(.init(url: p.source, line1: p.originalName, line2: "Sift is not sure about this one", button: "Review") {
+            SystemHooks.notify(.init(url: p.source, line1: p.originalName, line2: "Sift is not sure about this one", button: "Review") {
                 AppDelegate.shared.showMain(); AppModel.shared.pane = .inbox; AppModel.shared.selection = p.source; AppModel.shared.inspectorOpen = true
-            })
+            }, sound: .held)
         }
         guard let batch = result.batch else { return }
         for m in batch.moves { watcher?.ignore(m.to) }
@@ -732,10 +738,10 @@ final class AppModel: ObservableObject {
         let total = counts.values.reduce(0, +)
         let undoAll: () -> Void = { for id in ids { AppModel.shared.undo(batch: id, announce: id == ids.first) } }
         if total == 1, let m = batch.moves.first {
-            Toasts.shared.show(.init(url: m.to, line1: (m.to.lastPathComponent as NSString).deletingPathExtension, line2: "Filed in \(m.category)", button: "Undo", action: undoAll))
+            SystemHooks.notify(.init(url: m.to, line1: (m.to.lastPathComponent as NSString).deletingPathExtension, line2: "Filed in \(m.category)", button: "Undo", action: undoAll), sound: .filed)
         } else {
             let line = counts.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: " · ")
-            Toasts.shared.show(.init(url: batch.moves.first?.to, line1: "\(total) new files sorted", line2: line, button: "Undo", action: undoAll))
+            SystemHooks.notify(.init(url: batch.moves.first?.to, line1: "\(total) new files sorted", line2: line, button: "Undo", action: undoAll), sound: .filed)
         }
     }
 
@@ -763,7 +769,7 @@ final class AppModel: ObservableObject {
             }
             let actionable = items.filter(\.isActionable)
             guard !actionable.isEmpty else {
-                Toasts.shared.show(.init(url: files.first, line1: "Sift left these alone", line2: "They already have clear names."))
+                SystemHooks.notify(.init(url: files.first, line1: "Sift left these alone", line2: "They already have clear names."))
                 return
             }
             if !hadFolder, actionable.count <= 5, actionable.allSatisfy({ $0.band == .sure }) {
@@ -782,15 +788,15 @@ final class AppModel: ObservableObject {
         await refreshHistory()
         for sc in scans { sc.refreshCount(settings: settings) }
         guard let batch, let first = batch.moves.first else {
-            if let f = failures.first { Toasts.shared.show(.init(url: f.0.source, line1: f.0.originalName, line2: "Could not be moved. \(Self.friendly(f.1)).")) }
+            if let f = failures.first { SystemHooks.notify(.init(url: f.0.source, line1: f.0.originalName, line2: "Could not be moved. \(Self.friendly(f.1)).")) }
             return
         }
         let id = batch.id
         let n = batch.moves.count
-        Toasts.shared.show(.init(url: first.to,
+        SystemHooks.notify(.init(url: first.to,
                                  line1: n == 1 ? (first.to.lastPathComponent as NSString).deletingPathExtension : "\(n) files \(sort ? "sorted" : "renamed")",
                                  line2: n == 1 ? (sort ? "Filed in \(first.category)" : "Renamed") : first.to.lastPathComponent,
-                                 button: "Undo") { AppModel.shared.undo(batch: id, announce: true) })
+                                 button: "Undo") { AppModel.shared.undo(batch: id, announce: true) }, sound: .filed)
     }
 
     // MARK: Duplicates

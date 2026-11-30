@@ -72,7 +72,7 @@ protocol AskEngine: Sendable {
     func indexedCount() async -> Int
 }
 
-// MARK: - Cleanup (W2: `Cleanup.find`, `Cleanup.apply`)
+// MARK: - Cleanup (W2: `Cleanup.report`, `Cleanup.apply`)
 
 enum CleanupSection: String, CaseIterable, Sendable, Codable { case installers, screenshots, unopened, largest, similarPhotos }
 
@@ -140,7 +140,7 @@ struct RuleCondition: Hashable, Sendable {
 
 struct ParsedRule: Hashable, Sendable {
     var rule: Rule
-    /// Further conditions joined with "and" (`Rule.also` once W2 lands it).
+    /// Further conditions joined with "and" (saved as `Rule.also`).
     var also: [RuleCondition] = []
     var modelAssisted = false
 }
@@ -155,7 +155,7 @@ enum RuleParse: Hashable, Sendable {
 protocol RuleParsing: Sendable {
     var isAvailable: Bool { get }
     func parse(_ sentence: String, settings: Settings) async -> RuleParse
-    /// The rule to store. With W2's engine this carries the `also` conditions.
+    /// The rule to store, carrying the `also` conditions.
     func rule(from parsed: ParsedRule) -> Rule
     func matchCount(_ parsed: ParsedRule, in files: [IndexedFile]) -> Int
 }
@@ -193,7 +193,7 @@ protocol IndexPrivacy: Sendable {
     func setCrawlPaused(_ paused: Bool) async
 }
 
-// MARK: - Receipt bundles (W2: `Bundles.plan`, `Bundles.create`)
+// MARK: - Receipt bundles (W2: `ReceiptBundler.rows`, `ReceiptBundler.bundle`)
 
 enum BundlePeriod: Hashable, Sendable {
     case month(year: Int, month: Int)
@@ -203,6 +203,11 @@ enum BundlePeriod: Hashable, Sendable {
 struct BundlePlan: Hashable, Sendable {
     /// "Receipts 2026-11.zip"
     var name: String
+    /// "2026-11" or "2026".
+    var period: String
+    /// Where the receipts were looked for.
+    var source: URL
+    /// Where the ZIP goes.
     var folder: URL
     var files: [URL]
     /// One per currency.
@@ -216,7 +221,7 @@ protocol BundleEngine: Sendable {
     func create(_ plan: BundlePlan) async throws -> (zip: URL, batch: UUID?)
 }
 
-// MARK: - Bulk actions (W2: needs `Library.move(_:origin:)` for moves between folders)
+// MARK: - Bulk actions (W2: `Library.apply`, `Library.perform` for moves between folders)
 
 enum BulkAction: Hashable, Sendable {
     case siftNames
@@ -256,6 +261,8 @@ protocol SystemHooksProtocol: Sendable {
     func backgroundStatus() async -> BackgroundStatus
     /// Installs or removes the LaunchAgent (`sift agent install|uninstall`).
     func setBackgroundSorting(_ on: Bool) async -> BackgroundStatus
+    /// Asks once for Focus status access, so "Stay quiet during a Focus" can tell when a Focus is on.
+    func requestFocusAccess() async -> Bool
     func play(_ sound: SiftSound)
 }
 
@@ -266,39 +273,4 @@ protocol SortingExtras: Sendable {
     var iCloudDownloads: URL? { get }
     /// 1–12, from the region (IN and UK April, AU July, US January).
     var regionalFinancialYearStart: Int { get }
-}
-
-// MARK: - Settings these features need
-
-/// Settings that belong in `Settings.intelligence / sorting / system` (owned by W1, W2, W3). Held in the app's
-/// own preferences until those fields land; `EngineHub.sync` is where they are handed to the engine.
-struct EngineSettings: Codable, Hashable {
-    // → Settings.sorting (W2)
-    var financialYearStart = 0            // 0 = follow the region
-    var taxByFinancialYear = true
-    var financialYearForAllFinance = false
-    var duplicatesToTrash = false         // false = a Duplicates folder beside them
-    var cleanupUnopenedMonths = 6
-    // → Settings.system (W3)
-    var backgroundSorting = false
-    var quietInFocus = true
-    var sounds = "off"                    // off, filed, all
-    // → Settings.intelligence (W1)
-    var agentIndexAccess = true
-    var crawl = false
-
-    init() {}
-    init(from d: Decoder) throws {
-        let c = try d.container(keyedBy: CodingKeys.self)
-        financialYearStart = try c.decodeIfPresent(Int.self, forKey: .financialYearStart) ?? 0
-        taxByFinancialYear = try c.decodeIfPresent(Bool.self, forKey: .taxByFinancialYear) ?? true
-        financialYearForAllFinance = try c.decodeIfPresent(Bool.self, forKey: .financialYearForAllFinance) ?? false
-        duplicatesToTrash = try c.decodeIfPresent(Bool.self, forKey: .duplicatesToTrash) ?? false
-        cleanupUnopenedMonths = try c.decodeIfPresent(Int.self, forKey: .cleanupUnopenedMonths) ?? 6
-        backgroundSorting = try c.decodeIfPresent(Bool.self, forKey: .backgroundSorting) ?? false
-        quietInFocus = try c.decodeIfPresent(Bool.self, forKey: .quietInFocus) ?? true
-        sounds = try c.decodeIfPresent(String.self, forKey: .sounds) ?? "off"
-        agentIndexAccess = try c.decodeIfPresent(Bool.self, forKey: .agentIndexAccess) ?? true
-        crawl = try c.decodeIfPresent(Bool.self, forKey: .crawl) ?? false
-    }
 }

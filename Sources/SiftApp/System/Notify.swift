@@ -9,18 +9,24 @@ enum DropSound { case filed, held, undo }
 extension SystemHooks {
     /// The one way app code tells the user something happened (PLAN §3: W3 owns notifications and sounds).
     /// Focus on (and "quiet under Focus" on): no toast, no sound, one passive notification that macOS files
-    /// under the Focus rules. Focus status unknown or not allowed: toast without sound. Otherwise toast + sound.
+    /// under the Focus rules. Otherwise the toast, and the sound when sounds are on (see `play`).
     static func notify(_ toast: ToastContent, sound: DropSound? = nil) {
         let s = settings
-        switch Focus.shared.state {
-        case .on where s.system.quietUnderFocus:
+        if Focus.shared.state == .on, s.system.quietUnderFocus {
             Notifier.post(title: toast.line1, body: toast.line2)
-        case .unknown:
-            present(toast)
-        case .on, .off:
-            present(toast)
-            if let sound, s.system.sounds { Sounds.shared.play(sound, volume: s.system.soundVolume) }
+            return
         }
+        present(toast)
+        if let sound { play(sound) }
+    }
+
+    /// A sound on its own (a sort finished in the window, a Listen button). Off unless sounds are on; never during
+    /// a Focus when "quiet under Focus" is on, nor when Focus can't be read and quiet mode wants to know.
+    static func play(_ sound: DropSound) {
+        let s = settings
+        guard s.system.sounds else { return }
+        if s.system.quietUnderFocus, Focus.shared.state != .off { return }
+        Sounds.shared.play(sound, volume: s.system.soundVolume)
     }
 
     /// Settings as the current process sees them: the app's live copy, or the file for the agent.

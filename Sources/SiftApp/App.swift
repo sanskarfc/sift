@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         HotKey.register(code: model.prefs.hotKeyCode, mods: model.prefs.hotKeyMods)
         Debug.start()
         SystemHooks.start(model: model)
+        EngineHub.start(model: model)
         if !model.prefs.onboarded {
             showOnboarding()
         } else if ProcessInfo.processInfo.environment["SIFT_BACKGROUND"] == nil {

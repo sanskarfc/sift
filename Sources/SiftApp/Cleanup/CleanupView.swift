@@ -68,7 +68,7 @@ struct CleanupResult: Equatable {
         guard phase != .looking, phase != .working, !m.folders.isEmpty else { return }
         result = nil
         withAnimation(Theme.Motion.fade) { phase = .looking }
-        let hidden = Set(m.prefs.cleanupHidden), months = m.prefs.engine.cleanupUnopenedMonths, folders = m.folders
+        let hidden = Set(m.prefs.cleanupHidden), months = m.settings.sorting.unopenedMonths, folders = m.folders
         Task {
             do {
                 let found = try await EngineHub.cleanup.find(in: folders, unopenedMonths: months).filter { !hidden.contains($0.url.path) }
@@ -272,11 +272,11 @@ struct CleanupView: View {
             if s == .unopened {
                 Menu {
                     ForEach([3, 6, 12], id: \.self) { m in
-                        Button(L("%d months", m)) { model.prefs.engine.cleanupUnopenedMonths = m; state.look() }
+                        Button(L("%d months", m)) { model.settings.sorting.unopenedMonths = m; state.look() }
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(L("Not opened in %d months", model.prefs.engine.cleanupUnopenedMonths)).labelStyle()
+                        Text(L("Not opened in %d months", model.settings.sorting.unopenedMonths)).labelStyle()
                         Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())

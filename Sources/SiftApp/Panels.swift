@@ -229,7 +229,8 @@ final class Toasts: ObservableObject {
     private var hideTask: Task<Void, Never>?
 
     func show(_ content: ToastContent) {
-        guard AppModel.shared.settings.showNotchToast else { return }
+        // SystemHooks.settings, not AppModel.shared: in agent mode touching AppModel would start a second model and watcher.
+        guard SystemHooks.settings.showNotchToast else { return }
         guard let screen = NSScreen.screens.first else { return }
         // Never draw over a full-screen app. The menu bar dot and the popover still show what happened.
         guard !Self.fullScreenAppIsFrontmost(on: screen) else { return }

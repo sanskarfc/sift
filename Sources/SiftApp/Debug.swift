@@ -34,6 +34,36 @@ enum Debug {
         }
     }
 
+    /// Writes what the 0.2.0 panes hold to <SIFT_DEBUG>.state, so a script can check them without a screenshot.
+    static func dump() {
+        let m = AppModel.shared
+        var out: [String] = []
+        switch AskState.shared.phase {
+        case .answer(let a):
+            out.append("ask.route \(a.route)")
+            out.append("ask.headline \(a.headline ?? "-")")
+            out.append("ask.text \(a.text)")
+            out.append("ask.rows \(a.rows.count) ask.citations \(a.citations.count) ask.totals \(a.totals.joined(separator: " + "))")
+            for c in a.citations { out.append("ask.cite \(c.id) \(c.url.lastPathComponent) p\(c.page) box=\(c.box != nil) \(c.quote.prefix(60))") }
+        case .failed(let a, let b): out.append("ask.failed \(a) \(b)")
+        case .asking(let q): out.append("ask.asking \(q)")
+        case .empty: out.append("ask.empty")
+        }
+        let c = CleanupState.shared
+        out.append("cleanup.phase \(c.phase) items \(c.items.count) checked \(c.checked.count)")
+        for i in c.items { out.append("cleanup.item \(i.section.rawValue) \(i.url.lastPathComponent) best=\(i.best) \(i.reason)") }
+        if let r = c.result { out.append("cleanup.result count \(r.count) batch \(r.batch?.uuidString ?? "nil") failures \(r.failures.count)") }
+        let t = TidyState.shared
+        out.append("tidy.phase \(t.phase) root \(t.root?.lastPathComponent ?? "-")")
+        for g in t.groups { out.append("tidy.group \(g.name) checked=\(g.checked) suggested=\(g.suggested) [\(g.folders.map(\.url.lastPathComponent).joined(separator: ", "))]") }
+        out.append("tidy.others [\(t.others.map { $0.url.lastPathComponent + ($0.siftCreated ? "*" : "") }.joined(separator: ", "))]")
+        for r in m.settings.rules { out.append("rule \(r.enabled ? "on" : "off") \(r.sentence) also=\(r.also.count)") }
+        for b in m.history.prefix(8) { out.append("batch \(b.origin.rawValue) \(b.isUndone ? "undone" : "active") \(b.moves.count) \(b.moves.first.map { $0.from.lastPathComponent + " -> " + $0.to.path } ?? "")") }
+        out.append("bundling \(m.bundling)")
+        out.append("settings fy=\(m.settings.sorting.financialYearStart) unopened=\(m.settings.sorting.unopenedMonths) crawl=\(m.settings.intelligence.crawlFolders) sounds=\(m.settings.system.sounds)")
+        try? out.joined(separator: "\n").write(toFile: (ProcessInfo.processInfo.environment["SIFT_DEBUG"] ?? "/dev/null") + ".state", atomically: true, encoding: .utf8)
+    }
+
     static func run(_ line: String) {
         let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
         let arg = parts.count > 1 ? parts[1] : ""
@@ -144,9 +174,12 @@ enum Debug {
         case "contrast": increaseContrast = arg != "off"; m.objectWillChange.send()
         case "bulkclose": m.bulk = nil; m.bundling = false
         case "bundle": AppDelegate.shared.showMain(); m.bundling = true
+        case "bundlezip": BundleDraft.shared.create += 1
+        case "ruleconfirm": RuleDraft.shared.confirm += 1
         case "textsize": m.settings.appearance.textSize = Double(arg) ?? 1
         case "engine": m.settings.engine = arg
         case "dupes": m.pane = .duplicates
+        case "dump": dump()
         case "quit": NSApp.terminate(nil)
         default: break
         }

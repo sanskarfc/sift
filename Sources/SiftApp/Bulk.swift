@@ -160,19 +160,25 @@ struct BulkSheet: View {
             await model.refreshHistory(); await model.refreshLibrary()
             if !model.query.isEmpty { let q = model.query; model.query = ""; model.query = q }
             guard let b = r.batch else {
-                if let f = r.failures.first { Toasts.shared.show(.init(line1: L("Nothing was changed"), line2: f)) }
+                if let f = r.failures.first { SystemHooks.notify(.init(line1: L("Nothing was changed"), line2: f)) }
                 return
             }
             let n = b.moves.count, id = b.id
-            Toasts.shared.show(.init(url: kind == .trash ? nil : b.moves.first?.to,
+            SystemHooks.notify(.init(url: kind == .trash ? nil : b.moves.first?.to,
                                      line1: kind == .rename ? L("%@ renamed", countText(n, "file")) : kind == .move ? L("%@ moved", countText(n, "file")) : L("%@ moved to Trash", countText(n, "file")),
                                      line2: r.failures.isEmpty ? (b.moves.first?.to.lastPathComponent ?? "") : L("%@ could not be changed", countText(r.failures.count, "file")),
-                                     button: L("Undo")) { AppModel.shared.undo(batch: id, announce: true) })
+                                     button: L("Undo")) { AppModel.shared.undo(batch: id, announce: true) }, sound: .filed)
         }
     }
 }
 
 // MARK: - Receipt bundles
+
+/// Lets a SIFT_DEBUG run press Create ZIP.
+@MainActor final class BundleDraft: ObservableObject {
+    static let shared = BundleDraft()
+    @Published var create = 0
+}
 
 struct BundleSheet: View {
     @EnvironmentObject private var model: AppModel
@@ -244,6 +250,7 @@ struct BundleSheet: View {
         }
         .frame(width: 520, height: 460)
         .tint(Theme.accent)
+        .onReceive(BundleDraft.shared.$create.dropFirst()) { _ in if plan?.files.isEmpty == false, !working { create() } }
         .onAppear {
             folder = model.folders.first
             // Start on the most recent month that has receipts.
@@ -267,9 +274,9 @@ struct BundleSheet: View {
                 model.bundling = false
                 await model.refreshHistory()
                 let id = r.batch
-                Toasts.shared.show(.init(url: r.zip, line1: plan.name, line2: L("%@ bundled with a summary", countText(plan.files.count, "receipt")), button: id == nil ? nil : L("Undo")) {
+                SystemHooks.notify(.init(url: r.zip, line1: plan.name, line2: L("%@ bundled with a summary", countText(plan.files.count, "receipt")), button: id == nil ? nil : L("Undo")) {
                     if let id { AppModel.shared.undo(batch: id, announce: true) }
-                })
+                }, sound: .filed)
             } catch { working = false; problem = error.localizedDescription; self.plan = nil }
         }
     }
@@ -282,6 +289,8 @@ struct BundleSheet: View {
     static let shared = RuleDraft()
     @Published var text = ""
     @Published var submit = 0
+    /// SIFT_DEBUG: press Return on an understood rule (adds it).
+    @Published var confirm = 0
 }
 
 struct PlainRuleField: View {
@@ -332,6 +341,7 @@ struct PlainRuleField: View {
         .cardShadow()
         .onChange(of: draft.text) { _, t in if t != asked { withAnimation(Theme.Motion.fade) { outcome = nil } } }
         .onChange(of: draft.submit) { _, _ in parse() }
+        .onChange(of: draft.confirm) { _, _ in if case .understood(let p) = outcome { add(p) } }
     }
 
     private func parse() {

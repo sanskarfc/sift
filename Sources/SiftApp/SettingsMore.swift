@@ -17,8 +17,7 @@ struct GeneralExtras: View {
             SettingsCard {
                 SettingRow(title: L("Sort new files when Sift is closed"),
                            caption: model.settings.autoSort ? L("A small helper wakes when a file arrives, sorts it and quits. It appears as Sift in Login Items.") : L("Turn on Auto-sort first.")) {
-                    Toggle("", isOn: Binding(get: { model.prefs.engine.backgroundSorting }, set: { on in
-                        model.prefs.engine.backgroundSorting = on
+                    Toggle("", isOn: Binding(get: { model.settings.system.backgroundSorting }, set: { on in
                         Task { status = await system.setBackgroundSorting(on) }
                     })).toggleStyle(.switch).labelsHidden().disabled(!model.settings.autoSort)
                 }
@@ -44,14 +43,18 @@ struct GeneralExtras: View {
             rowLine
             if system.isAvailable {
                 SettingRow(title: L("Stay quiet during a Focus"), caption: L("No banner and no sound. One notification waits in Notification Centre.")) {
-                    Toggle("", isOn: $model.prefs.engine.quietInFocus).toggleStyle(.switch).labelsHidden()
+                    Toggle("", isOn: Binding(get: { model.settings.system.quietUnderFocus }, set: { on in
+                        model.settings.system.quietUnderFocus = on
+                        // Quiet mode needs to see the Focus: ask once, when it is turned on.
+                        if on { Task { _ = await system.requestFocusAccess() } }
+                    })).toggleStyle(.switch).labelsHidden()
                 }
                 rowLine
-                SettingRow(title: L("Sounds")) {
-                    Picker("", selection: Binding(get: { model.prefs.engine.sounds }, set: { model.prefs.engine.sounds = $0; model.settings.playSound = $0 != "off" })) {
-                        Text(L("Off")).tag("off"); Text(L("When files are filed")).tag("filed"); Text(L("For everything")).tag("all")
-                    }
-                    .labelsHidden().fixedSize()
+                SettingRow(title: L("Sounds"), caption: L("When files are filed, held for review or put back.")) {
+                    Toggle("", isOn: Binding(get: { model.settings.system.sounds }, set: { on in
+                        model.settings.system.sounds = on
+                        if on, model.settings.system.quietUnderFocus { Task { _ = await system.requestFocusAccess() } }
+                    })).toggleStyle(.switch).labelsHidden()
                 }
                 HStack(spacing: Theme.Space.s) {
                     Text(L("Listen")).typo(.caption).foregroundStyle(.secondary)
@@ -62,8 +65,6 @@ struct GeneralExtras: View {
                     Spacer()
                 }
                 .padding(.horizontal, Theme.Space.l).padding(.bottom, 10)
-            } else {
-                SettingRow(title: "Play a sound when files are sorted") { Toggle("", isOn: $model.settings.playSound).toggleStyle(.switch).labelsHidden() }
             }
         }
         SettingsCard {
@@ -103,31 +104,29 @@ struct FoldersExtras: View {
         if EngineHub.cleanup.isAvailable {
             let months = Calendar.current.monthSymbols
             let regional = EngineHub.extras.regionalFinancialYearStart
-            let start = model.prefs.engine.financialYearStart == 0 ? regional : model.prefs.engine.financialYearStart
+            let start = model.settings.sorting.financialYearStart
             let year = Calendar.current.component(.year, from: Date())
             SettingsCard {
-                SettingRow(title: L("Financial year starts"), caption: model.prefs.engine.financialYearStart == 0 ? L("Following this Mac's region.") : nil) {
-                    Picker("", selection: $model.prefs.engine.financialYearStart) {
-                        Text(L("%@ (region)", months[regional - 1])).tag(0)
-                        Divider()
-                        ForEach(1...12, id: \.self) { Text(months[$0 - 1]).tag($0) }
+                SettingRow(title: L("Financial year starts"), caption: start == regional ? L("Following this Mac's region.") : nil) {
+                    Picker("", selection: $model.settings.sorting.financialYearStart) {
+                        ForEach(1...12, id: \.self) { Text($0 == regional ? L("%@ (region)", months[$0 - 1]) : months[$0 - 1]).tag($0) }
                     }
                     .labelsHidden().fixedSize()
                 }
                 rowLine
                 SettingRow(title: L("File tax documents by financial year"),
                            caption: L("Like %@.", start == 1 ? "Finance/FY \(year)" : "Finance/FY \(year)-\(String(format: "%02d", (year + 1) % 100))")) {
-                    Toggle("", isOn: $model.prefs.engine.taxByFinancialYear).toggleStyle(.switch).labelsHidden()
+                    Toggle("", isOn: $model.settings.sorting.financialYearFolders).toggleStyle(.switch).labelsHidden()
                 }
                 rowLine
                 SettingRow(title: L("Do the same for everything in Finance")) {
-                    Toggle("", isOn: $model.prefs.engine.financialYearForAllFinance).toggleStyle(.switch).labelsHidden().disabled(!model.prefs.engine.taxByFinancialYear)
+                    Toggle("", isOn: $model.settings.sorting.financialYearAllFinance).toggleStyle(.switch).labelsHidden().disabled(!model.settings.sorting.financialYearFolders)
                 }
             }
         }
         SettingsCard {
             SettingRow(title: L("Extra copies go to"), caption: L("What Duplicates offers first. Nothing is ever deleted.")) {
-                Picker("", selection: $model.prefs.engine.duplicatesToTrash) {
+                Picker("", selection: Binding(get: { model.settings.sorting.duplicatesAction == "trash" }, set: { model.settings.sorting.duplicatesAction = $0 ? "trash" : "folder" })) {
                     Text(L("A Duplicates folder beside them")).tag(false); Text(L("Trash")).tag(true)
                 }
                 .labelsHidden().fixedSize()
@@ -135,7 +134,7 @@ struct FoldersExtras: View {
             if EngineHub.cleanup.isAvailable {
                 rowLine
                 SettingRow(title: L("Suggest files not opened in"), caption: L("Used by Cleanup.")) {
-                    Picker("", selection: $model.prefs.engine.cleanupUnopenedMonths) { ForEach([3, 6, 12], id: \.self) { Text(L("%d months", $0)).tag($0) } }.labelsHidden().fixedSize()
+                    Picker("", selection: $model.settings.sorting.unopenedMonths) { ForEach([3, 6, 12], id: \.self) { Text(L("%d months", $0)).tag($0) } }.labelsHidden().fixedSize()
                 }
             }
         }
@@ -183,7 +182,7 @@ struct PrivacyTab: View {
                     rowLine
                 }
                 SettingRow(title: L("Read every file in these folders"), caption: L("Slowly, while the Mac is idle and plugged in.")) {
-                    Toggle("", isOn: Binding(get: { status.crawlOn }, set: { on in model.prefs.engine.crawl = on; act { await index.setCrawl(on) } })).toggleStyle(.switch).labelsHidden()
+                    Toggle("", isOn: Binding(get: { status.crawlOn }, set: { on in act { await index.setCrawl(on) } })).toggleStyle(.switch).labelsHidden()
                 }
                 if status.crawlOn, status.crawlTotal > 0 {
                     HStack(spacing: Theme.Space.s) {
@@ -219,7 +218,7 @@ struct PrivacyTab: View {
             Text(L("Agents")).labelStyle()
             SettingsCard {
                 SettingRow(title: L("Let agents search and ask"), caption: L("sift_search, sift_ask and sift_read can see the index. Off: agents can still sort.")) {
-                    Toggle("", isOn: $model.prefs.engine.agentIndexAccess).toggleStyle(.switch).labelsHidden()
+                    Toggle("", isOn: $model.settings.intelligence.agentIndexAccess).toggleStyle(.switch).labelsHidden()
                 }
             }
             HStack {
