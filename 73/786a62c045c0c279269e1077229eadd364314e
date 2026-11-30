@@ -1,0 +1,29 @@
+Sources/SiftApp/AppModel.swift
+  s_ddb45590150710::t_1203f7adb0c7b5 18-19,29-32,90-91,206,292,312-316,323-333,335,337-340,375-383,411-412,425,507-510,512-519
+Sources/SiftApp/Debug.swift
+  s_ddb45590150710::t_51bf538823f4ff 201-203
+Sources/SiftApp/Lists.swift
+  s_ddb45590150710::t_060db0d4dd7593 32-35
+Sources/SiftApp/Review.swift
+  s_ddb45590150710::t_e4fe3b944d5aa1 351
+Sources/SiftApp/System/Hitches.swift
+  s_ddb45590150710::t_8d494a6d25d89c 1-87
+scripts/bench-ui
+  s_ddb45590150710::t_5caf1a091ba537 1-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "73786a62c045c0c279269e1077229eadd364314e",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
