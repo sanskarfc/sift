@@ -273,7 +273,7 @@ struct TidyView: View {
 
     private var actionBar: some View {
         let n = state.folderCount, g = state.ready.count
-        return ActionBar {
+        return ActionBar(column: Theme.Layout.column) {
             BarStatus(title: n == 0 ? L("Nothing selected") : L("%@ into %@", countText(n, "folder"), countText(g, "group")),
                       detail: L("Nothing has moved yet. Folders move whole; nothing inside them changes."))
         } trailing: {
@@ -312,7 +312,8 @@ private struct TidyShelf: View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             HStack(spacing: Theme.Space.s) {
                 Checkbox(on: group.checked && problem == nil, enabled: problem == nil && group.folders.count > 1) { if let index { withAnimation(Theme.Motion.snap) { state.groups[index].checked.toggle() } } }
-                    .accessibilityLabel(group.checked ? L("Included") : L("Not included"))
+                    .accessibilityLabel(L("Include group %@", group.name))
+                    .accessibilityValue(group.checked ? L("Included") : L("Not included"))
                 GlyphChip(symbol: "folder", color: Theme.accent, flash: flash)
                     .scaleEffect(bump ? 1.18 : 1)
                     .anchorPreference(key: FrameKey.self, value: .bounds) { ["shelf:" + group.id.uuidString: $0] }

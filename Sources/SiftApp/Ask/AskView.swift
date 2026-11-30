@@ -126,7 +126,8 @@ struct AskView: View {
             .padding(Theme.Space.xl)
             .readingColumn()
         }
-        .onAppear { focus = .field }
+        // Deferred a beat: focus set in the same pass the pane appears in does not take, and ⌘7 must land in the field.
+        .onAppear { DispatchQueue.main.async { focus = .field } }
         .onChange(of: state.focusToken) { _, _ in focus = .field }
     }
 
@@ -168,8 +169,8 @@ struct AskView: View {
     private var empty: some View {
         VStack(spacing: Theme.Space.m) {
             Image(systemName: "questionmark.bubble").font(.system(size: 40, weight: .light)).foregroundStyle(.tertiary)
-            Text(L("Ask about your files.")).typo(.title)
-            Text(L("Sift answers from what it has read, and shows where each answer came from.")).typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            Text(L("Answers, with the page they came from.")).typo(.title).multilineTextAlignment(.center)
+            Text(L("Sift answers only from files it has read, and says so when it cannot find something.")).typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             let tries = examples
             if !tries.isEmpty {
                 Text(L("Try")).labelStyle().padding(.top, Theme.Space.m)

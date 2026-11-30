@@ -43,7 +43,9 @@ struct OnboardingView: View {
             Group {
                 switch step {
                 case 0: stepFolders
-                case 1: LivePreview(folders: chosen, forceSamples: useSamples, onDone: { go(2) })
+                // Sample files go straight from seeing to sorting: the Auto-sort step is about the user's own folders.
+                case 1: LivePreview(folders: chosen, forceSamples: useSamples, primary: useSamples ? "Review \(countText(total, "File"))" : "Continue",
+                                    onBack: { go(0) }, onDone: { if useSamples { finish(read: true, login: false) } else { go(2) } })
                 default: stepAuto
                 }
             }
@@ -52,12 +54,12 @@ struct OnboardingView: View {
             VStack {
                 Spacer()
                 HStack(spacing: 6) {
-                    ForEach(0..<3, id: \.self) { i in
+                    ForEach(0..<(useSamples ? 2 : 3), id: \.self) { i in
                         Circle().fill(i == step ? Theme.accent : Color.primary.opacity(0.18)).frame(width: 6, height: 6)
                     }
                 }
                 .padding(.bottom, 18)
-                .accessibilityLabel("Step \(step + 1) of 3")
+                .accessibilityElement(children: .ignore).accessibilityLabel("Step \(step + 1) of \(useSamples ? 2 : 3)")
             }
         }
         .frame(width: 720, height: 540)
@@ -93,6 +95,12 @@ struct OnboardingView: View {
                         }
                     }
                     .padding(.horizontal, Theme.Space.s).frame(height: 38)
+                    .contentShape(Rectangle())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(c.url.lastPathComponent)
+                    .accessibilityValue(c.denied ? "No access" : c.on ? (c.count.map { "Chosen, \(countText($0, "file"))" } ?? "Chosen") : "Not chosen")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { c.on.toggle(); useSamples = false; if c.on { count(c.url) } }
                     Theme.hairline.frame(height: 0.5).padding(.leading, 44)
                 }
                 Button {
@@ -182,9 +190,9 @@ struct OnboardingView: View {
         .padding(Theme.Space.l)
     }
 
-    private func finish(read: Bool) {
-        model.prefs.startAtLogin = startAtLogin
-        LoginItem.set(startAtLogin)
+    private func finish(read: Bool, login: Bool = true) {
+        // Start at login is only set by someone who saw the switch.
+        if login { model.prefs.startAtLogin = startAtLogin; LoginItem.set(startAtLogin) }
         if useSamples { if !FileManager.default.fileExists(atPath: AppModel.samplesFolder.path) { _ = try? Samples.make(in: AppModel.samplesFolder) } }
         for u in chosen { model.addFolder(u, select: false) }
         if let first = chosen.first { model.pane = .folder(first) }
@@ -197,6 +205,8 @@ struct OnboardingView: View {
 private struct LivePreview: View {
     let folders: [URL]
     let forceSamples: Bool
+    var primary = "Continue"
+    var onBack: (() -> Void)? = nil
     let onDone: () -> Void
     @EnvironmentObject private var model: AppModel
     @State private var files: [URL] = []
@@ -205,10 +215,12 @@ private struct LivePreview: View {
     @State private var fields: Int = 0
     @State private var named = false
     @State private var samples = false
+    /// Files already read, newest first: the list that builds under the preview.
+    @State private var read: [Proposal] = []
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Here is what Sift sees.").typo(.display).padding(.top, 44)
+            Text("Here is what Sift sees.").typo(.display).padding(.top, 36)
             HStack(alignment: .top, spacing: Theme.Space.xl) {
                 ZStack {
                     if let p = proposal {
@@ -221,7 +233,7 @@ private struct LivePreview: View {
                         RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.05)).modifier(Shimmer())
                     }
                 }
-                .frame(width: 250, height: 290)
+                .frame(width: 200, height: 232)
                 .transition(.scale(scale: 0.97).combined(with: .opacity))
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
                     if let a = proposal?.analysis {
@@ -238,7 +250,7 @@ private struct LivePreview: View {
                         }
                     }
                 }
-                .frame(width: 250, height: 290, alignment: .topLeading)
+                .frame(width: 250, height: 232, alignment: .topLeading)
             }
             .padding(.top, Theme.Space.l)
             VStack(spacing: 4) {
@@ -256,13 +268,29 @@ private struct LivePreview: View {
                 }
             }
             .frame(height: 44).padding(.top, Theme.Space.m).padding(.horizontal, Theme.Space.xl)
+            // What Sift has read so far, building up while the next file is on the page.
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(read.prefix(3).enumerated()), id: \.element.source) { i, p in
+                    HStack(spacing: Theme.Space.s) {
+                        Image(systemName: "checkmark").typo(.label).foregroundStyle(Theme.accent).frame(width: 14)
+                        Text(p.renames ? p.newName : p.originalName).typo(.caption).lineLimit(1).truncationMode(.middle)
+                        if !p.folderLabel.isEmpty { Text("→ \(p.folderLabel)").typo(.caption).foregroundStyle(.secondary).fixedSize() }
+                        Spacer(minLength: 0)
+                    }
+                    .opacity(1 - Double(i) * 0.3)
+                    .transition(.offset(y: -10).combined(with: .opacity))
+                }
+            }
+            .frame(width: 474, height: 66, alignment: .top).padding(.top, Theme.Space.s)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(read.isEmpty ? "" : "\(countText(read.count, "file")) read so far")
             Spacer(minLength: 0)
             HStack {
                 Text(samples ? "Sample files. Yours will look like this." : files.isEmpty ? "" : "\(min(index + 1, files.count)) of \(files.count)")
                     .typo(.caption).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
-                Button("Skip") { onDone() }.buttonStyle(QuietButtonStyle())
-                Button("Continue") { onDone() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
+                if let onBack { Button("Back") { onBack() }.buttonStyle(QuietButtonStyle()) }
+                Button(primary) { onDone() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, Theme.Space.xxl).padding(.bottom, 40)
         }
@@ -290,6 +318,7 @@ private struct LivePreview: View {
             index = i
             let p = await Scanner.propose(f, settings: settings)
             if Task.isCancelled { return }
+            if let last = proposal, named { withAnimation(Theme.Motion.glide) { read.insert(last, at: 0) } }
             fields = 0; named = false
             withAnimation(Theme.Motion.glide) { proposal = p }
             let boxes = p.analysis.evidence.count

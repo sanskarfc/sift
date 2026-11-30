@@ -27,11 +27,16 @@ struct ItemRow: View {
             Thumb(url: item.url, kind: item.proposal?.analysis.kind ?? .document)
                 .opacity(hidesThumb ? 0 : 1)
                 .anchorPreference(key: FrameKey.self, value: .bounds) { [item.url.path: $0] }
-            names.layoutPriority(1)
+            // In the Finder panel the row is narrow: the doubt goes under the name so the name keeps its width.
+            VStack(alignment: .leading, spacing: 4) {
+                names
+                if model.transient != nil, item.failure == nil, let doubt = item.doubt { DoubtChip(text: doubt) }
+            }
+            .layoutPriority(1)
             Spacer(minLength: Theme.Space.s)
             if let failure = item.failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").typo(.caption).foregroundStyle(Theme.warn).fixedSize()
-            } else if let doubt = item.doubt {
+            } else if let doubt = item.doubt, model.transient == nil {
                 // With the inspector open the row is narrow; the inspector states the doubt in full.
                 if model.inspectorOpen && model.transient == nil {
                     Circle().fill(Theme.warn).frame(width: 7, height: 7).help(doubt).accessibilityLabel("Needs a look: \(doubt)")
@@ -245,6 +250,7 @@ struct DestinationMenu: View {
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .frame(minWidth: compact ? 0 : 108, alignment: .trailing)
         .help(proposal.category.isEmpty ? "Stays in \(here). Click to choose a folder." : "Goes to \(proposal.folderLabel). Click to change.")
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(proposal.category.isEmpty ? "Stays in \(here)" : "Folder: \(proposal.folderLabel)")
     }
 }
@@ -382,6 +388,7 @@ struct ReviewView: View {
                     }
                     .padding(.horizontal, Theme.Space.m)
                     .padding(.top, 64).padding(.bottom, 76)
+                    .listColumn()
                 }
                 .onChange(of: model.selection) { _, s in if let s { withAnimation(Theme.Motion.snap) { proxy.scrollTo(s.path, anchor: .center) } } }
             }
@@ -428,9 +435,8 @@ struct ReviewView: View {
             }
             .padding(.horizontal, Theme.Space.xl).padding(.vertical, Theme.Space.s)
         }
-        .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .bottom) { Theme.hairline.frame(height: 0.5) }
+        .listColumn()
+        .barBackground(edge: .bottom)
     }
 
     private func sectionHeader(_ name: String, _ rows: [ReviewItem]) -> some View {
@@ -441,6 +447,7 @@ struct ReviewView: View {
             if !rows.isEmpty {
                 Text("\(rows.count)").typo(.count).foregroundStyle(.secondary).contentTransition(.numericText())
                 Checkbox(on: all, mixed: some) { for r in rows { model.update(r.url) { $0.checked = !all } } }
+                    .accessibilityLabel("Include everything in \(name)").accessibilityValue(all ? "All" : some ? "Some" : "None")
             }
         }
         .frame(minHeight: 28)

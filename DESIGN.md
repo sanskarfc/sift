@@ -185,7 +185,7 @@ With Reduce Transparency on, every material becomes `Color(nsColor: .windowBackg
 - Spacing scale: 2, 4, 8, 12, 16, 24, 32, 48. Row padding 12 horizontal, 8 vertical. Card padding 16. Window content margins 24.
 - Shadows: `card` black 6%, radius 8, y 2 · `lifted` black 18%, radius 24, y 12 (flying files, dragged items) · `page` black 12%, radius 16, y 6 (document preview). Dark mode: same values, opacity × 1.6.
 - Minimum hit target 28 × 28.
-- Layout (`Theme.Layout`): reading column 760 (History, Duplicates, Rules, Ask, Tidy: centred, never wider) · window margin 24 · action bar and shelf 64 minimum · result card 420. Review, Cleanup, Inbox and search results are full-width lists with 12 pt side padding. No pane invents its own width.
+- Layout (`Theme.Layout`): reading column 760 (History, Duplicates, Rules, Ask, Tidy: centred, never wider) · list column 960 (Review, Cleanup, Inbox: rows, shelf and action-bar contents centred and never wider, so a name and its folder stay in one glance on a wide window; the bar and shelf materials still span the pane) · window margin 24 · action bar and shelf 64 minimum · result card 420. No pane invents its own width.
 
 ### Typography
 
@@ -316,10 +316,17 @@ Sift reads the 12 most recent readable files in the chosen folders and runs the 
    Nimbus Cloud Services Invoice 2026-10-02 $138.80.pdf
    was invoice (3).pdf
 
-   ● ● ● ○ ○ ○ ○ ○ ○ ○ ○ ○   3 of 12            [ Skip ]  [ Continue ]
+   ✓ Arijit Live Ticket 2026-12-06 ₹4,998.png  → Travel     ← the list: last 3 read, newest first,
+   ✓ Brightwave Energy Bill 2026-11-04 ₹2,304.pdf  → Finance   each older row 30% fainter
+
+   3 of 12                                       [ Back ]  [ Continue ]
 ```
 
 The first file is the first impression: its page is up at once, its fields land from 0.35 s (110 ms apart), and its new name starts to morph by about 1.2 s. Later files wait 0.6 s before their fields. A field tag that does not fit beside its box sits above it; it never runs off the page.
+
+The page is 200 × 232 so the list fits under the name. Each file joins the list (`glide`, from 10 pt above) as the next one takes the page.
+
+**Sample files skip step 3.** On the sample path the dots show two steps and the primary button on this step is `Review 8 Files`, which opens the main window with the samples read and ready to sort. Auto-sort and Start at login are about the user's own folders; they are not asked about, and Start at login is not switched on, for someone who has not seen the switch. They meet Auto-sort in the sidebar footer and in the folder's empty state after the first sort.
 
 If fewer than 3 readable files exist, use three bundled sample documents drawn in code and add the caption `Sample files. Yours will look like this.`
 
@@ -506,7 +513,7 @@ TODAY
 ┌────────────────────────────────────────────────────────────────────────┐
 │ 2:14 PM   Sorted 127 files from Downloads                    [ Undo ]  │
 │           Finance 82 · Travel 14 · Screenshots 31                      │
-│ ▾ ▯ Nimbus Cloud Services Invoice 2026-10-02 $138.80.pdf   [ Put Back ]│
+│ ▾ ▯ Nimbus Cloud Services Invoice 2026-10-02 $138.80.pdf   [ Put Back ]│  ← on hover or selection only
 │     was invoice (3).pdf · Downloads → Downloads/Finance                │
 │   ▯ …                                                                  │
 ├────────────────────────────────────────────────────────────────────────┤
@@ -517,7 +524,9 @@ TODAY
 
 - Sources are labelled: manual sort, `Auto-sorted` (bolt), `from Finder`, `Duplicates cleaned`.
 - **Undo** restores every file in the batch to its original folder and original name, runs the fly animation in reverse, and removes folders Sift created that are now empty. The card then reads `Undone` with `Redo`.
-- **Put Back** does the same for one file.
+- **Put Back** does the same for one file. Its button appears on the row under the pointer or the keyboard cursor, not on every row; it is also in the row's context menu (with Quick Look and Reveal in Finder) and is a VoiceOver action.
+- Keys: ↑ ↓ move through batches and their files · → ← or ↩ open and close a batch · ⌫ undoes the batch (or redoes an undone one) or puts back the file · Space Quick Look.
+- A batch's second line uses each move's own word: a folder name, `Trash`, `Created` for a file Sift made (a receipts ZIP), `Copied`, or `Renamed`.
 - ⌘Z in the main window undoes the most recent batch; ⇧⌘Z redoes it.
 - Conflicts are handled without a dialog and reported on the card: original name taken → restored as `name (restored).ext`; file moved or renamed by the user since → found by file identity and still restored; file gone → row shows `Missing` with `Locate…`; in Trash → `In Trash` with `Put Back`.
 - History never expires. Settings has `Clear History…` (confirmation: `Clear history? Files stay where they are, but you will no longer be able to undo these changes.`).
@@ -528,7 +537,10 @@ TODAY
 Rules are written as sentences with editable parts. Three types.
 
 ```
-Rules                                                         [ + New Rule ]
+Rules run before Sift's own choices. The first match wins.
+┌────────────────────────────────────────────────────────────────────────┐
+│ +  Describe a rule, like “anything from Lumen over $500 goes in …”  ☰ │  ← the one place to add a rule
+└────────────────────────────────────────────────────────────────────────┘
 
 SUGGESTED
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -563,6 +575,8 @@ IGNORE
 - A new or edited rule shows a live line beneath it: `Matches 14 files Sift has read.` with `Show`.
 - Suggestions appear after the same correction is made 3 times. `Not Now` hides the suggestion for that pair permanently.
 - Empty: title `No rules yet.`, body `Sift works without any. Add one when you want something handled your way.`
+
+**One way to add a rule.** The field at the top. Type it in plain words, or open the `slider.horizontal.3` menu at its trailing edge (`Build a rule by hand`) to start an empty Name, Route or Ignore rule. There is no separate `New Rule` button.
 
 ### 4.9 Settings
 
@@ -608,6 +622,8 @@ Tokens are draggable capsules in their field colour; literal text can be typed b
 ```
 
 Sift Model card states:
+
+**Second opinion** (under the label `Double-check`). An optional second model on this Mac that double-checks every folder choice; files only move when both agree. The interface never names the model: the switch is `Second opinion`, its status is `Running` (the model's id is the tooltip) or `Not running. It needs its helper started on this Mac.` with a `How to set it up` link.
 
 | State | Card content |
 |---|---|
@@ -672,14 +688,15 @@ Duplicates                                   6 sets · 48 MB to recover
 │ ◉ ▯ Beach Sunset Goa 2026-01-04.heic       4032 × 3024      Keep       │
 │ ○ ▯ IMG_4471.jpg                           1280 × 960       To Trash   │
 └────────────────────────────────────────────────────────────────────────┘
-│ 7 copies in 3 sets              ( Duplicates Folder | Trash )          │
+│ 7 copies in 3 sets              ( Duplicates | Trash )          │
 │ Copies go to the Trash. …             [ Keep All ]   [ Move 7 Copies ] │
 ```
 
 - `Identical` means byte-for-byte. `Same content` means the same document or picture in a different file (re-download, re-export, resized); these are never pre-selected for Trash beyond Sift's pick, and each set can be compared side by side with Space.
 - Sift's pick to keep, in order: already sorted by Sift, highest resolution or largest, has a real name, oldest.
-- Extra copies go to a `Duplicates` folder beside the one that is kept (the default) or to the Trash; nothing is deleted. Where they go is a two-part control in the action bar, `Duplicates Folder` or `Trash`, the same control Cleanup uses for `Trash` or `Hold`; the primary button is `Move 7 Copies`, the second line of the bar says where, and the row labels read `To Duplicates` or `To Trash` to match. The default comes from Settings › Folders. The batch appears in History and can be undone.
+- Extra copies go to a `Duplicates` folder beside the one that is kept (the default) or to the Trash; nothing is deleted. Where they go is a two-part control in the action bar, `Duplicates` or `Trash`, the same control Cleanup uses for `Trash` or `Hold`; the primary button is `Move 7 Copies`, the second line of the bar says where, and the row labels read `To Duplicates` or `To Trash` to match. The default comes from Settings › Folders. The batch appears in History and can be undone.
 - A `Keep Both` action on a set dismisses it permanently.
+- Keys: ↑ ↓ walk every copy across sets · ↩ keeps the copy under the cursor · Space compares its set · ⌘↩ moves the copies. Each copy is a VoiceOver button (`IMG_4472.jpg, …, goes to Duplicates`) with a `Keep This One` action.
 - Empty: title `No duplicates.`, body `Sift checks as it reads.`
 
 ### 4.11 Menu bar popover
@@ -699,7 +716,7 @@ Popover: 340 wide, `.thickMaterial`, radius 14, opens with `MenuBarExtra(.window
 │ ▯ Daily Basket Bill 2026-11-09 ₹1,284    │
 │   ● Two totals                [ Review ] │
 ├──────────────────────────────────────────┤
-│ RECENTLY FILED               Undo All 7  │
+│ RECENT                       Undo All 7  │
 │ ▯ Nimbus Cloud Services Invoice 2026…    │
 │   Finance · 2 min ago            [ Undo ]│
 │ ▯ Screenshot Figma Checkout Flow 2026…   │
@@ -712,7 +729,7 @@ Popover: 340 wide, `.thickMaterial`, radius 14, opens with `MenuBarExtra(.window
 └──────────────────────────────────────────┘
 ```
 
-- `Needs a look` shows at most 2 files, then `2 more…`. `Recently filed` shows the last 3 handled files, each with its own `Undo`; when the latest batch moved more than one file, `Undo All 7` in the header puts the whole batch back. Rows drag out as files; clicking reveals in Finder.
+- `Needs a look` shows at most 2 files, then `2 more…`. `Recent` shows the last 3 handled files (a file Sift made reads `Created`, not `Renamed`), each with its own `Undo`; when the latest batch moved more than one file, `Undo All 7` in the header puts the whole batch back. Rows drag out as files; clicking reveals in Finder.
 - The search row is not a field. It opens the command bar (4.15), so there is one search in Sift and it is the same everywhere.
 - Files can be dropped on the menu bar item to rename and sort them (same flow as the Finder service).
 - Fresh state: `Nothing yet. New files will show up here.`
@@ -756,6 +773,8 @@ Two macOS Services, shown in Finder's right-click menu under Quick Actions or Se
 - Nothing readable: toast `Sift left these alone` / `They already have clear names.`
 - If the app is not running, the service launches it without showing the main window.
 - Services can be hidden by macOS until enabled. Onboarding step 3 and Settings › General show `Not seeing it? Turn on Sift in System Settings › Keyboard › Keyboard Shortcuts › Services.` with an `Open Keyboard Settings` button.
+
+- **Panel rows.** In the compact panel a doubt chip sits under the name, not beside it, so the name keeps the row's width. The primary button follows 4.0: `Sort 3 Files` / `Rename 3 Files`, and plain `Sort` (disabled) with nothing checked. Bulk sheets do the same (`Rename`, `Move`, `Move to Trash`).
 
 ### 4.14 Command line
 
@@ -825,7 +844,7 @@ Sift answers questions from the files it has read and shows where every answer c
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Field placeholder: `Ask about your files`. Return asks. The field keeps focus so a follow-up can be typed at once.
+- Field placeholder: `Ask about your files`. ⌘7 lands in the field. Return asks. The field keeps focus so a follow-up can be typed at once.
 - **Answer.** A computed number or date is shown in `bigNumber`; any other answer is `body` at 15 pt. Below it one sentence saying what the answer covers. Citation marks are small accent numerals after the sentence they support; each matches a row under Sources.
 - **Route chip** (a 22 pt capsule, symbol plus words, never colour alone) says how the answer was made, with a caption beneath the answer:
 
@@ -843,7 +862,7 @@ Sift answers questions from the files it has read and shows where every answer c
 
 | State | Content |
 |---|---|
-| Empty | `questionmark.bubble` glyph, title `Ask about your files.`, body `Sift answers from what it has read, and shows where each answer came from.` and up to three questions built from the user's own library under `Try` (`How much did I spend at Daily Basket in November?`, `When is my flight to Tokyo?`, `Which invoices are over $100?`) |
+| Empty | `questionmark.bubble` glyph, title `Answers, with the page they came from.`, body `Sift answers only from files it has read, and says so when it cannot find something.` (the phrase `Ask about your files` appears once, as the field's placeholder) and up to three questions built from the user's own library under `Try` (`How much did I spend at Daily Basket in November?`, `When is my flight to Tokyo?`, `Which invoices are over $100?`) |
 | Asking | The question as heading, a shimmer line where the answer will be, `Looking through 1,284 files` |
 | Arriving | The answer appears word by word (5.6). Rows and Sources follow once it is complete |
 | Not found | `magnifyingglass` glyph, title `Sift could not find that in your files.`, body `Sift only answers from files it has read. Try other words, or read more folders.` No sources, no guess |
@@ -875,6 +894,7 @@ Five lists of things that are probably no longer needed. Sift only suggests; not
 │ LARGEST FILES                                            8 · 2.1 GB  ☐ │
 │ SIMILAR PHOTOS                                           5 · 64 MB   ☐ │
 │ ┌ 3 shots ──────────────────────────────────────────────── Compare ┐  │
+│ │ ☐ 3 shots                                               Compare │  │
 │ │ ◉ ▯ IMG_4471.heic   Best shot · Sharpest, eyes open        Keep   │  │
 │ │ ○ ▯ IMG_4472.heic   Slightly blurred                     3.1 MB   │  │
 │ └───────────────────────────────────────────────────────────────────┘  │
@@ -886,7 +906,7 @@ Five lists of things that are probably no longer needed. Sift only suggests; not
 
 - **Sections**, in this order, each with a `label` header, its count and size, and a checkbox that checks or clears the whole section. Symbols: Installers `shippingbox` · Old screenshots `camera.viewfinder` · Not opened `clock` · Largest `chart.bar` · Similar photos `photo.on.rectangle`. Shelf tiles use neutral chips (`textSecondary` on 8% primary): Cleanup has no category colours.
 - **Every row states its reason** on the second line, in `caption`: `Figma 124.3 is in Applications` · `Taken 2 Aug, not opened since` · `Last opened 14 Mar` (or `Never opened`) · `Largest file in Downloads` · `Slightly blurred`. The size is right-aligned in `count`.
-- **What is checked.** Installers are checked, because the app is provably installed. Everything else starts unchecked. In Similar photos Sift marks one `Best shot` with its reason (`Sharpest, eyes open` · `Highest resolution` · `Sharpest`); choosing another radio changes which is kept, and `Check the rest` on the set checks the others.
+- **What is checked.** Installers are checked, because the app is provably installed. Everything else starts unchecked. In Similar photos Sift marks one `Best shot` with its reason (`Sharpest, eyes open` · `Highest resolution` · `Sharpest`); choosing another radio changes which is kept, and the set's own checkbox decides whether the others go. **One control per row:** a shot has a radio and nothing else; clicking the row picks it as the keeper. The set header has one checkbox (`3 shots` → `3 shots · keeping 1`). Changing the keeper while the set is checked moves the check with it. Keys in a set: ↩ keeps the shot under the cursor, X checks or unchecks the set.
 - A file that appears in two sections is one file: checking it in one checks it in the other, and it is counted once.
 - **Not opened** has a threshold menu in its header: 3, 6 (default) or 12 months.
 - **Where they go.** A two-part control in the action bar: `Trash` (default) or `Hold`. Hold moves the files into a `Cleanup` folder beside where they were, so the decision can wait. The primary button names the action and count: `Move 4 Files to Trash` / `Hold 4 Files`. Either way it is one batch in History (`Cleaned up 4 files`) and one Undo.
@@ -1074,6 +1094,8 @@ Every action is also in the menu bar menus (File, Edit, View, Go, Window, Help) 
 - **Evidence:** the page is an image labelled `Page 1 of 3`; each highlight box is a child element (`From: Nimbus Cloud Services`). The field list is the primary, fully equivalent path, so nothing depends on seeing the boxes.
 - **Announcements:** post on scan complete (`148 files read, 3 need a look`), on sort complete, and on undo. The notch toast posts an announcement and its Undo is reachable from the menu bar popover, since the panel never takes focus.
 - **Colour:** field and category colours are always paired with a text label or symbol. Check uses a dot plus words. All text meets 4.5:1; the accent meets it on both appearances.
+- **Order.** An action bar is drawn over its list but read after it (`accessibilitySortPriority(-1)`): VoiceOver meets the files before the button that moves them. Decorative glyphs (the Auto-sort bolt, chevrons, arrows) are hidden. A menu chip is one element, not one per glyph inside it. Section checkboxes say what they check (`Include everything in Finance`, `Include group paper-era`). The toolbar search field is labelled.
+- **Checking without changing the Mac.** `SIFT_REDUCE_MOTION`, `SIFT_INCREASE_CONTRAST` and `SIFT_REDUCE_TRANSPARENCY` (and the debug commands `reducemotion`, `contrast`, `reducetransparency`) stand in for the system settings in one instance.
 - **Increase Contrast:** hairlines go to 30% opacity, highlight strokes to 2.5 pt, materials become solid. Route, `Suggested` and `Best shot` chips gain a 1 pt stroke in their text colour.
 - **New panes:** Ask, Cleanup, Tidy and the command bar are fully usable from the keyboard (keys listed in 4.15 – 4.18), and each list row is one VoiceOver element that includes its reason.
 - **Reduce Transparency / Reduce Motion:** as specified in sections 3 and 5.6.

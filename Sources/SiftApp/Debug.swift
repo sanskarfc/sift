@@ -11,6 +11,7 @@ enum Debug {
     /// Stand in for the system's Reduce Motion and Increase Contrast, so both can be checked without changing the Mac's settings.
     nonisolated(unsafe) static var reduceMotion = ProcessInfo.processInfo.environment["SIFT_REDUCE_MOTION"] != nil
     nonisolated(unsafe) static var increaseContrast = ProcessInfo.processInfo.environment["SIFT_INCREASE_CONTRAST"] != nil
+    nonisolated(unsafe) static var reduceTransparency = ProcessInfo.processInfo.environment["SIFT_REDUCE_TRANSPARENCY"] != nil
     private static var timer: Timer?
 
     static func start() {
@@ -172,6 +173,7 @@ enum Debug {
         case "rulefield": m.go(.rules); RuleDraft.shared.text = arg; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { RuleDraft.shared.submit += 1 }
         case "reducemotion": reduceMotion = arg != "off"
         case "contrast": increaseContrast = arg != "off"; m.objectWillChange.send()
+        case "reducetransparency": reduceTransparency = arg != "off"; m.objectWillChange.send()
         case "bulkclose": m.bulk = nil; m.bundling = false
         case "bundle": AppDelegate.shared.showMain(); m.bundling = true
         case "bundlezip": BundleDraft.shared.create += 1

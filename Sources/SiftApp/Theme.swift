@@ -167,7 +167,7 @@ struct SurfaceModifier<S: InsettableShape>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background {
-                if solid {
+                if solid || Debug.reduceTransparency {
                     shape.fill(Color(nsColor: kind == .card ? .controlBackgroundColor : .windowBackgroundColor))
                 } else {
                     switch kind {

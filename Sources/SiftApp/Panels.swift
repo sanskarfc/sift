@@ -141,7 +141,7 @@ struct MenuBarView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, Theme.Space.xl)
             } else if !recent.isEmpty {
                 HStack {
-                    Text("Recently filed").labelStyle()
+                    Text("Recent").labelStyle()
                     Spacer()
                     if let b = recent.first?.batch, b.moves.filter({ !$0.undone }).count > 1 {
                         Button("Undo All \(b.moves.filter { !$0.undone }.count)") { model.undo(batch: b.id, announce: true) }
@@ -428,7 +428,7 @@ final class CompactPanel: NSObject, NSWindowDelegate {
         w.titlebarAppearsTransparent = true; w.title = "Why this name"
         w.level = .floating
         w.isReleasedWhenClosed = false
-        w.contentView = hosting(InspectorView(url: url, wide: true).frame(width: 760, height: 560).background(.thickMaterial).tint(Theme.accent).environmentObject(AppModel.shared))
+        w.contentView = hosting(InspectorView(url: url, wide: true).frame(width: 760, height: 560).modifier(SurfaceModifier(kind: .panel, shape: Rectangle(), stroke: false)).tint(Theme.accent).environmentObject(AppModel.shared))
         w.center()
         why?.close()
         why = w
@@ -480,7 +480,7 @@ struct CompactReview: View {
                 Text("Nothing has moved yet.").typo(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel") { CompactPanel.shared.close() }.buttonStyle(QuietButtonStyle()).keyboardShortcut(.cancelAction)
-                Button("\(verb) \(n)") {
+                Button(n == 0 ? verb : "\(verb) \(countText(n, "File"))") {
                     let chosen = scan.checked.compactMap(\.proposal).map { p -> Proposal in var p = p; p.included = true; return p }
                     CompactPanel.shared.close()
                     Task { await model.applyIncoming(chosen, sort: sort) }

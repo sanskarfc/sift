@@ -4,7 +4,7 @@
 
 Method: built `dist/Sift.app` and ran it only against a scratch data directory and synthetic folders (`sift-cli samples`, the `fixdocs` / `fixclutter` / `fixprojects` fixtures). Every pane was walked in dark at 100%; Review, Cleanup, Tidy, Ask and Settings also in light at 130%. Judged against Things, Linear, Raycast, Craft and Apple's own apps. Shots: `docs/design/shots/before-*.jpg` and `after-*.jpg`.
 
-Not covered by this pass, so not claimed: a full keyboard-only walk (the 30 November QA covered the 0.2.0 panes; I re-checked ⌘↩ paths in code only), Reduce Motion and Increase Contrast on screen, VoiceOver, 85% text, and the notch toast, Finder panel, Bulk sheets, Rules editor, History and Settings › Privacy / Agents / Shortcuts beyond a look at their shots.
+Not covered by the first pass (round 2, further down, covers most of it): a full keyboard-only walk (the 30 November QA covered the 0.2.0 panes; I re-checked ⌘↩ paths in code only), Reduce Motion and Increase Contrast on screen, VoiceOver, 85% text, and the notch toast, Finder panel, Bulk sheets, Rules editor, History and Settings › Privacy / Agents / Shortcuts beyond a look at their shots.
 
 ## Findings, ranked
 
@@ -66,7 +66,7 @@ Selection (accent) and hover (grey) were separate, so the bar regularly showed t
 
 ### 9. Left as found
 
-Ranked by how much they would change the feel.
+Ranked by how much they would change the feel. Items 1 to 5 were fixed in round 2 (below).
 
 1. **Similar photos has two selectors per row** (a radio for "keep" and a checkbox for "remove") plus `Keep` and `Best shot`. It is the busiest thing in the app. One control should do: pick the keeper, the rest go.
 2. **Layout widths.** History, Duplicates, Rules, Ask and Tidy now share the 760 column (Tidy was 860). Review and Cleanup are full-width lists whose trailing controls sit 1,000 pt from the name on a wide window. They should cap too, but the flight animation's anchors need checking first.
@@ -78,6 +78,63 @@ Ranked by how much they would change the feel.
 8. **Search results** preselect rows with the same fill as a picked row, and snippets shout matches in accent capitals.
 9. **Token violations.** About 60 literal `.font(.system(size:))` and 35 literal corner radii remain in views (Inspector and Lists most). I added `Radius.button` / `buttonLarge` and `ScaledFont` and fixed the button styles; the rest is mechanical and best done once the perf branch has merged.
 10. **Toolbar spinner in Review** (`Reading 3 of 8`) plus the sidebar spinner plus the row shimmer: three signals for one thing.
+
+## Round 2 · the parts the first pass skipped
+
+Done in the packaged app, isolated, on synthetic folders. Keys were posted to Sift's own process and the accessibility tree was read through the AX API (`AXUIElement`), which is what Accessibility Inspector shows.
+
+**Not done: VoiceOver itself.** Turning it on is a system-wide setting that would speak on this Mac, so I did not. Labels, roles, values, actions and order below come from the AX tree; how they sound is unverified. Reduce Motion, Increase Contrast and Reduce Transparency were checked through the app's own hooks (a `SIFT_REDUCE_TRANSPARENCY` hook is new), not the system settings, so the window backdrop's own behaviour under the real Reduce Transparency setting is unverified.
+
+### Keyboard-only
+
+| Surface | Result |
+|---|---|
+| ⌘1 – ⌘9, ⌘F, ⌘K, Esc | All land where the spec says. |
+| Onboarding | ↩ takes sample files, ↩ again opens the review. Two keys from launch to a list ready to sort. |
+| Review | ↑ ↓, X, Space, ⌘I work. **Fixed:** ⌘↩ did nothing once a result was showing in the bar. |
+| Cleanup | ↑ ↓, X, ⌘↩ work. **Fixed:** ⌘Z after an apply put the files back but left `4 files moved to Trash` in the bar and the rows missing (a regression from round 1). The pane now watches History and looks again. |
+| Tidy | ↑ ↓ ← →, ⌘] ⌘[, ⌫, X work. |
+| Duplicates | **Fixed:** the keeper could only be chosen with the pointer. ↑ ↓ now walk every copy and ↩ keeps one. |
+| History | **Fixed:** no keys at all beyond ⌘Z. ↑ ↓, → ←, ↩, ⌫ (undo batch or put back file), Space now work. |
+| Ask | **Fixed:** ⌘7 did not put the cursor in the field, so typing went nowhere. ↓ into Sources and ↩ to open a citation work. |
+| Rules | Tab reaches the field and each rule's fields. |
+
+### Accessibility tree
+
+Fixed: the toolbar search field had no label; the folder chip on every Review row was three identical menu buttons; section checkboxes all said `Included in the sort`; Duplicates rows were static text with no way to choose the keeper; onboarding folders were a checkbox labelled `Not included in the sort` beside an unrelated image and text; decorative glyphs were announced (`Flash`, `Move`, `Go Down`); Cleanup labels had a doubled full stop; action bars were read before the list they act on.
+
+Left: rule fields in the Rules editor expose a value but no label (`Nimbus Cloud Services` with nothing saying it is the sender); the folder chip repeats its help text three times in `AXHelp`; the menu extra's popover was not reachable through the app's window list, so it was not inspected.
+
+### Display settings
+
+- **85% text:** nothing clips or collides in Review, Cleanup, History or the command bar.
+- **Increase Contrast + solid surfaces, light and dark:** hairlines and card strokes strengthen, bars go solid. Four places set a material directly and ignored Reduce Transparency (Review shelf, Bulk sheet footer, Compare window, Why window); they now go through the surface tokens.
+- **Reduce Motion:** a nine-file sort shows its result with the number already final inside 0.55 s, no flights; an answer appears whole.
+
+### The panes skipped in round 1
+
+- **Notch toast:** right as it is.
+- **Finder panel:** the name was truncated to `Lumen S…01-05.txt` in a 490 pt panel because the doubt chip sat beside it; the button read `Sort 0`. **Fixed:** chip under the name; `Sort` disabled at zero.
+- **Bulk sheets:** `Rename 0 Files`, `Move 0 Files`. **Fixed.** The bundle sheet is fine.
+- **Rules editor:** see finding below, fixed.
+- **Settings › Privacy, Agents, Shortcuts:** clear and consistent. Privacy prints the raw data path, which is honest but long. Shortcuts does not yet list the new History and Duplicates keys.
+
+### Fixed from the "left" list
+
+1. **Similar photos:** one radio per shot, one checkbox per set. Clicking a row picks the keeper.
+2. **Onboarding:** the list builds under the preview; the sample path skips the Auto-sort step and no longer switches on Start at login for someone who never saw the switch.
+3. **History:** `Put Back` shows on hover or selection.
+4. **Rules:** the field is the one way to add a rule; the three by-hand shapes are a menu at its trailing edge.
+5. **Settings › Engine:** `Second opinion`, with the model id as a tooltip.
+6. **Ask empty pane:** `Ask about your files` is said once.
+7. **Column width:** Review, Cleanup and Inbox cap at 960 with shelf and bar contents aligned to the column. Checked at 1,560 wide: thumbnails still fly to their tiles.
+8. **`Renamed` for a created ZIP:** the menu extra already said `Created` on this branch (`Move.label` handles `.create`; the QA build predated that fix). The History card still said `Renamed 1` because it had its own fallback; it now uses the move's label.
+
+### Seen, not fixed
+
+- In the command bar `nimbus` returned the Desk photos above the Nimbus invoices after a Desk sort and undo. I did not find the cause; it is in search, not the view.
+- On the Daily Basket sample receipt the `What` box lands on `Sub total` and the `From` box covers half the shop name. Evidence geometry, engine side.
+- An isolated instance reports the second opinion as `Running`: it found something already listening on 127.0.0.1:8009 on this Mac.
 
 ## Latency perception
 

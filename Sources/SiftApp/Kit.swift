@@ -8,6 +8,8 @@ extension Theme {
     enum Layout {
         /// Reading column for panes that are a single list or a conversation (History, Duplicates, Rules, Ask, Tidy).
         static let column: CGFloat = 760
+        /// Widest a list of file rows gets (Review, Cleanup, Inbox), so a name and its folder stay in one glance on a wide window.
+        static let list: CGFloat = 960
         /// Window content margin.
         static let margin: CGFloat = Space.xl
         /// Bottom action bar and top shelf.
@@ -19,6 +21,9 @@ extension Theme {
 
 extension View {
     /// Centres content in the reading column.
+    /// Centres a list of rows, its shelf or its action bar in the list column.
+    func listColumn() -> some View { frame(maxWidth: Theme.Layout.list, alignment: .leading).frame(maxWidth: .infinity) }
+
     func readingColumn(alignment: Alignment = .leading) -> some View {
         frame(maxWidth: Theme.Layout.column, alignment: alignment).frame(maxWidth: .infinity)
     }
@@ -34,6 +39,8 @@ extension View {
 
 /// The bar at the bottom of every pane that moves files: what will happen on the left, the one primary action on the right.
 struct ActionBar<Leading: View, Trailing: View>: View {
+    /// The bar spans the pane; its contents line up with the pane's column.
+    var column: CGFloat = Theme.Layout.list
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
 
@@ -45,8 +52,12 @@ struct ActionBar<Leading: View, Trailing: View>: View {
         }
         .padding(.horizontal, Theme.Layout.margin)
         .frame(minHeight: Theme.Layout.bar)
+        .frame(maxWidth: column, alignment: .leading)
         .frame(maxWidth: .infinity)
         .barBackground(edge: .top)
+        // Drawn over the list, read after it: VoiceOver meets the files before the button that moves them.
+        .accessibilityElement(children: .contain)
+        .accessibilitySortPriority(-1)
     }
 }
 

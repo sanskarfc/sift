@@ -429,25 +429,25 @@ private struct EngineTab: View {
                  title: "Sift Model", status: modelStatus,
                  detail: "Smarter names for messy scans, letters and long documents. Runs entirely on this Mac.") { model.chooseEngine("local") } extra: { modelControls }
 
-            Text("Second opinion").labelStyle().padding(.top, Theme.Space.s)
+            Text("Double-check").labelStyle().padding(.top, Theme.Space.s)
             HStack(alignment: .top, spacing: Theme.Space.m) {
                 Image(systemName: "checkmark.seal").font(.system(size: 16)).foregroundStyle(model.settings.useKev && kevModel != nil ? Theme.accent : .secondary).frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Kev second opinion").typo(.name)
+                        Text("Second opinion").typo(.name)
                         Spacer()
-                        Toggle("Kev second opinion", isOn: $model.settings.useKev).toggleStyle(.switch).controlSize(.small).labelsHidden()
+                        Toggle("Second opinion", isOn: $model.settings.useKev).toggleStyle(.switch).controlSize(.small).labelsHidden()
                     }
-                    Text("An open decision model double-checks every folder choice. Files only move when both agree.")
+                    Text("A second model on this Mac double-checks every folder choice. Files only move when both agree.")
                         .typo(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
                         if let kevModel {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
-                            Text("Running · \(kevModel)").lineLimit(1).truncationMode(.middle)
+                            Text("Running").help(kevModel)
                         } else if kevChecked {
                             Circle().fill(Color.secondary.opacity(0.5)).frame(width: 6, height: 6)
-                            Text("Not running. Start a Kev server on port 8009.")
-                            Link("github.com/jaredpalmer/kev", destination: URL(string: "https://github.com/jaredpalmer/kev")!)
+                            Text("Not running. It needs its helper started on this Mac.")
+                            Link("How to set it up", destination: URL(string: "https://github.com/jaredpalmer/kev")!)
                         } else {
                             ProgressView().controlSize(.mini)
                             Text("Checking…")

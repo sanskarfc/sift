@@ -45,8 +45,7 @@ struct BulkBar: View {
                 Button(L("Deselect")) { withAnimation(Theme.Motion.glide) { model.picked = [] } }.buttonStyle(QuietButtonStyle()).keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, Theme.Space.xl).frame(height: 56).frame(maxWidth: .infinity)
-            .background(.ultraThinMaterial)
-            .overlay(alignment: .top) { Theme.hairline.frame(height: 0.5) }
+            .barBackground(edge: .top)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .accessibilityElement(children: .contain).accessibilityLabel(L("Bulk actions"))
         }
@@ -135,7 +134,8 @@ struct BulkSheet: View {
                 Text(going.count < changes.count ? L("%@ will be left as they are. Nothing has moved yet.", countText(changes.count - going.count, "file")) : L("Nothing has moved yet.")).typo(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button(L("Cancel")) { model.bulk = nil }.buttonStyle(QuietButtonStyle()).keyboardShortcut(.cancelAction)
-                Button(request.kind == .rename ? L("Rename %@", countText(going.count, "File")) : request.kind == .move ? L("Move %@", countText(going.count, "File")) : L("Move %@ to Trash", countText(going.count, "File"))) { apply(going) }
+                Button(going.isEmpty ? (request.kind == .rename ? L("Rename") : request.kind == .move ? L("Move") : L("Move to Trash"))
+                       : request.kind == .rename ? L("Rename %@", countText(going.count, "File")) : request.kind == .move ? L("Move %@", countText(going.count, "File")) : L("Move %@ to Trash", countText(going.count, "File"))) { apply(going) }
                     .buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction).disabled(going.isEmpty || working)
             }
             .padding(.horizontal, Theme.Space.xl).frame(height: 56)
@@ -293,7 +293,9 @@ struct BundleSheet: View {
     @Published var confirm = 0
 }
 
-struct PlainRuleField: View {
+struct PlainRuleField<ByHand: View>: View {
+    /// Menu items that start an empty rule of each kind, for when it is quicker to fill in than to describe.
+    @ViewBuilder var byHand: ByHand
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var draft = RuleDraft.shared
     private var text: String { get { draft.text } nonmutating set { draft.text = newValue } }
@@ -305,13 +307,18 @@ struct PlainRuleField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.Space.s) {
-                Image(systemName: "pencil.line").font(.system(size: 13)).foregroundStyle(.secondary).frame(width: 20)
+                Image(systemName: "plus").typo(.body).foregroundStyle(.secondary).frame(width: 20).accessibilityHidden(true)
                 TextField(L("Describe a rule, like “anything from Lumen over $500 goes in Work/Big invoices”"), text: $draft.text)
                     .textFieldStyle(.plain).typo(.body).focused($focus)
                     .onSubmit { if case .understood(let p) = outcome, asked == text { add(p) } else { parse() } }
                     .onExitCommand { text = ""; outcome = nil }
                     .accessibilityLabel(L("Describe a rule in plain English"))
-                if parsing { ProgressView().controlSize(.small) } else { Text("↩").typo(.caption).foregroundStyle(.tertiary) }
+                if parsing { ProgressView().controlSize(.small) } else if !text.isEmpty { Text("↩").typo(.caption).foregroundStyle(.tertiary).accessibilityHidden(true) }
+                Menu { byHand } label: {
+                    Image(systemName: "slider.horizontal.3").typo(.body).foregroundStyle(.secondary).frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .help(L("Build a rule by hand")).accessibilityLabel(L("Build a rule by hand"))
             }
             .padding(.horizontal, Theme.Space.m).frame(minHeight: 44)
             if let outcome {

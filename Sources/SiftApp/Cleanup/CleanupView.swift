@@ -94,7 +94,21 @@ struct CleanupResult: Equatable {
 
     func keepShot(_ item: CleanupItem) {
         guard let set = item.set else { return }
-        withAnimation(Theme.Motion.snap) { keep[set] = item.url; checked.remove(item.url) }
+        // One choice per set: which shot stays. If the set is going, the old keeper goes with the rest.
+        let others = items.filter { $0.set == set && $0.url != item.url }.map(\.url)
+        let going = others.contains(where: checked.contains)
+        withAnimation(Theme.Motion.snap) { keep[set] = item.url; checked.remove(item.url); if going { checked.formUnion(others) } }
+    }
+
+    /// Whether a set's other shots are going.
+    func setChecked(_ set: String) -> Bool {
+        let others = items.filter { $0.set == set && $0.url != keep[set] }.map(\.url)
+        return !others.isEmpty && others.allSatisfy(checked.contains)
+    }
+
+    func toggleSet(_ set: String) {
+        let others = items.filter { $0.set == set && $0.url != keep[set] }.map(\.url)
+        withAnimation(Theme.Motion.snap) { if setChecked(set) { checked.subtract(others) } else { checked.formUnion(others) } }
     }
 
     func notThis(_ item: CleanupItem) {
@@ -171,7 +185,7 @@ struct CleanupView: View {
             } else if state.phase == .done, let r = state.result, state.items.isEmpty || !r.failures.isEmpty {
                 resultCard(r).transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if (state.phase == .looking || state.phase == .idle) && state.items.isEmpty {
-                SkeletonRows(label: L("Looking for things you no longer need"))
+                SkeletonRows(label: L("Looking for things you no longer need")).listColumn()
             } else if state.items.isEmpty {
                 EmptyState(symbol: "checkmark.circle", title: L("Nothing to clean up."),
                            message: L("Sift looks for installers you have installed, old screenshots, files you have not opened, the largest files and near-identical photos."))
@@ -180,6 +194,10 @@ struct CleanupView: View {
             }
         }
         .onAppear { if state.phase == .idle { state.look() } }
+        // Undone from somewhere else (⌘Z, History, the menu bar): the outcome in the bar is no longer true.
+        .onChange(of: model.history.first { $0.id == state.result?.batch }?.isUndone) { _, undone in
+            if undone == true { state.result = nil; state.phase = .idle; state.look() }
+        }
     }
 
     private var sections: [CleanupSection] { CleanupSection.allCases.filter { !state.section($0).isEmpty && (state.filter == nil || state.filter == $0) } }
@@ -200,6 +218,7 @@ struct CleanupView: View {
                     }
                 }
                 .padding(.horizontal, Theme.Space.m).padding(.top, 64).padding(.bottom, 84)
+                .listColumn()
             }
             .onChange(of: state.cursor) { _, c in if let c { withAnimation(Theme.Motion.snap) { proxy.scrollTo(c, anchor: .center) } } }
         }
@@ -221,7 +240,12 @@ struct CleanupView: View {
         case .space: if let i { QuickLook.shared.toggle(all[i].url) }; return .handled
         default: break
         }
-        if press.characters == "x", let i { withAnimation(Theme.Motion.snap) { state.toggle(all[i].url) }; return .handled }
+        if press.characters == "x", let i {
+            // In a photo set X decides whether the others go; Return picks the keeper.
+            if let set = all[i].set { state.toggleSet(set) } else { withAnimation(Theme.Motion.snap) { state.toggle(all[i].url) } }
+            return .handled
+        }
+        if press.key == .return, press.modifiers.isEmpty, let i, all[i].set != nil { state.keepShot(all[i]); return .handled }
         return .ignored
     }
 
@@ -251,7 +275,7 @@ struct CleanupView: View {
             }
             .padding(.horizontal, Theme.Space.xl).padding(.vertical, Theme.Space.s)
         }
-        .frame(maxWidth: .infinity)
+        .listColumn()
         .barBackground(edge: .bottom)
     }
 
@@ -268,7 +292,7 @@ struct CleanupView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(L("Not opened in %d months", model.settings.sorting.unopenedMonths)).labelStyle()
-                        Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                     .contentShape(Rectangle())
                 }
@@ -284,15 +308,18 @@ struct CleanupView: View {
 
     private func photoSet(_ key: String, _ shots: [CleanupItem]) -> some View {
         let kept = state.keep[key]
+        let going = state.setChecked(key)
         return VStack(spacing: 0) {
-            HStack(spacing: Theme.Space.s) {
-                Text(L("%d shots", shots.count)).typo(.name)
+            HStack(spacing: Theme.Space.m) {
+                // One checkbox for the set, one radio per shot: pick the keeper, and say whether the rest go.
+                Checkbox(on: going) { state.toggleSet(key) }
+                    .accessibilityLabel(L("Remove the other %@", countText(shots.count - 1, "shot")))
+                Text(going ? L("%d shots · keeping 1", shots.count) : L("%d shots", shots.count)).typo(.name).contentTransition(.numericText())
                 Spacer()
                 Button(L("Compare")) { QuickLook.shared.show(shots.map(\.url)) }.buttonStyle(QuietButtonStyle())
-                Button(L("Check the Rest")) { withAnimation(Theme.Motion.snap) { state.checked.formUnion(shots.map(\.url).filter { $0 != kept }) } }.buttonStyle(QuietButtonStyle())
             }
             .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.s)
-            ForEach(shots) { CleanupRow(item: $0, keeping: kept == $0.url, inSet: true).id($0.id) }
+            ForEach(shots) { CleanupRow(item: $0, keeping: kept == $0.url, inSet: true, going: going).id($0.id) }
             Color.clear.frame(height: Theme.Space.xs)
         }
         .surface(.card, radius: Theme.Radius.card).cardShadow().padding(.vertical, Theme.Space.xs)
@@ -337,6 +364,8 @@ private struct CleanupRow: View {
     let item: CleanupItem
     var keeping = false
     var inSet = false
+    /// In a photo set: the set's other shots are checked to go.
+    var going = false
     @ObservedObject private var state = CleanupState.shared
     @EnvironmentObject private var model: AppModel
     @Environment(\.colorSchemeContrast) private var contrast
@@ -351,8 +380,9 @@ private struct CleanupRow: View {
                     Image(systemName: keeping ? "largecircle.fill.circle" : "circle").font(.system(size: 15)).foregroundStyle(keeping ? Theme.accent : .secondary).frame(width: 28, height: 28).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help(L("Keep this one")).accessibilityLabel(keeping ? L("Kept") : L("Keep this one"))
+            } else {
+                Checkbox(on: on) { withAnimation(Theme.Motion.snap) { state.toggle(item.url) } }.accessibilityLabel(on ? L("Selected for cleanup") : L("Not selected"))
             }
-            if keeping { Color.clear.frame(width: 28, height: 28) } else { Checkbox(on: on) { withAnimation(Theme.Motion.snap) { state.toggle(item.url) } }.accessibilityLabel(on ? L("Selected for cleanup") : L("Not selected")) }
             Thumb(url: item.url, kind: item.section == .installers ? .installer : item.section == .screenshots ? .screenshot : .document)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.url.lastPathComponent).typo(.name).lineLimit(1).truncationMode(.middle)
@@ -372,6 +402,7 @@ private struct CleanupRow: View {
             }
             .opacity(hover ? 1 : 0).allowsHitTesting(hover).accessibilityHidden(!hover)
             Text(keeping ? L("Keep") : byteText(item.size)).typo(.count).foregroundStyle(keeping ? Theme.accent : .secondary).frame(minWidth: 64, alignment: .trailing)
+                .opacity(inSet && !keeping && !going ? 0.6 : 1)
         }
         .padding(.horizontal, Theme.Space.m).frame(minHeight: 56)
         .background {
@@ -380,7 +411,7 @@ private struct CleanupRow: View {
         }
         .contentShape(Rectangle())
         .onHover { h in withAnimation(Theme.Motion.snap) { hover = h } }
-        .onTapGesture { state.cursor = item.id; model.selection = item.url }
+        .onTapGesture { state.cursor = item.id; model.selection = item.url; if inSet, !keeping { state.keepShot(item) } }
         .draggable(item.url)
         .contextMenu {
             Button(L("Quick Look")) { QuickLook.shared.toggle(item.url) }
@@ -388,7 +419,8 @@ private struct CleanupRow: View {
             Button(L("Not This")) { state.notThis(item) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.url.lastPathComponent). \(item.reason). \(byteText(item.size)). \(keeping ? L("Best shot, kept") : on ? L("Selected for cleanup") : L("Not selected"))")
+        .accessibilityLabel([item.url.lastPathComponent, item.reason.trimmingCharacters(in: CharacterSet(charactersIn: ". ")), byteText(item.size), keeping ? L("Kept") : on ? L("Selected for cleanup") : L("Not selected")].joined(separator: ". "))
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction(named: inSet ? L("Keep This One") : L("Check or Uncheck")) { if inSet { state.keepShot(item) } else { state.toggle(item.url) } }
     }
 }
