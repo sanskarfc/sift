@@ -93,4 +93,30 @@ final class AccuracyTests: XCTestCase {
         }
         XCTAssertTrue(misses.isEmpty, "\n" + misses.joined(separator: "\n"))
     }
+
+    /// Office and iWork documents are read and named like PDFs.
+    func testOfficeAndIWork() async throws {
+        let sb = try Sandbox("acc-office")
+        try OfficeFixtures.xlsx(sb.root.appendingPathComponent("Book1.xlsx"), rows: [
+            ["Nimbus Cloud Services, Inc."], ["INVOICE"], ["Invoice no.", "NIM-2026-8811"], ["Invoice date", "02 Nov 2026"],
+            ["Description", "Amount"], ["Managed PostgreSQL", "$107.88"], ["Total", "$219.40"],
+        ])
+        try OfficeFixtures.pptx(sb.root.appendingPathComponent("Presentation1.pptx"), slides: [
+            ["Q3 Roadmap Review", "Lumen Studio LLP", "14 Oct 2026"], ["Goals", "Ship search"],
+        ])
+        try OfficeFixtures.docx(sb.root.appendingPathComponent("Document1.docx"), paragraphs: [
+            "Orbit Analytics Pvt. Ltd.", "Offer Letter", "Dear Aarav,", "We are delighted to offer you the role of Data Analyst.",
+            "Your start date will be 05 Jan 2027.", "Kind regards,", "Meera Iyer",
+        ])
+        try OfficeFixtures.iwork(sb.root.appendingPathComponent("Untitled.pages"), preview: [
+            L("BRIGHTWAVE ENERGY LTD", 48, bold: true, y: 80), L("Electricity Bill", 36, y: 160), L("Andheri East, Mumbai 400069", 24, y: 200),
+            L("Bill date: 04 Nov 2026", 28, y: 240), L("Total amount payable   Rs. 2,304.00", 30, bold: true, y: 320),
+        ])
+        let ps = await Scanner.scan([sb.root], settings: Settings())
+        let got = Dictionary(uniqueKeysWithValues: ps.map { ($0.originalName, $0.newName) })
+        XCTAssertEqual(got["Book1.xlsx"], "Nimbus Cloud Services Invoice 2026-11-02 $219.40.xlsx")
+        XCTAssertEqual(got["Presentation1.pptx"], "Lumen Studio Q3 Roadmap Review 2026-10-14.pptx")
+        XCTAssertEqual(got["Document1.docx"], "Orbit Analytics Offer Letter 2027-01-05.docx")
+        XCTAssertEqual(got["Untitled.pages"], "Brightwave Energy Bill 2026-11-04 ₹2,304.pages")
+    }
 }
