@@ -1,0 +1,23 @@
+README.md
+  s_ddb45590150710::t_6f6ddab4b22a56 53,55,57-60
+scripts/dmg/background.swift
+  s_ddb45590150710::t_569e8c035646c0 1-52
+scripts/make-dmg
+  s_ddb45590150710::t_ef706feda92870 2,6-9,12-50,52,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "e00ad7895f1646542177436106f2748f6f5e4f2c",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
