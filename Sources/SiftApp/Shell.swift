@@ -103,8 +103,8 @@ struct Sidebar: View {
                     if !model.library.isEmpty {
                         header("Library")
                         SidebarRow(pane: .allFiles, symbol: "square.stack", title: "All Files", count: model.library.count)
-                        ForEach(categories, id: \.0) { name, n in
-                            SidebarRow(pane: .category(name), symbol: Theme.category(name).symbol, title: name, count: n)
+                        ForEach(model.libraryFolders, id: \.0) { name, n in
+                            SidebarRow(pane: .category(name), symbol: Theme.category(name.components(separatedBy: "/").first ?? name).symbol, title: name, count: n)
                         }
                     }
 
@@ -123,18 +123,13 @@ struct Sidebar: View {
                     Text("Auto-sort").typo(.name)
                     Text(model.autoSortSubtitle).typo(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
+                .help(model.autoSortDetail)
                 Spacer()
                 Toggle("Auto-sort", isOn: $model.settings.autoSort).toggleStyle(.switch).controlSize(.small).labelsHidden()
             }
             .padding(.horizontal, Theme.Space.l).frame(height: 52)
         }
         .background(WindowBackdrop(material: .sidebar))
-    }
-
-    private var categories: [(String, Int)] {
-        let counts = Dictionary(grouping: model.library, by: { $0.analysis.category }).mapValues(\.count)
-        let rank = ["Finance", "Travel", "Work", "Personal", "Screenshots", "Photos", "Audio", "Video", "Books", "Installers"]
-        return counts.filter { !$0.key.isEmpty }.sorted { (rank.firstIndex(of: $0.key) ?? 99, $0.key) < (rank.firstIndex(of: $1.key) ?? 99, $1.key) }.map { ($0.key, $0.value) }
     }
 
     private func header(_ t: String) -> some View {
@@ -210,13 +205,15 @@ struct Header: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.m) {
-            HeaderTitle()
-            Spacer(minLength: Theme.Space.m)
+            HeaderTitle().lineLimit(1).layoutPriority(1)
+            Spacer(minLength: Theme.Space.s)
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
                 TextField("Search by what it is", text: $model.query)
                     .textFieldStyle(.plain).typo(.body)
                     .focused($searchFocus)
+                    .simultaneousGesture(TapGesture().onEnded { withAnimation(Theme.Motion.fade) { model.searchActive = true } })
+                    .onChange(of: model.query) { _, q in if !q.isEmpty { model.searchActive = true } }
                     .onKeyPress { press in searchKey(press, query: model.query, hits: model.hits, selected: &model.searchIndex, limit: 40) {} }
                     .onExitCommand { model.query = ""; searchFocus = false }
                 if !model.query.isEmpty {
@@ -225,16 +222,17 @@ struct Header: View {
                     Text("⌘F").typo(.caption).foregroundStyle(.tertiary)
                 }
             }
-            .padding(.horizontal, Theme.Space.s).frame(width: 240, height: 28)
+            .padding(.horizontal, Theme.Space.s).frame(minWidth: 150, idealWidth: 240, maxWidth: 240).frame(height: 28)
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(searchFocus ? Theme.accent : Theme.hairline, lineWidth: searchFocus ? 1.5 : 0.5))
             IconButton(symbol: "sparkle.magnifyingglass", help: "Why this name (⌘I)") { withAnimation(Theme.Motion.glide) { model.inspectorOpen.toggle() } }
         }
         .padding(.leading, Theme.Space.xl).padding(.trailing, Theme.Space.m)
         .frame(height: 52)
-        .onChange(of: searchFocus) { _, f in withAnimation(Theme.Motion.fade) { model.searchActive = f || !model.query.isEmpty } }
+        // Focus arriving on its own (a pane change, Tab) must not swap the content for search; a click or ⌘F does.
+        .onChange(of: searchFocus) { _, f in if !f, model.query.isEmpty { withAnimation(Theme.Motion.fade) { model.searchActive = false } } }
         .onChange(of: model.query) { _, q in if q.isEmpty && !searchFocus { model.searchActive = false } }
-        .onChange(of: model.searchFocus) { _, _ in searchFocus = true }
+        .onChange(of: model.searchFocus) { _, _ in searchFocus = true; withAnimation(Theme.Motion.fade) { model.searchActive = true } }
     }
 }
 
@@ -256,7 +254,7 @@ private struct HeaderTitle: View {
         switch model.pane {
         case .inbox: return ("Inbox", model.inbox.isEmpty ? "" : "\(countText(model.inbox.count, "file")) Sift was unsure about")
         case .allFiles: return ("All Files", countText(model.library.count, "file"))
-        case .category(let c): return (c, countText(model.library.filter { $0.analysis.category == c }.count, "file"))
+        case .category(let c): return (c, countText(model.library.filter { model.folderName(of: $0) == c }.count, "file"))
         case .duplicates:
             let extra = model.duplicates.reduce(0) { $0 + $1.members.count - 1 }
             let bytes = ByteCountFormatter.string(fromByteCount: Int64(model.duplicates.reduce(0) { $0 + $1.recoverable }), countStyle: .file)
@@ -375,7 +373,7 @@ struct LibraryView: View {
     var body: some View {
         let rule = category == nil ? model.libraryRule : nil
         let files = model.library.filter { f in
-            (category == nil || f.analysis.category == category) && (rule.map { $0.matches(f.analysis, url: f.url, text: f.text) } ?? true)
+            (category == nil || model.folderName(of: f) == category) && (rule.map { $0.matches(f.analysis, url: f.url, text: f.text) } ?? true)
         }
         VStack(spacing: 0) {
             if rule != nil {

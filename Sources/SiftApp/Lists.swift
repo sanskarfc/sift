@@ -17,7 +17,7 @@ struct SearchChip: Hashable, Identifiable {
         switch kind {
         case .sender(let s): return (a.who ?? "").localizedCaseInsensitiveContains(s)
         case .kind(let k): return a.kind == k
-        case .category(let c): return a.category == c
+        case .category(let c): return MainActor.assumeIsolated { AppModel.shared.folderName(of: f) } == c
         case .year(let y): return a.date.map { cal.component(.year, from: $0) == y } ?? false
         case .month(let m, let y): return a.date.map { cal.component(.month, from: $0) == m && (y == nil || cal.component(.year, from: $0) == y) } ?? false
         }
@@ -30,7 +30,7 @@ struct SearchChip: Hashable, Identifiable {
         let months = Calendar.current.monthSymbols.map { $0.lowercased() }
         let year = words.compactMap { w -> Int? in w.count == 4 ? Int(w).flatMap { (1990...2100).contains($0) ? $0 : nil } : nil }.first
         let senders = Set(library.compactMap(\.analysis.who))
-        let categories = Set(library.map(\.analysis.category))
+        let categories = MainActor.assumeIsolated { Set(AppModel.shared.libraryFolders.map(\.0)) }
         var usedYear = false
         for w in words where w.count >= 3 {
             if let m = months.firstIndex(where: { $0 == w || $0.prefix(3) == w }) {
@@ -153,7 +153,7 @@ struct SearchResults: View {
                 }
             }
             Menu("Folder") {
-                ForEach(Array(Set(model.library.map(\.analysis.category))).filter { !$0.isEmpty }.sorted(), id: \.self) { c in Button(c) { add(c.lowercased()) } }
+                ForEach(model.libraryFolders.map(\.0), id: \.self) { c in Button(c) { add(c.lowercased()) } }
             }
             Menu("From") {
                 ForEach(Array(Set(model.library.compactMap(\.analysis.who))).sorted().prefix(20), id: \.self) { w in
@@ -548,7 +548,9 @@ struct RulesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 HStack {
-                    Text("Sift works without any rules. Add one when you want something handled your way.").typo(.body).foregroundStyle(.secondary)
+                    if !(model.settings.rules.isEmpty && model.suggestions.isEmpty) {
+                        Text("Rules run before Sift's own choices. The first match wins.").typo(.body).foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Menu {
                         Button("Name: call a sender something else") { add(.alias("", to: "")) }

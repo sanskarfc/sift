@@ -297,6 +297,9 @@ func tildePath(_ url: URL) -> String { (url.path as NSString).abbreviatingWithTi
 /// "Downloads/Finance" style location for a file, relative to the folder Sift sorts.
 @MainActor func shortLocation(_ url: URL) -> String {
     let parent = url.deletingLastPathComponent().standardizedFileURL
-    if AppModel.shared.folders.contains(where: { $0.standardizedFileURL == parent }) { return parent.lastPathComponent }
+    for root in AppModel.shared.folders.map(\.standardizedFileURL) {
+        if parent == root { return root.lastPathComponent }
+        if parent.path.hasPrefix(root.path + "/") { return root.lastPathComponent + "/" + parent.path.dropFirst(root.path.count + 1) }
+    }
     return parent.pathComponents.suffix(2).joined(separator: "/")
 }

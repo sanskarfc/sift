@@ -83,6 +83,8 @@ private struct SettingRow<T: View>: View {
         }
         .padding(.horizontal, Theme.Space.l).padding(.vertical, 10)
         .frame(minHeight: 44)
+        // One element per row, so a switch is read with its title rather than as a bare "on" or "off".
+        .accessibilityElement(children: .combine)
     }
 }
 

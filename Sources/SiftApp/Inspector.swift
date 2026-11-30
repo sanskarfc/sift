@@ -14,6 +14,8 @@ struct EvidencePage: View {
     var zoom: Field?
     var reveal = false
     var maxPixel: CGFloat = 1400
+    /// Extra zoom from the View menu (⌘+ and ⌘−).
+    var extraZoom: CGFloat = 1
     var pickLines: [Evidence] = []
     var onHover: (Field?) -> Void = { _ in }
     var onPick: ((String) -> Void)?
@@ -76,7 +78,7 @@ struct EvidencePage: View {
             }
         }
         .aspectRatio(aspect, contentMode: .fit)
-        .scaleEffect(zoomBox == nil ? min(4, max(1, pinchBase * pinchLive)) : 1.9, anchor: zoomBox.map { UnitPoint(x: $0.midX, y: $0.midY) } ?? pinchAnchor)
+        .scaleEffect(zoomBox == nil ? min(6, max(1, pinchBase * pinchLive * extraZoom)) : 1.9, anchor: zoomBox.map { UnitPoint(x: $0.midX, y: $0.midY) } ?? pinchAnchor)
         .gesture(MagnifyGesture()
             .onChanged { v in if pinchBase == 1 { pinchAnchor = v.startAnchor }; pinchLive = v.magnification }
             .onEnded { _ in withAnimation(Theme.Motion.snap) { pinchBase = min(4, max(1, pinchBase * pinchLive)); pinchLive = 1 } })
@@ -181,7 +183,7 @@ struct InspectorView: View {
                 }
             }
         }
-        .onChange(of: url) { _, new in page = 0; editingField = nil; model.zoomField = nil }
+        .onChange(of: url) { _, new in page = 0; editingField = nil; model.zoomField = nil; model.pageZoom = 1 }
     }
 
     @ViewBuilder
@@ -207,7 +209,7 @@ struct InspectorView: View {
         let pages = max(a.pageCount, PageRenderer.pageCount(url))
         return VStack(spacing: Theme.Space.s) {
             if PageRenderer.isPage(url) {
-                EvidencePage(url: url, evidence: a.evidence, page: page, highlight: model.hoverField, zoom: model.zoomField, reveal: true,
+                EvidencePage(url: url, evidence: a.evidence, page: page, highlight: model.hoverField, zoom: model.zoomField, reveal: true, extraZoom: model.pageZoom,
                              pickLines: editingField == nil ? [] : a.regions,
                              onHover: { f in withAnimation(Theme.Motion.snap) { model.hoverField = f } },
                              onPick: editingField == nil ? nil : { text in draft = text; commit() })

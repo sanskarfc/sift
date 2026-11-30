@@ -149,7 +149,7 @@ struct OnboardingView: View {
                 Theme.hairline.frame(height: 0.5).padding(.leading, 52)
                 option("power", "Start Sift at login", nil) { Toggle("Start at login", isOn: $startAtLogin).toggleStyle(.switch).labelsHidden() }
                 Theme.hairline.frame(height: 0.5).padding(.leading, 52)
-                option("cursorarrow.click.2", "Right-click in Finder", "Services › Smart Rename with Sift, or Sort with Sift. Not seeing it? Turn on Sift in System Settings › Keyboard › Keyboard Shortcuts › Services.") {
+                option("cursorarrow.click.2", "Right-click in Finder", "Services › Rename with Sift, or Sort with Sift. Not seeing it? Turn on Sift in System Settings › Keyboard › Keyboard Shortcuts › Services.") {
                     Button("Open Keyboard Settings") { model.openKeyboardSettings() }.buttonStyle(QuietButtonStyle())
                 }
             }

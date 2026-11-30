@@ -20,7 +20,7 @@ untitled.txt           →  Personal/Lumen Studio Offer Letter 2027-01-05.txt
 - **Undo forever.** Per file or per batch, with Redo. Finds files even if you moved them since.
 - **Auto-sort** new arrivals in Downloads/Desktop, with a quiet notch toast and an Undo button.
 - **Search by meaning** — "flight to delhi", "groceries" — across everything Sift has read.
-- **Finder right-click**: *Smart Rename with Sift* and *Sort with Sift*.
+- **Finder right-click**: *Rename with Sift* and *Sort with Sift*.
 - **Rules** written as sentences, plus suggestions after you correct the same thing three times.
 - **Duplicates** found by content; extras go to the Trash as one undoable batch.
 - **Photos** named by scene and place (offline place lookup), **voice memos** by what was said (on-device speech).

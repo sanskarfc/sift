@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Carbon.HIToolbox
 import ServiceManagement
+import Combine
 import SiftCore
 
 final class ClosureItem: NSMenuItem {
@@ -37,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private(set) var statusBar: StatusBar?
     private var serviceArrived = false
+    private var bag = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -83,7 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.title = "Sift"
-            w.minSize = NSSize(width: 880, height: 560)
+            w.minSize = Self.minimum(inspector: model.inspectorOpen)
+            w.contentMinSize = w.minSize
             w.isReleasedWhenClosed = false
             w.delegate = self
             w.contentView = hosting(MainView().environmentObject(model))
@@ -91,7 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             w.center()
             w.setFrameAutosaveName("SiftMain")
             mainWindow = w
+            model.$inspectorOpen.removeDuplicates().sink { [weak self] open in self?.applyMinimum(inspector: open) }.store(in: &bag)
         }
+        applyMinimum(inspector: model.inspectorOpen)
         present(mainWindow!)
     }
 
@@ -142,6 +147,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         var out: [String: Int] = [:]
         for (name, w) in [("main", mainWindow), ("onboarding", onboardingWindow), ("settings", settingsWindow)] { if let w, w.isVisible { out[name] = w.windowNumber } }
         return out
+    }
+
+    /// Smallest size at which every control still fits. The inspector needs room of its own.
+    static func minimum(inspector: Bool) -> NSSize { NSSize(width: inspector ? 1080 : 900, height: 580) }
+
+    private func applyMinimum(inspector: Bool) {
+        guard let w = mainWindow else { return }
+        let m = Self.minimum(inspector: inspector)
+        w.minSize = m; w.contentMinSize = m
+        var f = w.frame
+        if f.width < m.width || f.height < m.height {
+            let grownH = max(f.height, m.height)
+            f.origin.y -= grownH - f.height
+            f.size = NSSize(width: max(f.width, m.width), height: grownH)
+            if let v = w.screen?.visibleFrame {
+                f.origin.x = max(v.minX, min(f.origin.x, v.maxX - f.width))
+                f.origin.y = max(v.minY, min(f.origin.y, v.maxY - f.height))
+            }
+            w.setFrame(f, display: true, animate: !Theme.Motion.reduced)
+        }
+    }
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        guard sender === mainWindow else { return frameSize }
+        let m = Self.minimum(inspector: model.inspectorOpen)
+        return NSSize(width: max(frameSize.width, m.width), height: max(frameSize.height, m.height))
+    }
+
+    /// Scripts and accessibility tools can set a frame directly, past the minimum. Put it back.
+    func windowDidResize(_ note: Notification) {
+        guard let w = note.object as? NSWindow, w === mainWindow, !w.inLiveResize else { return }
+        let m = Self.minimum(inspector: model.inspectorOpen)
+        if w.frame.width < m.width - 0.5 || w.frame.height < m.height - 0.5 { DispatchQueue.main.async { self.applyMinimum(inspector: self.model.inspectorOpen) } }
     }
 
     func windowWillClose(_ note: Notification) {
@@ -228,6 +266,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         _ = menu("View", [
             ClosureItem("Why This Name", key: "i") { withAnimation(Theme.Motion.glide) { m.inspectorOpen.toggle() } },
             ClosureItem("Quick Look", key: "y") { if let s = m.selection { QuickLook.shared.toggle(s) } },
+            .separator(),
+            ClosureItem("Zoom In", key: "+") { withAnimation(Theme.Motion.snap) { m.zoomField = nil; m.pageZoom = min(4, m.pageZoom * 1.25) } },
+            ClosureItem("Zoom Out", key: "-") { withAnimation(Theme.Motion.snap) { m.zoomField = nil; m.pageZoom = max(1, m.pageZoom / 1.25) } },
+            ClosureItem("Actual Size", key: "0", mods: [.command, .shift]) { withAnimation(Theme.Motion.snap) { m.zoomField = nil; m.pageZoom = 1 } },
         ])
         let go: (Pane) -> Void = { p in self.showMain(); m.query = ""; m.searchActive = false; m.pane = p }
         _ = menu("Go", [

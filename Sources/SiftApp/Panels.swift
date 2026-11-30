@@ -73,6 +73,8 @@ final class StatusBar: NSObject {
     }
 
     func close() { popover.performClose(nil) }
+    /// The menu bar item's frame in screen coordinates (origin bottom-left).
+    var buttonFrame: CGRect? { item.button?.window?.frame }
     var popoverWindowNumber: Int? { popover.isShown ? popover.contentViewController?.view.window?.windowNumber : nil }
 }
 
@@ -94,7 +96,7 @@ struct MenuBarView: View {
                 Image(systemName: "bolt.fill").font(.system(size: 13)).foregroundStyle(model.settings.autoSort ? Theme.accent : .secondary).frame(width: 22)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Auto-sort").typo(.name)
-                    Text(model.settings.autoSort ? model.autoSortSubtitle : "Off. New files stay where they land.").typo(.caption).foregroundStyle(.secondary)
+                    Text(model.settings.autoSort ? model.autoSortDetail : "Off. New files stay where they land.").lineLimit(2).typo(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Toggle("Auto-sort", isOn: $model.settings.autoSort).toggleStyle(.switch).controlSize(.small).labelsHidden()

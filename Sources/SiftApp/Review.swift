@@ -17,8 +17,6 @@ struct ItemRow: View {
     var hidesThumb = false
     @EnvironmentObject private var model: AppModel
     @State private var hover = false
-    @State private var draft = ""
-    @FocusState private var editFocus: Bool
 
     var body: some View {
         let selected = model.selection == item.url
@@ -41,7 +39,8 @@ struct ItemRow: View {
                     DoubtChip(text: doubt)
                 }
             }
-            if hover, item.proposal != nil {
+            if item.proposal != nil {
+                // Always laid out, shown on hover: the name must not reflow under the pointer.
                 HStack(spacing: 0) {
                     IconButton(symbol: "sparkle.magnifyingglass", help: "Why this name") { showWhy() }
                     if mode == .inbox {
@@ -51,9 +50,11 @@ struct ItemRow: View {
                         IconButton(symbol: "minus.circle", help: "Leave Alone") { model.leaveAlone(item.url) }
                     }
                 }
-                .transition(.opacity)
+                .opacity(hover ? 1 : 0)
+                .allowsHitTesting(hover)
+                .accessibilityHidden(!hover)
             }
-            if let p = item.proposal { DestinationMenu(url: item.url, proposal: p) }
+            if let p = item.proposal { DestinationMenu(url: item.url, proposal: p, compact: model.inspectorOpen && model.transient == nil) }
         }
         .padding(.horizontal, Theme.Space.m)
         .frame(minHeight: 56)
@@ -70,12 +71,12 @@ struct ItemRow: View {
         .onTapGesture { model.selection = item.url; if mode == .inbox { withAnimation(Theme.Motion.glide) { model.inspectorOpen = true } } }
         .draggable(item.url)
         .contextMenu { menu }
-        .onChange(of: model.editing) { _, e in if e == item.url { beginEdit() } }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(a11y)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: "Edit Name") { beginEdit() }
         .accessibilityAction(named: "Why This Name") { showWhy() }
+        .accessibilityAction(named: item.checked ? "Leave Out of the Sort" : "Include in the Sort") { model.toggleChecked(item.url) }
         .accessibilityAction(named: "Leave Alone") { model.leaveAlone(item.url) }
     }
 
@@ -83,13 +84,7 @@ struct ItemRow: View {
         VStack(alignment: .leading, spacing: 3) {
             if let p = item.proposal {
                 if model.editing == item.url {
-                    TextField("Name", text: $draft)
-                        .textFieldStyle(.plain).typo(.name)
-                        .padding(.horizontal, 6).frame(height: 24)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
-                        .focused($editFocus)
-                        .onSubmit { model.setName(draft, for: item.url); model.editing = nil }
-                        .onExitCommand { model.editing = nil }
+                    NameEditor(name: p.newName) { model.setName($0, for: item.url); model.editing = nil } cancel: { model.editing = nil }
                 } else if p.renames {
                     TokenName(url: item.url, name: p.newName, analysis: p.analysis, fresh: isFresh)
                 } else {
@@ -117,16 +112,14 @@ struct ItemRow: View {
         var s = p.renames ? "\(p.newName). Was \(p.originalName)." : "\(p.originalName)."
         if !p.folderLabel.isEmpty { s += " Going to \(p.folderLabel)." }
         if let d = item.doubt { s += " Needs a look: \(d)." }
-        if mode == .review { s += item.checked ? " Selected." : " Not selected." }
+        if mode == .review { s += item.checked ? " Included in the sort." : " Not included in the sort." }
         return s
     }
 
     private func beginEdit() {
-        guard let p = item.proposal else { return }
-        draft = (p.newName as NSString).deletingPathExtension
+        guard item.proposal != nil else { return }
         model.selection = item.url
         model.editing = item.url
-        editFocus = true
     }
 
     private func showWhy() {
@@ -172,7 +165,45 @@ struct Checkbox: View {
         .buttonStyle(.plain)
         .opacity(enabled ? 1 : 0.3)
         .disabled(!enabled)
-        .accessibilityLabel(on ? "Selected" : "Not selected")
+        .accessibilityLabel(mixed && !on ? "Some included in the sort" : on ? "Included in the sort" : "Not included in the sort")
+        .accessibilityAddTraits(.isToggle)
+    }
+}
+
+/// Inline name editor. Opens holding the proposed name with the stem selected; the extension is shown but not editable.
+struct NameEditor: View {
+    let ext: String
+    let commit: (String) -> Void
+    let cancel: () -> Void
+    @State private var draft: String
+    @FocusState private var focus: Bool
+
+    init(name: String, commit: @escaping (String) -> Void, cancel: @escaping () -> Void) {
+        ext = (name as NSString).pathExtension
+        _draft = State(initialValue: (name as NSString).deletingPathExtension)
+        self.commit = commit; self.cancel = cancel
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            TextField("Name", text: $draft)
+                .textFieldStyle(.plain)
+                .focused($focus)
+                .onSubmit { commit(draft) }
+                .onExitCommand { cancel() }
+            if !ext.isEmpty { Text("." + ext).foregroundStyle(.secondary).fixedSize() }
+        }
+        // Clicking elsewhere keeps what was typed, as renaming does in Finder.
+        .onChange(of: focus) { was, now in if was && !now { commit(draft) } }
+        .typo(.name)
+        .padding(.horizontal, 6).frame(height: 24)
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5))
+        .onAppear {
+            focus = true
+            // Select the whole stem once the field editor is in place.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
+        }
+        .accessibilityLabel("Name")
     }
 }
 
@@ -180,6 +211,8 @@ struct Checkbox: View {
 struct DestinationMenu: View {
     let url: URL
     let proposal: Proposal
+    /// Glyph only, for rows squeezed by the inspector.
+    var compact = false
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
@@ -198,7 +231,10 @@ struct DestinationMenu: View {
         } label: {
             HStack(spacing: 6) {
                 if proposal.category.isEmpty {
-                    Text("Stays in \(here)").typo(.caption).foregroundStyle(.secondary)
+                    if compact { GlyphChip(symbol: "folder", color: .secondary, size: 18) } else { Text("Stays in \(here)").typo(.caption).foregroundStyle(.secondary) }
+                } else if compact {
+                    let c = Theme.category(proposal.folderLabel.components(separatedBy: "/").first ?? "")
+                    GlyphChip(symbol: c.symbol, color: c.color, size: 18)
                 } else {
                     CategoryChip(name: proposal.folderLabel)
                 }
@@ -207,8 +243,9 @@ struct DestinationMenu: View {
             .frame(height: 28).contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .frame(minWidth: 108, alignment: .trailing)
-        .help("Choose where this file goes")
+        .frame(minWidth: compact ? 0 : 108, alignment: .trailing)
+        .help(proposal.category.isEmpty ? "Stays in \(here). Click to choose a folder." : "Goes to \(proposal.folderLabel). Click to change.")
+        .accessibilityLabel(proposal.category.isEmpty ? "Stays in \(here)" : "Folder: \(proposal.folderLabel)")
     }
 }
 
@@ -343,7 +380,7 @@ struct ReviewView: View {
                     .padding(.horizontal, Theme.Space.m)
                     .padding(.top, 64).padding(.bottom, 76)
                 }
-                .onChange(of: model.selection) { _, s in if let s { withAnimation(Theme.Motion.snap) { proxy.scrollTo(s.path) } } }
+                .onChange(of: model.selection) { _, s in if let s { withAnimation(Theme.Motion.snap) { proxy.scrollTo(s.path, anchor: .center) } } }
             }
             .focusable().focusEffectDisabled().focused($listFocus)
             .onKeyPress { keys($0) }

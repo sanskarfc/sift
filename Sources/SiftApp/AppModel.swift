@@ -187,6 +187,7 @@ final class AppModel: ObservableObject {
     @Published var lastTrash: UUID?
     @Published var editing: URL?
     @Published var libraryRule: Rule?
+    @Published var pageZoom: CGFloat = 1
     @Published var searchIndex = 0
     @Published var transient: FolderScan?
     @Published var searchActive = false
@@ -257,13 +258,33 @@ final class AppModel: ObservableObject {
 
     var autoSortSubtitle: String {
         guard settings.autoSort else { return "Off" }
-        let names = folders.map(\.lastPathComponent)
-        switch names.count {
-        case 0: return "No folders yet"
-        case 1: return "Watching \(names[0])"
-        case 2: return "Watching \(names[0]) and \(names[1])"
-        default: return "Watching \(names.count) folders"
+        let n = folders.filter { settings.autoSortFolders[$0.path] != false }.count
+        return n == 0 ? "No folders yet" : n == 1 ? "Watching 1 folder" : "Watching \(n) folders"
+    }
+
+    /// The watched folders by name, for tooltips and the menu bar popover where there is room.
+    var autoSortDetail: String {
+        let names = folders.filter { settings.autoSortFolders[$0.path] != false }.map(\.lastPathComponent)
+        guard settings.autoSort, !names.isEmpty else { return "New files stay where they land." }
+        return "Watching " + ListFormatter.localizedString(byJoining: names)
+    }
+
+    /// The folder a filed file is actually in, relative to the folder Sift sorts ("Work/QA").
+    /// The place on disk is the truth; the stored category is only a fallback.
+    func folderName(of f: IndexedFile) -> String {
+        let parent = f.url.deletingLastPathComponent().standardizedFileURL.path
+        for root in folders.map(\.standardizedFileURL.path) {
+            if parent == root { return "" }
+            if parent.hasPrefix(root + "/") { return String(parent.dropFirst(root.count + 1)) }
         }
+        return f.analysis.category
+    }
+
+    var libraryFolders: [(String, Int)] {
+        var counts: [String: Int] = [:]
+        for f in library { let n = folderName(of: f); if !n.isEmpty { counts[n, default: 0] += 1 } }
+        let rank = ["Finance", "Travel", "Work", "Personal", "Screenshots", "Photos", "Audio", "Video", "Books", "Installers"]
+        return counts.sorted { (rank.firstIndex(of: $0.key) ?? 99, $0.key) < (rank.firstIndex(of: $1.key) ?? 99, $1.key) }.map { ($0.key, $0.value) }
     }
 
     // MARK: Reading
@@ -271,6 +292,7 @@ final class AppModel: ObservableObject {
     func read(_ scan: FolderScan) {
         scan.refreshCount(settings: settings)
         guard scan.access == .ok else { return }
+        editing = nil
         scan.generation += 1
         let gen = scan.generation
         let urls = Scanner.candidates(in: scan.folder, settings: settings)
@@ -788,6 +810,8 @@ final class AppModel: ObservableObject {
 
     static var samplesFolder: URL {
         if let custom = ProcessInfo.processInfo.environment["SIFT_SAMPLES_DIR"] { return URL(fileURLWithPath: custom) }
+        // An isolated run keeps its sample files inside its own data folder.
+        if ProcessInfo.processInfo.environment["SIFT_DATA_DIR"] != nil { return Settings.directory.appendingPathComponent("Sample Files", isDirectory: true) }
         return FileManager.default.temporaryDirectory.appendingPathComponent("Sift Samples", isDirectory: true)
     }
 

@@ -6,7 +6,7 @@ import SiftCore
 /// window numbers of its open windows to <file>.windows, so the interface can be driven and captured from a script.
 @MainActor
 enum Debug {
-    nonisolated(unsafe) static var safe = ProcessInfo.processInfo.environment["SIFT_DEBUG"] != nil
+    nonisolated(unsafe) static var safe = ProcessInfo.processInfo.environment["SIFT_DEBUG"] != nil || ProcessInfo.processInfo.environment["SIFT_DATA_DIR"] != nil
     nonisolated(unsafe) static var pinPanels = false
     private static var timer: Timer?
 
@@ -88,6 +88,16 @@ enum Debug {
         case "compare": if let d = m.duplicates.first(where: { $0.kind == .similar }) ?? m.duplicates.first { CompareWindow.shared.show(d) }
         case "ruleshow": if let r = m.settings.rules.first { m.libraryRule = r; m.pane = .allFiles }
         case "undoresult": if let id = scan?.result?.batchID { m.undo(batch: id) }
+        case "resize":
+            let wh = arg.split(separator: " ").compactMap { Double($0) }
+            if wh.count == 2, let w = NSApp.windows.first(where: { $0.title == "Sift" }) { w.setFrame(NSRect(x: w.frame.minX, y: w.frame.minY, width: wh[0], height: wh[1]), display: true) }
+        case "frames":
+            let out = NSApp.windows.filter(\.isVisible).map { "\($0.title.isEmpty ? "untitled" : $0.title) \(Int($0.frame.minX)) \(Int($0.frame.minY)) \(Int($0.frame.width)) \(Int($0.frame.height))" }.joined(separator: "\n")
+                + "\nstatus " + (AppDelegate.shared.statusBar?.buttonFrame.map { "\(Int($0.midX)) \(Int($0.midY))" } ?? "none")
+                + "\nscreen " + (NSScreen.screens.first.map { "\(Int($0.frame.width)) \(Int($0.frame.height))" } ?? "")
+            try? out.write(toFile: (ProcessInfo.processInfo.environment["SIFT_DEBUG"] ?? "/dev/null") + ".frames", atomically: true, encoding: .utf8)
+        case "setcat": if let u = m.selection { m.setCategory(arg, for: u) }
+        case "zoomin": m.zoomField = nil; m.pageZoom = min(4, m.pageZoom * 1.25)
         case "norules": m.settings.rules = []
         case "mksamples": _ = try? Samples.make(in: URL(fileURLWithPath: arg))
         case "autosort": m.settings.autoSort = arg != "off"
