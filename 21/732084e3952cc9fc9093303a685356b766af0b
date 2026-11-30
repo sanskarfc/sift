@@ -1,0 +1,19 @@
+DESIGN.md
+  s_ddb45590150710::t_dcd0e388619319 5,11-12,28-32,35,212,227-230,240-241,252-253,453,473-474,528-539,548-550,552-554,556,604-634,659,741-930,998-1006,1008,1018,1020,1035-1036,1048-1049,1051,1086-1089
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "21732084e3952cc9fc9093303a685356b766af0b",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
