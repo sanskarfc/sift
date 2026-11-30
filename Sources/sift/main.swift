@@ -82,8 +82,18 @@ func fail(_ e: Error) -> Never {
     exit(["nothing_to_undo", "nothing_to_redo", "nothing_to_do"].contains(err.code) ? 3 : 1)
 }
 
+func usageError(_ message: String) -> Never {
+    if json {
+        let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
+        FileHandle.standardError.write(try! enc.encode(AgentError("usage", message)) + Data("\n".utf8))
+    } else {
+        FileHandle.standardError.write(Data("sift: \(message)\n\n\(usage)\n".utf8))
+    }
+    exit(2)
+}
+
 func need(_ n: Int, _ what: String) {
-    if rest.count < n { FileHandle.standardError.write(Data("sift \(cmd): missing \(what)\n\n\(usage)\n".utf8)); exit(2) }
+    if rest.count < n { usageError("\(cmd): missing \(what)") }
 }
 
 func describe(_ f: AgentFile) -> String {
@@ -106,7 +116,7 @@ func printApply(_ r: AgentApplyResult) -> Never {
 func confirm(_ prompt: String) -> Bool {
     if yes { return true }
     guard isatty(STDIN_FILENO) != 0 else {
-        FileHandle.standardError.write(Data("sift: refusing to change files without --yes when not interactive\n".utf8)); exit(2)
+        usageError("refusing to change files without --yes when not interactive")
     }
     print(prompt + " [y/N] ", terminator: "")
     return readLine()?.lowercased().hasPrefix("y") == true
@@ -145,7 +155,10 @@ do {
 
     case "undo", "redo":
         let (b, errs) = cmd == "undo" ? try await AgentAPI.undo(batchID: rest.first) : try await AgentAPI.redo(batchID: rest.first)
-        if json { emit(b) } else {
+        if json {
+            struct R: Encodable { let batch: AgentBatch; let problems: [String] }
+            emit(R(batch: b, problems: errs))
+        } else {
             print("\(cmd == "undo" ? "Put back" : "Re-applied") \(b.items.count - errs.count) files.")
             errs.forEach { print("  ! \($0)") }
         }
@@ -165,7 +178,7 @@ do {
     case "search":
         need(1, "what to search for")
         let hits = await AgentAPI.search(rest.joined(separator: " "), limit: limit)
-        if json { emit(hits) } else {
+        if json { emit(hits); if hits.isEmpty { exit(3) } } else {
             if hits.isEmpty { print("No matches."); exit(3) }
             for h in hits { print(bold(h.name) + "  " + dim("\(h.category) · \(h.path)") + "\n  " + dim(h.snippet)) }
         }
@@ -198,7 +211,7 @@ do {
         let sets = Duplicates.sets(try AgentAPI.files(rest, settings: settings))
         struct S: Encodable { let kind: String; let keep: String; let copies: [String]; let recoverable_bytes: Int }
         let out = sets.map { s in S(kind: s.kind.rawValue, keep: s.members[s.keep].url.path, copies: s.members.map(\.url.path), recoverable_bytes: s.recoverable) }
-        if json { emit(out) } else {
+        if json { emit(out); if out.isEmpty { exit(3) } } else {
             if out.isEmpty { print("No duplicates."); exit(3) }
             for s in out { print("\(s.kind): keep \((s.keep as NSString).lastPathComponent)"); s.copies.filter { $0 != s.keep }.forEach { print("   extra \(($0 as NSString).lastPathComponent)") } }
         }
@@ -257,7 +270,7 @@ do {
         await MCPServer().runStdio()
 
     default:
-        FileHandle.standardError.write(Data("sift: unknown command \(cmd)\n\n\(usage)\n".utf8)); exit(2)
+        usageError("unknown command \(cmd)")
     }
 } catch {
     fail(error)

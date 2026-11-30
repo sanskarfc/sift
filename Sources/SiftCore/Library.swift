@@ -87,7 +87,9 @@ public actor Library {
                 reserved.insert(target.path.lowercased())
                 try fm.moveItem(at: p.source, to: target)
                 if settings.addFinderTags, !p.category.isEmpty { Tags.add(p.category.components(separatedBy: "/").last!, to: target) }
-                moves.append(Move(from: p.source, to: target, category: p.category, analysis: p.analysis, bookmark: Self.bookmark(target)))
+                var a = p.analysis
+                a.category = p.category   // where it was actually filed, after edits and rules
+                moves.append(Move(from: p.source, to: target, category: p.category, analysis: a, bookmark: Self.bookmark(target)))
             } catch {
                 failures.append((p, error.localizedDescription))
             }

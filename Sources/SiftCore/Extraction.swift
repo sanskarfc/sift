@@ -123,7 +123,7 @@ public enum Extractor {
                                      kCGImageSourceCreateThumbnailWithTransform: true]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return }
         x.pageCount = 1
-        x.lines = ocr(cg, page: 0)
+        x.lines = recheckAmounts(ocr(cg, page: 0), in: cg)
         x.imageLabels = classify(cg)
     }
 
@@ -154,6 +154,34 @@ public enum Extractor {
             return TextLine(text: t, box: CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height), page: page)
         }
         return mergeRows(obs)
+    }
+
+    static let moneyLabels = ["total", "price", "amount", "fare", "paid", "payable", "due", "net pay"]
+
+    /// OCR often swallows a currency sign into the digits (₹4,998 → "24,998"). For labelled amount lines with no
+    /// sign, read just that line again without language correction; if a sign shows up, mark it with ¤
+    /// so the analyzer applies the document's currency.
+    static func recheckAmounts(_ lines: [TextLine], in image: CGImage) -> [TextLine] {
+        let W = CGFloat(image.width), H = CGFloat(image.height)
+        return lines.map { line in
+            let low = line.text.lowercased()
+            guard moneyLabels.contains(where: { low.contains($0) }),
+                  Parse.amount(in: line.text) == nil,
+                  line.text.range(of: #"\d[\d,]*(\.\d{2})?\s*$"#, options: .regularExpression) != nil else { return line }
+            let r = CGRect(x: line.box.minX * W - 12, y: line.box.minY * H - 12, width: line.box.width * W + 24, height: line.box.height * H + 24)
+                .intersection(CGRect(x: 0, y: 0, width: W, height: H)).integral
+            guard let crop = image.cropping(to: r) else { return line }
+            let req = VNRecognizeTextRequest()
+            req.recognitionLevel = .accurate
+            req.usesLanguageCorrection = false
+            try? VNImageRequestHandler(cgImage: crop, options: [:]).perform([req])
+            let again = (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+            guard let m = again.range(of: #"[$€£₹¥]\s?\d[\d,]*(\.\d{1,2})?"#, options: .regularExpression) else { return line }
+            let value = again[m].drop { !$0.isNumber }
+            var fixed = line
+            fixed.text = again[..<m.lowerBound].trimmingCharacters(in: .whitespaces) + " ¤" + value
+            return fixed
+        }
     }
 
     static func mergeRows(_ items: [TextLine]) -> [TextLine] {

@@ -1,0 +1,52 @@
+$ sift duplicates /private/tmp/sift-qa/empty
+exit 3
+No duplicates.
+
+
+$ sift duplicates /private/tmp/sift-qa/empty --json
+exit 0
+[
+
+]
+
+
+$ sift duplicates /private/tmp/sift-qa/pair --json
+exit 0
+[
+
+]
+
+
+$ sift why --json
+exit 2
+
+sift why: missing a file
+
+sift 0.1.0 — read, rename and sort files on your Mac. Nothing leaves your machine.
+
+USAGE
+  sift scan <path>...              Propose names and folders. Changes nothing. (--json prints a plan)
+  sift apply <plan.json|->         Apply a plan from `scan --json` (edit new_name/category/include first)
+  sift sort <path>... [--yes]      Scan and file the files Sift is sure about (--all: also the unsure ones)
+  sift undo [<batch-id>]           Put a batch back (default: the latest)
+  sift redo [<batch-id>]           Re-apply an undone batch
+  sift history [--limit N]         Past batches
+  sift search <words>              Find a sorted file by what it is
+  sift why <file>                  Explain a name with the evidence Sift read
+  sift read <file>                 Print the text Sift reads from a file (OCR, PDF text, transcript)
+  sift inbox                       Files auto-sort held back for review
+  sift duplicates <path>...        Identical and near-identical files, with the copy to keep
+  sift rules [add <json>|remove <id>]   List or change rules
+  sift watch <folder>...           Auto-sort new arrivals until stopped (sure files only)
+  sift status                      Version, engines available, settings
+  sift samples <folder>            Make messy sample files to try it on
+  sift mcp                         Run as an MCP server over stdio (for Claude Code, Codex, Cursor…)
+
+OPTIONS
+  --json        Machine-readable JSON on stdout (errors as {"error","code"} on stderr)
+  --yes, -y     Don't ask before changing files
+  --kev         Ask a local Kev decision model (127.0.0.1:8009) for a second opinion on folders
+  --model URL   Use a local OpenAI-compatible model to refine names
+
+EXIT CODES
+  0 ok · 1 error · 2 usage · 3 nothing to do · 4 some files skipped

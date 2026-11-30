@@ -37,6 +37,12 @@ public enum Parse {
         let ns = s as NSString
         let matches = moneyRegex.matches(in: s, range: NSRange(location: 0, length: ns.length))
         // Prefer the last amount on a row ("Total ... $138.80" puts the value at the end).
+        // ¤ marks a currency sign OCR saw but couldn't name: use the document's currency.
+        if s.contains("¤"), let sym = defaultSymbol,
+           let r = s.range(of: #"¤\s?\d[\d,]*(\.\d{1,2})?"#, options: .regularExpression),
+           let v = Double(s[r].filter { $0.isNumber || $0 == "." }) {
+            return Money(number: v, display: Format.money(v, symbol: sym))
+        }
         guard let m = matches.last else {
             guard let sym = defaultSymbol, let b = bareRegex.matches(in: s, range: NSRange(location: 0, length: ns.length)).last else { return nil }
             let num = ns.substring(with: b.range(at: 1)).replacingOccurrences(of: ",", with: "")

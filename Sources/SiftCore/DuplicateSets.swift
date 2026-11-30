@@ -39,11 +39,24 @@ extension Duplicates {
         let images = rest.filter { ["jpg", "jpeg", "png", "heic", "tiff", "webp"].contains($0.pathExtension.lowercased()) }
         let prints = images.compactMap { u in featurePrint(u).map { (u, $0) } }
         var taken = Set<URL>()
+        var ocrCache: [URL: Set<String>] = [:]
+        func words(_ u: URL) -> Set<String> {
+            if let w = ocrCache[u] { return w }
+            let w = imageWords(u); ocrCache[u] = w; return w
+        }
         for (i, (a, pa)) in prints.enumerated() where !taken.contains(a) {
             var g = [a]
             for (b, pb) in prints[(i + 1)...] where !taken.contains(b) {
                 var d: Float = 0
-                if (try? pa.computeDistance(&d, to: pb)) != nil, d < 0.35 { g.append(b); taken.insert(b) }
+                guard (try? pa.computeDistance(&d, to: pb)) != nil else { continue }
+                // Photos: the feature print decides. Pages of text look alike to it, so in the grey zone
+                // also require the same shape and the same words.
+                var same = d < 0.35
+                if !same, d < 0.75, sameShape(a, b) {
+                    let wa = words(a), wb = words(b)
+                    if wa.count >= 5, wb.count >= 5 { same = Double(wa.intersection(wb).count) / Double(wa.union(wb).count) > 0.7 }
+                }
+                if same { g.append(b); taken.insert(b) }
             }
             if g.count > 1 { taken.insert(a); out.append(make(.similar, g, sortedPaths)) }
         }
@@ -90,6 +103,18 @@ extension Duplicates {
         let req = VNGenerateImageFeaturePrintRequest()
         try? VNImageRequestHandler(url: u, options: [:]).perform([req])
         return req.results?.first
+    }
+
+    static func sameShape(_ a: URL, _ b: URL) -> Bool {
+        guard let sa = pixelSize(a), let sb = pixelSize(b), sa.height > 0, sb.height > 0 else { return false }
+        return abs(sa.width / sa.height - sb.width / sb.height) < 0.02
+    }
+
+    static func imageWords(_ u: URL) -> Set<String> {
+        guard let src = CGImageSourceCreateWithURL(u as CFURL, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 1600, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return [] }
+        let text = Extractor.ocr(cg, page: 0).map(\.text).joined(separator: " ").lowercased()
+        return Set(text.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 })
     }
 
     static func pdfShingles(_ u: URL) -> Set<String>? {

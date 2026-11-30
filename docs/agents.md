@@ -66,7 +66,7 @@ Every command accepts `--json`. Data goes to stdout; errors go to stderr as `{"e
 sift scan ~/Downloads --json > plan.json          # a reviewable plan; nothing changes
 jq '(.items[] | select(.file.original_name == "invoice.pdf") | .new_name) = "Nimbus October.pdf"' plan.json > edited.json
 sift apply edited.json --yes --json               # {"batch": {"id": …}, "moved": 6, "skipped": []}
-sift undo --json                                  # puts the batch back
+sift undo --json                                  # {"batch": {...}, "problems": []} — same shape as MCP sift_undo
 sift search "electricity bill" --json
 sift why ~/Downloads/Finance/Nimbus*.pdf --json
 sift watch ~/Downloads --json                     # one JSON line per burst of arrivals

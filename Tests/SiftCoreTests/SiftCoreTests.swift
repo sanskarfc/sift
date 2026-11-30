@@ -101,7 +101,7 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(by["untitled.txt"]?.newName, "Lumen Studio Offer Letter 2027-01-05.txt")
         XCTAssertEqual(by["brand-assets-final.zip"]?.newName, "brand-assets-final.zip")
         XCTAssertTrue(by["Screenshot 2026-11-13 at 09.41.22.png"]?.newName.hasPrefix("Screenshot Flight Status 2026-11-13") ?? false)
-        XCTAssertEqual(by["download (28).png"]?.analysis.kind, .ticket)
+        XCTAssertEqual(by["download (28).png"]?.newName, "Arijit Live Ticket 2026-12-06 ₹4,998.png", "the ₹ that OCR reads as 2 is recovered")
         // Evidence boxes exist for the invoice fields.
         let fields = Set(by["invoice.pdf"]!.analysis.evidence.filter { $0.box != nil }.map(\.field))
         XCTAssertTrue(fields.isSuperset(of: [.who, .amount, .date]))
@@ -250,7 +250,11 @@ final class NewAPITests: XCTestCase {
         let small = dir.appendingPathComponent("boarding small.png")
         let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/sips"); p.arguments = ["-Z", "600", src.path, "--out", small.path]
         p.standardOutput = FileHandle.nullDevice; try p.run(); p.waitUntilExit()
+        // And a resized text-heavy receipt (feature prints alone miss these).
+        let r = Process(); r.executableURL = URL(fileURLWithPath: "/usr/bin/sips"); r.arguments = ["-Z", "600", dir.appendingPathComponent("IMG_4100.JPG").path, "--out", dir.appendingPathComponent("receipt small.jpg").path]
+        r.standardOutput = FileHandle.nullDevice; try r.run(); r.waitUntilExit()
         let sets = Duplicates.sets(Scanner.candidates(in: dir, settings: Settings()))
+        XCTAssertTrue(sets.contains { Set($0.members.map(\.url.lastPathComponent)) == ["IMG_4100.JPG", "receipt small.jpg"] }, "\(sets.map { $0.members.map(\.url.lastPathComponent) })")
         let similar = sets.first { $0.kind == .similar }
         XCTAssertEqual(Set(similar?.members.map(\.url.lastPathComponent) ?? []), ["IMG_5019.PNG", "boarding small.png"])
         XCTAssertEqual(similar.map { $0.members[$0.keep].url.lastPathComponent }, "IMG_5019.PNG")
