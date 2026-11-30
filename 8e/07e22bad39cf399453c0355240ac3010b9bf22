@@ -1,0 +1,39 @@
+Sources/SiftCore/Index/Chunker.swift
+  s_ddb45590150710::t_8f64d2b83ba01e 47
+Sources/SiftCore/DuplicateSets.swift
+  s_ddb45590150710::t_e69ad99ed6b3f6 40-41,43-46,48-63,82,120-150,159-170,207-226
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_af3a31cb831efb 123-128,159,176-177,179-180,183,207,211,219-225,227,257-265,267-321,328-333,335-350,355-386,388-396,415-417,426,542,546,555,557,570-591,623-633,635-636,638-645,657-672,717,725,731,865-869,872-879
+Sources/SiftCore/Readers/IWork.swift
+  s_ddb45590150710::t_328876a195b266 26-35,37,39,41,43
+Sources/SiftCore/Bench/Bench.swift
+  s_ddb45590150710::t_ba591a8947bb9e 178-179,183,187-188,228
+Sources/SiftCore/AutoSort.swift
+  s_ddb45590150710::t_85e1b0cd3d153f 66
+Sources/SiftCore/Work.swift
+  s_ddb45590150710::t_8de3b240df9648 1-33
+Sources/SiftCore/AgentAPI.swift
+  s_ddb45590150710::t_165176a5f3fd3e 256
+Sources/SiftCore/Scanner.swift
+  s_ddb45590150710::t_8d182bcd1d3111 79-80,83,85-86,99
+Tests/SiftCoreTests/Intelligence/IndexTests.swift
+  s_ddb45590150710::t_7850cb7a04df66 262-283
+Sources/SiftCore/Extraction.swift
+  s_ddb45590150710::t_0299803923ec28 10,34-35,46-105,110-119,129,131,150,167,170-171,184,212,248-262
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "8e07e22bad39cf399453c0355240ac3010b9bf22",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
