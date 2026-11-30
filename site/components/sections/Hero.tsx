@@ -48,11 +48,13 @@ export function Hero({ stars }: { stars: number | null }) {
     <section className="hero" aria-labelledby="hero-h">
       <div className="wrap">
         <div className="hero-head">
-          <p className="eyebrow">{hero.eyebrow}</p>
+          <p className="eyebrow on-mac">{hero.eyebrow}</p>
+          <p className="eyebrow on-touch">{hero.eyebrowTouch}</p>
           <h1 className="h1" id="hero-h">
             {hero.h1}
           </h1>
-          <p className="lede">{hero.lede}</p>
+          <p className="lede on-mac">{hero.lede}</p>
+          <p className="lede on-touch">{hero.ledeTouch}</p>
           <Ctas stars={stars} where="hero" />
         </div>
 

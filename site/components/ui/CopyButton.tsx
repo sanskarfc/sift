@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { cta } from "@/content/copy";
 import { Icon } from "./Icon";
 import { track } from "@/lib/analytics";
+import { copyText } from "@/lib/clipboard";
 
 export function CopyButton({ text, label, id }: { text: string; label: string; id?: string }) {
   const [done, setDone] = useState(false);
@@ -16,16 +17,7 @@ export function CopyButton({ text, label, id }: { text: string; label: string; i
         aria-label={label}
         onClick={async () => {
           track("copy_command", { snippet: id ?? text.slice(0, 60) });
-          try {
-            await navigator.clipboard.writeText(text);
-          } catch {
-            const ta = document.createElement("textarea");
-            ta.value = text;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand("copy");
-            ta.remove();
-          }
+          await copyText(text);
           setDone(true);
           clearTimeout(t.current);
           t.current = window.setTimeout(() => setDone(false), 1600);

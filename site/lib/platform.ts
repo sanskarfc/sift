@@ -1,16 +1,16 @@
-"use client";
-import { useEffect, useState } from "react";
+/**
+ * Phones and tablets are marked before first paint (spec §6.1) so the right call to action is the first one drawn.
+ * iPadOS reports a Mac user agent, so a "Mac" with a touch screen counts as a tablet. No Mac has one.
+ */
+export const DEVICE_SCRIPT = `var n=navigator,u=n.userAgent;if(/iPhone|iPad|iPod|Android/.test(u)||(/Mac/.test(u)&&n.maxTouchPoints>1))document.documentElement.dataset.device="touch"`;
 
-export type Platform = "mac" | "touch" | "other";
+export const isTouchDevice = () => document.documentElement.dataset.device === "touch";
 
-/** Detected after hydration; the server default is the Mac layout (spec §5.1). */
-export function usePlatform(): Platform {
-  const [p, setP] = useState<Platform>("mac");
-  useEffect(() => {
-    const ua = navigator.userAgent;
-    const touch = matchMedia("(pointer: coarse)").matches && (navigator.maxTouchPoints ?? 0) > 0;
-    if (touch) setP("touch");
-    else if (!/Mac/i.test(ua)) setP("other");
-  }, []);
-  return p;
+export const SEND_METHODS = ["share", "copy", "email"] as const;
+export type SendMethod = (typeof SEND_METHODS)[number];
+
+/** The method a Mac visitor used on their phone to get here, read from ?via=. */
+export function arrivedVia(): SendMethod | null {
+  const v = new URLSearchParams(location.search).get("via") as SendMethod | null;
+  return v && SEND_METHODS.includes(v) && !isTouchDevice() ? v : null;
 }

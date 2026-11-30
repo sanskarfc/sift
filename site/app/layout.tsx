@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { meta, skip } from "@/content/copy";
 import { SITE_URL } from "@/content/links";
+import { DEVICE_SCRIPT } from "@/lib/platform";
 import Toast from "@/components/demos/Toast";
 import Analytics from "@/components/ui/Analytics";
 import { PageEffects } from "@/components/ui/Client";
@@ -38,7 +39,7 @@ export const viewport: Viewport = {
 };
 
 // Sets data-theme before paint and marks JS so reveals can hide their resting state (spec §7).
-const themeScript = `try{var t=localStorage.getItem("sift-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.add("js")`;
+const themeScript = `try{var t=localStorage.getItem("sift-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.add("js");${DEVICE_SCRIPT}`;
 
 
 

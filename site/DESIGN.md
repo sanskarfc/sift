@@ -194,6 +194,7 @@ Sticky, 56 px, `--bg` at 80% with `backdrop-filter: blur(20px)`, hairline bottom
 - Star pill: GitHub mark + count, links to `https://github.com/sanskarfc/sift`. Count is fetched server-side from the GitHub API with `revalidate: 3600`; if the fetch fails or the count is under 50, show `Star` with no number.
 - `Download`: small primary button, 32 px high. Hidden while the hero CTA is on screen.
 - Under 768 px: glyph, wordmark, `Download` only.
+- Phones and tablets: the button reads `Send to Mac` and opens the share sheet (section 6.1).
 
 ### 5.1 Hero — the reader
 
@@ -281,8 +282,8 @@ On load the reveal starts when fonts are ready or after 400 ms, whichever is fir
 
 **Interaction.** Chips are buttons in a `role="listbox"`; ↑ ↓ move, ↩ or Space reads the file. Chips can also be dragged onto the page (pointer events; the page shows an accent ring while a chip is over it). Choosing a chip during a reveal cancels the running animations (`animation.finish()`) and starts the new one.
 
-**Non-Mac visitors.** Detect on the client after hydration; the server-rendered default is the Mac layout.
-- Touch devices: the primary button becomes `Send this to your Mac` and calls `navigator.share({ url })`, falling back to copying the link. Caption becomes `Sift is a Mac app. Free and open source.`
+**Non-Mac visitors.** The server-rendered default is the Mac layout. Phones and tablets are detected before first paint; other desktops after hydration.
+- Phones and tablets: the hero is rewritten around getting the page onto the visitor's Mac. See section 6.1.
 - Windows and Linux desktops: primary stays `Download for Mac`; caption becomes `Sift needs a Mac with macOS 14 or later.`
 
 ### 5.2 Sort — `#sort`
@@ -745,6 +746,60 @@ All three live in `content/links.ts`. The download button is a plain `<a href do
 
 Primary and secondary CTAs appear exactly three times: hero, nav (after scroll), section 5.10.
 
+### 6.1 On a phone: send it to the Mac
+
+Launch traffic came from Twitter and was almost all phones. A phone cannot install Sift, so on a phone the page stops asking for a download and asks for the one thing a phone can do: get this page onto the Mac. The page says plainly that Sift is a Mac app, lets the visitor try it by touch, and makes sending it a single tap.
+
+**Who gets it.** iPhone, iPad and Android. An inline script in `<head>` (beside the theme script, about 150 bytes) sets `data-device="touch"` on `<html>` before first paint when the user agent says iPhone, iPad, iPod or Android, or says Mac while `navigator.maxTouchPoints > 1` (iPadOS reports itself as a Mac; no Mac has a touch screen). Both sets of calls to action are in the server-rendered HTML and CSS shows one (`.on-mac`, `.on-touch`), so a Mac never sees the phone version and a phone never sees `Download`, not even for a frame. Without JavaScript everyone gets the Mac page. Windows and Linux desktops are unchanged.
+
+**Hero.**
+
+```
+          FREE AND OPEN SOURCE · FOR MAC
+        Every file, named for what it is.
+  Sift is a Mac app. It reads your downloads, screenshots
+  and scans, names each one by what's inside, and files it
+  away. Try it here, then send it to your Mac.
+
+  [            ⇪ Send to my Mac             ]     primary, 48 px
+  [    Copy link     ] [   Email myself    ]     secondary, 44 px
+   AirDrop this page to your Mac, or save it
+            to Notes or Reminders.
+  ┌ DOWNLOADS ─────────────────────────────┐     the reader starts on the first screen
+```
+
+- Spacing is tightened (28 px above the eyebrow, 16 px around the lede, 20 px above the stage) so the top of the reader and its file chips are on the first screen of a 390 × 664 in-app browser. The requirements line and `Star on GitHub` leave the hero; the star button stays in section 5.10.
+- Column is at most 400 px wide, centred, so it holds on a tablet.
+- Android caption: `Send yourself this page, then open it on your Mac.`
+
+**What each control does.** Nothing here needs a server.
+
+| Control | Action | Caption afterwards |
+|---|---|---|
+| `Send to my Mac` | `navigator.share({ title: "Sift", url })`. The address only: with a text beside it AirDrop delivers a note, not a page. Where there is no share sheet it copies the link | `Sent. Open it on your Mac and Sift is one click away.` Cancelling the sheet changes nothing |
+| `Copy link` | Copies the address | `Link copied. Paste it somewhere your Mac will see it.` |
+| `Email myself` | `mailto:` with no recipient, subject `Sift, to open on my Mac`, body `Open this on your Mac:`, the address, then `Sift names each file by what's inside and files it away. Free and open source.` | `Address it to yourself and press send.` |
+
+The caption is `aria-live="polite"` and keeps a two-line minimum height, so nothing moves when it changes.
+
+- **Nav:** `Send to Mac`, same action as the primary. If it had to copy, the label reads `Link copied` for 1.6 s.
+- **Section 5.10:** the same three controls, then `Star on GitHub`, then the caption and the requirements line.
+- **No calendar reminder.** An `.ics` download fails silently in the in-app browsers this traffic arrives in, and the share sheet already offers Reminders. A control that sometimes does nothing is worse than no control.
+
+**The link says how it travelled.** The address sent is the page's own origin plus `/?via=share`, `?via=copy` or `?via=email`. When a Mac opens it, the hero caption reads `Here from your phone. Sift is one click away.` The canonical URL stays `/`.
+
+**Events** (PostHog, through `lib/analytics.ts`):
+
+| Event | When | Properties |
+|---|---|---|
+| `send_to_mac_shown` | Once per page view on a phone or tablet | `can_share`, `os` (`ios` or `android`) |
+| `send_to_mac` | A send control is used | `method` (`share`, `copy`, `email`), `location` (`hero`, `nav`, `free`), `outcome` (`sent`, `cancelled`, or `opened` for email, where sending cannot be seen), `fallback: true` when the primary had to copy |
+| `send_to_mac_arrived` | A desktop opens a `?via=` link | `method` |
+
+The funnel is `send_to_mac_shown` → `send_to_mac` (outcome `sent`) → `send_to_mac_arrived` → `download_click`. `download_click` no longer fires on phones.
+
+**Touch fixes to the reader made with this.** The bubble above a tapped word was clipped by the name's `overflow: hidden`; under 768 px the name no longer clips. Tapping a second word closed the bubble because focus had already lit it; a second tap now closes only the word that was pinned.
+
 ---
 
 ## 7. Light and dark
@@ -766,7 +821,7 @@ Primary and secondary CTAs appear exactly three times: hero, nav (after scroll),
 
 Under 768 px:
 
-- **Hero.** Buttons stack, full width, 48 px high. Brew pill hidden (nobody installs a Mac app from a phone). Stage: chip row scrolls horizontally with snap, straight (no rotation); page at full width; name bar beneath, name wraps to two or three lines. The field list is hidden; tapping a name token lights its box and shows the field label and value in a small bubble above the token. Hint: `Tap a word to see where it came from.`
+- **Hero.** On phones and tablets, section 6.1 replaces the buttons and the lede. Otherwise: buttons stack, full width, 48 px high. Brew pill hidden (nobody installs a Mac app from a phone). Stage: chip row scrolls horizontally with snap, straight (no rotation); page at full width; name bar beneath, name wraps to two or three lines. The field list is hidden; tapping a name token lights its box and shows the field label and value in a small bubble above the token. Hint: `Tap a word to see where it came from.`
 - **Sort.** Stage height 520. Shelf scrolls horizontally. Flights are capped at 8 individual thumbnails; the rest go as stacks.
 - **Sure.** Cards stack, Inbox first.
 - **Auto-sort.** Toast uses the capsule variant.

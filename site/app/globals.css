@@ -773,6 +773,64 @@ mark.ev {
   background: var(--accent-soft);
   color: var(--text);
 }
+/* Phones and tablets: send it to the Mac (spec §6.1). Both sets are in the HTML; <html data-device> picks one before paint. */
+html[data-device="touch"] .on-mac,
+html:not([data-device="touch"]) .on-touch,
+html[data-device="touch"] .hero .cta-meta {
+  display: none !important;
+}
+.cta-block {
+  margin-top: 32px;
+  width: 100%;
+}
+.cta-block .ctas {
+  margin-top: 0;
+}
+.send {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 400px;
+  margin-inline: auto;
+}
+.send .btn {
+  height: 48px;
+}
+.send-alt {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.send-alt .btn {
+  height: 44px;
+  padding: 0 8px;
+}
+.send .caption {
+  margin-top: 4px;
+  min-height: 37px;
+  text-align: center;
+  text-wrap: balance;
+}
+@media (hover: none) {
+  .send .btn-secondary:hover {
+    background: var(--card);
+  }
+}
+[data-device="touch"] .hero {
+  padding-top: 28px;
+}
+[data-device="touch"] .hero-head .eyebrow {
+  margin-bottom: 16px;
+}
+[data-device="touch"] .hero-head .lede {
+  margin-top: 16px;
+}
+[data-device="touch"] .hero .cta-block {
+  margin-top: 24px;
+}
+[data-device="touch"] .hero .stage {
+  margin-top: 20px;
+}
 @media (max-width: 767px) {
   .hero {
     padding-top: 48px;
@@ -1221,6 +1279,7 @@ mark.ev {
     font-size: 20px;
     line-height: 1.5;
     white-space: normal;
+    overflow: visible;
   }
   .name-xl.plain {
     font-size: 18px;

@@ -1,42 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { DOWNLOAD_URL, SITE_URL } from "@/content/links";
-import { hero, cta } from "@/content/copy";
-import { usePlatform } from "@/lib/platform";
+import { DOWNLOAD_URL } from "@/content/links";
+import { hero, cta, send } from "@/content/copy";
+import { arrivedVia } from "@/lib/platform";
 import { Icon } from "./Icon";
 import { track } from "@/lib/analytics";
 
 const EVT = "sift:download";
 
+/** The Mac call to action. Phones and tablets get SendToMac instead (spec §6.1); CSS picks one before paint. */
 export function DownloadButton({ where, small = false, label }: { where: string; small?: boolean; label?: string }) {
-  const p = usePlatform();
   const [state, setState] = useState<"idle" | "busy" | "again">("idle");
   const t = useRef(0);
   useEffect(() => () => clearTimeout(t.current), []);
-
-  if (p === "touch" && !small) {
-    return (
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={async () => {
-          const url = SITE_URL + "/";
-          track("download_click", { location: where, action: "share" });
-          try {
-            if (navigator.share) await navigator.share({ url, title: "Sift" });
-            else {
-              await navigator.clipboard.writeText(url);
-              window.dispatchEvent(new CustomEvent(EVT, { detail: { where, copied: true } }));
-            }
-          } catch {}
-        }}
-      >
-        <Icon name="share" width={17} height={17} />
-        {hero.share}
-      </button>
-    );
-  }
   return (
     <a
       className={"btn btn-primary" + (small ? " btn-sm" : "")}
@@ -57,18 +34,16 @@ export function DownloadButton({ where, small = false, label }: { where: string;
 }
 
 export function CtaCaption({ where, text }: { where: string; text: string }) {
-  const p = usePlatform();
-  const [after, setAfter] = useState<string | null>(null);
+  const [shown, setShown] = useState(text);
   useEffect(() => {
+    if (where === "hero" && arrivedVia()) setShown(send.arrived);
+    else if (!/Mac/i.test(navigator.userAgent)) setShown(hero.captionOther);
     const on = (e: Event) => {
-      const d = (e as CustomEvent).detail;
-      if (d.where !== where) return;
-      setAfter(d.copied ? cta.linkCopied : cta.after);
+      if ((e as CustomEvent).detail.where === where) setShown(cta.after);
     };
     window.addEventListener(EVT, on);
     return () => window.removeEventListener(EVT, on);
   }, [where]);
-  const shown = after ?? (p === "touch" ? hero.captionTouch : p === "other" ? hero.captionOther : text);
   return (
     <p className="caption" aria-live="polite">
       {shown}

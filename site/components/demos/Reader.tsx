@@ -305,6 +305,7 @@ export default function Reader({
       if (!fieldOf(e.relatedTarget) && !sticky) setActive(null);
     };
     let lastPointer = "mouse";
+    let pinned = "";
     const onDown = (e: PointerEvent) => {
       lastPointer = e.pointerType;
     };
@@ -313,11 +314,13 @@ export default function Reader({
       if (!el) return;
       if (lastPointer === "touch" || e.detail === 0) {
         markTouched();
-        if (stage.dataset.active === el.dataset.f && sticky) {
+        // Focus lands before the click and has already lit this field, so compare with the one pinned by the last tap.
+        if (sticky && pinned === el.dataset.f) {
           sticky = false;
           setActive(null);
         } else {
           sticky = lastPointer === "touch";
+          pinned = el.dataset.f!;
           setActive(el.dataset.f!, el.classList.contains("tok"));
         }
       }

@@ -2,6 +2,7 @@ import { nav, footer } from "@/content/copy";
 import { REPO_URL, RELEASES_URL, AGENT_GUIDE_URL, DESIGN_URL, LICENSE_URL } from "@/content/links";
 import { Glyph, Icon } from "@/components/ui/Icon";
 import { DownloadButton } from "@/components/ui/Download";
+import { SendNavButton } from "@/components/ui/SendToMac";
 import { ThemeSwitch } from "@/components/ui/Client";
 
 export function Nav({ stars }: { stars: number | null }) {
@@ -25,7 +26,12 @@ export function Nav({ stars }: { stars: number | null }) {
             {stars !== null ? stars.toLocaleString("en-US") : nav.star}
           </a>
           <span className="nav-cta" data-hide="">
-            <DownloadButton where="nav" small label={nav.download} />
+            <span className="on-mac">
+              <DownloadButton where="nav" small label={nav.download} />
+            </span>
+            <span className="on-touch">
+              <SendNavButton />
+            </span>
           </span>
         </div>
       </div>

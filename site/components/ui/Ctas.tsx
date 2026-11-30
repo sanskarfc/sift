@@ -1,6 +1,7 @@
 import { hero, cta } from "@/content/copy";
 import { BREW_CMD, BUILD_URL, REPO_URL, SHOW_BREW } from "@/content/links";
 import { DownloadButton, CtaCaption } from "./Download";
+import { SendToMac } from "./SendToMac";
 import { CopyButton } from "./CopyButton";
 import { Icon } from "./Icon";
 
@@ -17,9 +18,12 @@ export function StarButton({ stars }: { stars: number | null }) {
 export function Ctas({ stars, where, caption = hero.caption }: { stars: number | null; where: string; caption?: string }) {
   return (
     <>
-      <div className="ctas" id={where === "hero" ? "hero-cta" : undefined}>
-        <DownloadButton where={where} />
-        <StarButton stars={stars} />
+      <div className="cta-block" id={where === "hero" ? "hero-cta" : undefined}>
+        <div className="ctas on-mac">
+          <DownloadButton where={where} />
+          <StarButton stars={stars} />
+        </div>
+        <SendToMac where={where}>{where !== "hero" && <StarButton stars={stars} />}</SendToMac>
       </div>
       <div className="cta-meta">
         {SHOW_BREW && (
@@ -31,7 +35,9 @@ export function Ctas({ stars, where, caption = hero.caption }: { stars: number |
             <CopyButton text={BREW_CMD} label="Copy the Homebrew command" />
           </div>
         )}
-        <CtaCaption where={where} text={caption} />
+        <div className="on-mac">
+          <CtaCaption where={where} text={caption} />
+        </div>
         <p className="caption">
           {cta.requirements} · <a href={BUILD_URL}>{cta.otherWays}</a>
         </p>

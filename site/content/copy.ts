@@ -25,9 +25,9 @@ export const hero = {
   primary: "Download for Mac",
   secondary: "Star on GitHub",
   caption: "Free. MIT license. No account.",
-  captionTouch: "Sift is a Mac app. Free and open source.",
   captionOther: "Sift needs a Mac with macOS 14 or later.",
-  share: "Send this to your Mac",
+  eyebrowTouch: "FREE AND OPEN SOURCE · FOR MAC",
+  ledeTouch: "Sift is a Mac app. It reads your downloads, screenshots and scans, names each one by what's inside, and files it away. Try it here, then send it to your Mac.",
   pile: "DOWNLOADS",
   pick: "Pick a file.",
   hint: "Hover a word to see where it came from.",
@@ -43,7 +43,26 @@ export const cta = {
   requirements: "macOS 14 or later · Apple silicon and Intel · Free and open source",
   otherWays: "Other ways to install",
   copied: "Copied",
-  linkCopied: "Link copied",
+};
+
+/** Phones and tablets (spec §6.1): the primary action is getting this page onto the visitor's Mac. */
+export const send = {
+  primary: "Send to my Mac",
+  nav: "Send to Mac",
+  copy: "Copy link",
+  email: "Email myself",
+  caption: "AirDrop this page to your Mac, or save it to Notes or Reminders.",
+  captionAndroid: "Send yourself this page, then open it on your Mac.",
+  done: {
+    share: "Sent. Open it on your Mac and Sift is one click away.",
+    copy: "Link copied. Paste it somewhere your Mac will see it.",
+    email: "Address it to yourself and press send.",
+  },
+  navCopied: "Link copied",
+  arrived: "Here from your phone. Sift is one click away.",
+  subject: "Sift, to open on my Mac",
+  body: "Open this on your Mac:",
+  bodyAfter: "Sift names each file by what's inside and files it away. Free and open source.",
 };
 
 export const sort = {
