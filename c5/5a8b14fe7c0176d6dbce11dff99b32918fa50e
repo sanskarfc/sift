@@ -1,0 +1,47 @@
+Sources/SiftApp/App.swift
+  s_ddb45590150710::t_2b75379383e8d6 1-272
+Sources/SiftApp/AppModel.swift
+  s_ddb45590150710::t_6a16ad68103bd1 1-709
+Sources/SiftApp/Components.swift
+  s_ddb45590150710::t_f15d998997ca65 1-334
+Sources/SiftApp/Debug.swift
+  s_ddb45590150710::t_fc54b627114431 1-94
+Sources/SiftApp/Icon.swift
+  s_ddb45590150710::t_7810dd71a9b059 1-155
+Sources/SiftApp/Inspector.swift
+  s_ddb45590150710::t_a05111ffa92a2f 1-417
+Sources/SiftApp/Lists.swift
+  s_ddb45590150710::t_e84de04c295c80 1-626
+Sources/SiftApp/Onboarding.swift
+  s_ddb45590150710::t_735bd5d4e63bcb 1-301
+Sources/SiftApp/Panels.swift
+  s_ddb45590150710::t_1e4d6e084c8e98 1-537
+Sources/SiftApp/Review.swift
+  s_ddb45590150710::t_5f772edfeacca5 1-643
+Sources/SiftApp/SettingsView.swift
+  s_ddb45590150710::t_1d052b87be6650 1-540
+Sources/SiftApp/Shell.swift
+  s_ddb45590150710::t_4f7bbc50859f4a 1-383
+Sources/SiftApp/Theme.swift
+  s_ddb45590150710::t_c4713571e5a75d 1-322
+Sources/SiftApp/main.swift
+  s_ddb45590150710::t_a5d14b7b0c5962 1-15
+scripts/package-app
+  s_ddb45590150710::t_0ad848b2c13dbe 1-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "c55a8b14fe7c0176d6dbce11dff99b32918fa50e",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
