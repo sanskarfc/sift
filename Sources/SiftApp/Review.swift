@@ -656,7 +656,7 @@ struct ShelfTile: View {
 }
 
 /// A thumbnail travelling along a curved path between its row and its shelf tile.
-private struct FlightView: View {
+struct FlightView: View {
     let flight: Flight
     @State private var t: CGFloat = 0
     var body: some View {
@@ -682,7 +682,7 @@ private struct FlightView: View {
     }
 }
 
-private struct ArcEffect: ViewModifier, Animatable {
+struct ArcEffect: ViewModifier, Animatable {
     var t: CGFloat
     let from: CGPoint
     let to: CGPoint

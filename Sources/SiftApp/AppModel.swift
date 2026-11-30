@@ -138,6 +138,11 @@ struct Prefs: Codable {
     var hotKeyCode: UInt32 = 1
     var hotKeyMods: UInt32 = 0x1000 | 0x0800
     var hotKeyLabel: [String] = ["⌃", "⌥", "S"]
+    /// Settings the 0.2.0 engines own, until their own fields land (see EngineProtocols.swift).
+    var engine = EngineSettings()
+    var askHistory: [AskAnswer] = []
+    /// Files the user said "Not This" to in Cleanup.
+    var cleanupHidden: [String] = []
 
     init() {}
     init(from d: Decoder) throws {
@@ -148,6 +153,9 @@ struct Prefs: Codable {
         hotKeyCode = try c.decodeIfPresent(UInt32.self, forKey: .hotKeyCode) ?? hotKeyCode
         hotKeyMods = try c.decodeIfPresent(UInt32.self, forKey: .hotKeyMods) ?? hotKeyMods
         hotKeyLabel = try c.decodeIfPresent([String].self, forKey: .hotKeyLabel) ?? hotKeyLabel
+        engine = (try? c.decodeIfPresent(EngineSettings.self, forKey: .engine)) ?? engine
+        askHistory = (try? c.decodeIfPresent([AskAnswer].self, forKey: .askHistory)) ?? []
+        cleanupHidden = (try? c.decodeIfPresent([String].self, forKey: .cleanupHidden)) ?? []
     }
 
     static var file: URL { Settings.directory.appendingPathComponent("app.json") }
@@ -156,7 +164,7 @@ struct Prefs: Codable {
 }
 
 enum Pane: Hashable {
-    case inbox, folder(URL), allFiles, category(String), duplicates, history, rules
+    case inbox, folder(URL), allFiles, category(String), duplicates, history, rules, ask, cleanup, tidy
 }
 
 // MARK: - The model
@@ -166,7 +174,7 @@ final class AppModel: ObservableObject {
     static let shared = AppModel()
 
     @Published var settings: Settings { didSet { if settings != oldValue { settings.save(); settingsChanged(oldValue) } } }
-    @Published var prefs: Prefs { didSet { prefs.save() } }
+    @Published var prefs: Prefs { didSet { prefs.save(); if prefs.engine != oldValue.engine { EngineHub.sync(prefs.engine, into: &settings) } } }
     @Published var pane: Pane = .inbox
     @Published var scans: [FolderScan] = []
     @Published var selection: URL?
@@ -191,6 +199,12 @@ final class AppModel: ObservableObject {
     @Published var searchIndex = 0
     @Published var transient: FolderScan?
     @Published var searchActive = false
+    /// The passage an Ask answer cites; the inspector opens on its page and box.
+    @Published var citation: AskCitation?
+    /// Files picked for a bulk action in search results and All Files.
+    @Published var picked: Set<URL> = []
+    @Published var bulk: BulkRequest?
+    @Published var bundling = false
 
     private var watcher: FolderWatcher?
     private var bag = Set<AnyCancellable>()
@@ -205,6 +219,7 @@ final class AppModel: ObservableObject {
         settings = Settings.load()
         prefs = Prefs.load()
         scans = folders.map { FolderScan(folder: $0) }
+        TextSize.shared.scale = settings.appearance.textSize
         if let first = folders.first { pane = .folder(first) }
         $query.removeDuplicates().debounce(for: .milliseconds(120), scheduler: RunLoop.main).sink { [weak self] q in self?.runSearch(q) }.store(in: &bag)
         LocalEngine.shared.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &bag)
@@ -254,6 +269,7 @@ final class AppModel: ObservableObject {
 
     private func settingsChanged(_ old: Settings) {
         if old.autoSort != settings.autoSort || old.watchedFolders != settings.watchedFolders { restartWatcher() }
+        if old.appearance.textSize != settings.appearance.textSize { TextSize.shared.scale = settings.appearance.textSize }
     }
 
     var autoSortSubtitle: String {
@@ -784,7 +800,7 @@ final class AppModel: ObservableObject {
             for f in folders {
                 urls += Scanner.candidates(in: f, settings: settings)
                 let subs = (try? FileManager.default.contentsOfDirectory(at: f, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
-                for s in subs where (try? s.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true && s.pathExtension.isEmpty {
+                for s in subs where (try? s.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true && s.pathExtension.isEmpty && !["Duplicates", "Cleanup"].contains(s.lastPathComponent) {
                     urls += Scanner.candidates(in: s, settings: settings)
                 }
             }
@@ -796,14 +812,43 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func trashDuplicates() {
+    /// Extra copies go to a Duplicates folder beside them, or to the Trash. One undoable batch either way.
+    func moveDuplicates(toTrash: Bool) {
         let extras = duplicates.flatMap { set in set.members.enumerated().filter { $0.offset != set.keep }.map(\.element.url) }
+        var s = settings
+        s.sortEnabled = true; s.addFinderTags = false; s.disabledCategories = []
         Task {
-            let batch = await Library.shared.trash(extras)
+            let batch: Batch?
+            if toTrash { batch = await Library.shared.trash(extras) } else {
+                let proposals = extras.map { Proposal(source: $0, newName: $0.lastPathComponent, category: "Duplicates", analysis: Analysis(category: "Duplicates")) }
+                batch = await Library.shared.apply(proposals, settings: s, origin: .duplicates).batch
+            }
             lastTrash = batch?.id
             withAnimation(Theme.Motion.glide) { duplicates = [] }
             await refreshAll()
         }
+    }
+
+    // MARK: Getting around
+
+    func go(_ p: Pane) {
+        AppDelegate.shared.showMain()
+        query = ""; searchActive = false; libraryRule = nil; picked = []
+        pane = p
+    }
+
+    /// Opens Ask with the question already asked.
+    func ask(_ question: String) {
+        go(.ask)
+        AskState.shared.ask(question)
+    }
+
+    /// Opens the inspector on the page and box an answer cites.
+    func show(_ c: AskCitation) {
+        selection = c.url
+        citation = c
+        zoomField = nil; pageZoom = 1
+        withAnimation(Theme.Motion.glide) { inspectorOpen = true }
     }
 
     // MARK: Samples

@@ -3,14 +3,17 @@ import AppKit
 import SiftCore
 
 enum SettingsTab: String, CaseIterable {
-    case general, folders, naming, engine, agents, shortcuts
+    case general, folders, naming, engine, privacy, agents, shortcuts
     var title: String { rawValue.capitalized }
+    /// Privacy manages the index, which arrives with the 0.2.0 engine.
+    @MainActor var isAvailable: Bool { self != .privacy || EngineHub.index.isAvailable }
     var symbol: String {
         switch self {
         case .general: "gearshape"
         case .folders: "folder"
         case .naming: "textformat"
         case .engine: "cpu"
+        case .privacy: "hand.raised"
         case .agents: "terminal"
         case .shortcuts: "keyboard"
         }
@@ -29,7 +32,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
-                ForEach(SettingsTab.allCases, id: \.self) { t in
+                ForEach(SettingsTab.allCases.filter(\.isAvailable), id: \.self) { t in
                     Button { withAnimation(Theme.Motion.snap) { state.tab = t } } label: {
                         VStack(spacing: 3) {
                             Image(systemName: t.symbol).font(.system(size: 18, weight: .regular)).frame(height: 24)
@@ -53,6 +56,7 @@ struct SettingsView: View {
                     case .folders: FoldersTab()
                     case .naming: NamingTab()
                     case .engine: EngineTab()
+                    case .privacy: PrivacyTab()
                     case .agents: AgentsTab()
                     case .shortcuts: ShortcutsTab()
                     }
@@ -68,7 +72,7 @@ struct SettingsView: View {
     }
 }
 
-private struct SettingRow<T: View>: View {
+struct SettingRow<T: View>: View {
     let title: String
     var caption: String? = nil
     @ViewBuilder var control: T
@@ -88,14 +92,14 @@ private struct SettingRow<T: View>: View {
     }
 }
 
-private struct SettingsCard<C: View>: View {
+struct SettingsCard<C: View>: View {
     @ViewBuilder var content: C
     var body: some View {
         VStack(spacing: 0) { content }.surface(.card, radius: Theme.Radius.card).cardShadow()
     }
 }
 
-private var rowLine: some View { Theme.hairline.frame(height: 0.5).padding(.leading, Theme.Space.l) }
+var rowLine: some View { Theme.hairline.frame(height: 0.5).padding(.leading, Theme.Space.l) }
 
 // MARK: General
 
@@ -112,14 +116,11 @@ private struct GeneralTab: View {
                     Toggle("", isOn: .constant(true)).toggleStyle(.switch).labelsHidden().disabled(true)
                 }
                 rowLine
-                SettingRow(title: "Show notifications at the top of the screen") { Toggle("", isOn: $model.settings.showNotchToast).toggleStyle(.switch).labelsHidden() }
-                rowLine
-                SettingRow(title: "Play a sound when files are sorted") { Toggle("", isOn: $model.settings.playSound).toggleStyle(.switch).labelsHidden() }
-                rowLine
                 SettingRow(title: "Add a Finder tag for the folder", caption: "Sorted files are tagged Finance, Travel and so on.") { Toggle("", isOn: $model.settings.addFinderTags).toggleStyle(.switch).labelsHidden() }
             }
+            GeneralExtras()
             SettingsCard {
-                SettingRow(title: "Search from any app", caption: "Click, then press the keys you want.") { ShortcutRecorder() }
+                SettingRow(title: "Command bar from any app", caption: "⌘K inside Sift. Click, then press the keys you want.") { ShortcutRecorder() }
                 rowLine
                 SettingRow(title: "Right-click in Finder", caption: "Not seeing it? Turn on Sift in System Settings › Keyboard › Keyboard Shortcuts › Services.") {
                     Button("Open Keyboard Settings") { model.openKeyboardSettings() }.buttonStyle(QuietButtonStyle())
@@ -189,6 +190,7 @@ private struct FoldersTab: View {
                 }
                 .padding(.horizontal, Theme.Space.l).frame(height: 48)
             }
+            FoldersExtras()
             SettingsCard {
                 SettingRow(title: "Where sorted files go", caption: "Into folders beside the originals, like Downloads/Finance.") {
                     Button("Edit folder names…") { editingNames = true }.buttonStyle(QuietButtonStyle())
@@ -588,7 +590,9 @@ private struct DrawnCheck: View {
 private struct ShortcutsTab: View {
     @EnvironmentObject private var model: AppModel
     private let rows: [([String], String)] = [
+        (["⌘", "K"], "Command bar: files, commands and questions"),
         (["⌘", "1–6"], "Inbox, first folder, All Files, Duplicates, History, Rules"),
+        (["⌘", "7–9"], "Ask, Cleanup, Tidy"),
         (["⌘", "F"], "Search"),
         (["⌘", "R"], "Read the current folder again"),
         (["⌘", "↩"], "Sort, or file everything in the Inbox"),
@@ -603,10 +607,12 @@ private struct ShortcutsTab: View {
         (["⇧", "⌘", "R"], "Reveal in Finder"),
         (["⌘", "O"], "Open the file"),
         (["⌘", "."], "Stop reading"),
+        (["⌘", "click"], "Select several files in search and All Files"),
+        (["⌘", "]  ["], "Tidy: send the folder to the next or previous group"),
     ]
     var body: some View {
         SettingsCard {
-            SettingRow(title: "Search from any app", caption: "Click, then press the keys you want.") { ShortcutRecorder() }
+            SettingRow(title: "Command bar from any app", caption: "Click, then press the keys you want.") { ShortcutRecorder() }
             rowLine
             ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                 HStack {

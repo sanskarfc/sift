@@ -185,7 +185,14 @@ struct SurfaceModifier<S: InsettableShape>: ViewModifier {
 struct ScaledTypo: ViewModifier {
     let token: Theme.TypoToken
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
-    func body(content: Content) -> some View { content.font(Theme.font(token, scale: scale)) }
+    @ObservedObject private var size = TextSize.shared
+    func body(content: Content) -> some View { content.font(Theme.font(token, scale: scale * size.scale)) }
+}
+
+/// Settings › General › Text size (85–130%), on top of the system text size.
+@MainActor final class TextSize: ObservableObject {
+    static let shared = TextSize()
+    @Published var scale: CGFloat = 1
 }
 
 extension View {
