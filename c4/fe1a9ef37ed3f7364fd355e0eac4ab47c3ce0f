@@ -1,0 +1,21 @@
+Sources/SiftCore/AgentAPI.swift
+  s_ddb45590150710::t_58a4e9c468109d 412
+project.yml
+  s_ddb45590150710::t_5fda5ffe6a6b3a 13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "c4fe1a9ef37ed3f7364fd355e0eac4ab47c3ce0f",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
