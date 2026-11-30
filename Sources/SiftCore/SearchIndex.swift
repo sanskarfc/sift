@@ -248,7 +248,7 @@ public actor SearchIndex {
         }
         let feature = x.type?.conforms(to: .image) == true ? Visual.featurePrint(url) : nil
         let row = Row(path: path, originalName: url.lastPathComponent, analysis: a, state: existingState, text: text, labels: labels,
-                      vector: Embedder.vector(Self.describe(a, name: name, text: text)), feature: feature, size: st.size, mtime: st.mtime, added: added)
+                      vector: Embedder.vector(Self.describe(a, name: name, text: text, isImage: x.type?.conforms(to: .image) == true)), feature: feature, size: st.size, mtime: st.mtime, added: added)
         store(row, passages: Chunker.chunks(lines, path: path), header: Chunker.header(a, url: url, originalName: url.lastPathComponent, labels: labels))
     }
 
@@ -410,7 +410,9 @@ public actor SearchIndex {
         for (row, id) in cache.ids.enumerated() where id >= 0 {
             let kw = keyword[id] ?? 0
             let sem = semantic.isEmpty ? 0 : Double(semantic[row])
-            let score = kw * 0.65 + max(0, sem - 0.2) * 0.9
+            // A file that has every word of a multi-word query outranks one that is only close in meaning.
+            let complete = terms.count > 1 && kw >= 0.999 ? 0.25 : 0
+            let score = kw * 0.65 + complete + max(0, sem - 0.2) * 0.9
             if score > 0.25 { scored.append((id, score, kw, max(0, sem))) }
         }
         scored.sort { $0.score > $1.score }
@@ -426,6 +428,28 @@ public actor SearchIndex {
                                   keywordScore: s.keyword, semanticScore: s.semantic, passage: passage))
         }
         return hits
+    }
+
+    /// For each file path, how strongly each word is found in it (1 = the word, 0.8 = a synonym, 0 = absent).
+    /// Only files that contain at least one of the words are returned.
+    public func termWeights(_ words: [String]) -> [String: [Double]] {
+        var byID: [Int64: [Double]] = [:]
+        for (i, t) in words.enumerated() {
+            var best: [Int64: Double] = [:]
+            for id in fileIDs(matching: t) { best[id] = 1 }
+            for s in Self.synonyms[t] ?? [] { for id in fileIDs(matching: s) where (best[id] ?? 0) < 0.8 { best[id] = 0.8 } }
+            for (id, w) in best { byID[id, default: [Double](repeating: 0, count: words.count)][i] = w }
+        }
+        guard !byID.isEmpty, let db else { return [:] }
+        var out: [String: [Double]] = [:]
+        let ids = Array(byID.keys)
+        for start in stride(from: 0, to: ids.count, by: 500) {
+            let part = Array(ids[start..<min(start + 500, ids.count)])
+            try? db.each("SELECT id, path FROM files WHERE id IN (\(part.map { _ in "?" }.joined(separator: ",")))", part.map { .int($0) }) {
+                out[$0.text(1)] = byID[$0.int(0)]
+            }
+        }
+        return out
     }
 
     private func fileIDs(matching term: String) -> [Int64] {
@@ -580,8 +604,9 @@ public actor SearchIndex {
         q.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !stop.contains($0) && $0.count > 1 }
     }
 
-    static func describe(_ a: Analysis, name: String, text: String) -> String {
-        [a.kind.label, a.who, a.what, a.place, a.category, name, String(text.prefix(300))].compactMap { $0 }.joined(separator: ". ")
+    static func describe(_ a: Analysis, name: String, text: String, isImage: Bool = false) -> String {
+        let picture = isImage && a.kind != .screenshot ? "Photo of " + (a.sceneLabels.isEmpty ? "a document" : a.sceneLabels.prefix(5).joined(separator: ", ")) : nil
+        return [a.kind.label, picture, a.who, a.what, a.place, a.category, name, String(text.prefix(300))].compactMap { $0 }.joined(separator: ". ")
     }
 
     static func snippet(_ text: String, terms: [String]) -> String {
