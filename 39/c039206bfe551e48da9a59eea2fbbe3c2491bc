@@ -1,0 +1,29 @@
+Sources/SiftCore/Extraction.swift
+  s_ddb45590150710::t_31a7e4c1194816 49-53,73-76
+Sources/SiftCore/Readers/IWork.swift
+  s_ddb45590150710::t_550975f190e435 1-46
+Sources/SiftCore/Readers/Office.swift
+  s_ddb45590150710::t_15c2f2728f310a 1-127
+Tests/SiftCoreTests/AccuracyTests.swift
+  s_ddb45590150710::t_7f12572719a6d1 96-121
+Tests/SiftCoreTests/Sorting/OfficeFixtures.swift
+  s_ddb45590150710::t_8de842820f0c24 1-53
+Tests/SiftCoreTests/Sorting/ReadersTests.swift
+  s_ddb45590150710::t_718e1173ffa50b 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "39c039206bfe551e48da9a59eea2fbbe3c2491bc",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
