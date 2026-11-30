@@ -1,0 +1,41 @@
+.github/workflows/ci.yml
+  s_ddb45590150710::t_2ff89fcb2ed12f 14-27
+.github/workflows/release.yml
+  s_ddb45590150710::t_119d52453165ef 11-12,14
+.gitignore
+  s_ddb45590150710::t_3995e3260be9d6 7-8
+Extensions/SiftFinder/FinderSync.swift
+  s_ddb45590150710::t_4ffc56bc31bc24 1-75
+Extensions/SiftFinder/SiftFinder.entitlements
+  s_ddb45590150710::t_1cd7b8978f1f9a 1-10
+Extensions/SiftWidgets/SiftWidgets.entitlements
+  s_ddb45590150710::t_6e541ac1bae1a8 1-10
+Extensions/SiftWidgets/SiftWidgets.swift
+  s_ddb45590150710::t_f40187462f5f39 1-61
+Sources/SiftApp/System/Intents/OpenSiftIntent.swift
+  s_ddb45590150710::t_4c98e15df9e652 1-14
+Sources/SiftApp/System/Intents/SiftShortcuts.swift
+  s_ddb45590150710::t_60163f12bc5809 1-8
+docs/qa/2026-11-30-extension-gate.md
+  s_ddb45590150710::t_14e17960bc7b58 1-32
+project.yml
+  s_ddb45590150710::t_b86421253e951f 1-155
+scripts/package-app
+  s_ddb45590150710::t_da2e9ae1db16f2 10-41,132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "d7df3e70a646bfba08889d00490acf7c0603221b",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
