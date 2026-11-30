@@ -227,7 +227,7 @@ What the app (W4), intents (W3) and other engine streams call. All in `SiftCore`
 **Index** — `actor SearchIndex` (`.shared` follows `SIFT_DATA_DIR`; `init(directory:)` for tests). File `index.sqlite`, mode 0600; `index.json` is migrated once and kept as `index.json.migrated` until Erase.
 - `search(_ q: String, limit: Int = 40, scope: Scope = .all) -> [SearchHit]` — words (FTS5) + meaning; `.sorted` / `.notSorted` back the filter chip. `SearchHit.passage` (page, lines with boxes) is new.
 - `observe(_ x: Extraction, _ a: Analysis, at: URL)` — every file Sift reads; stores full text (≤200k chars) as passages. `record(...)`, `moved(from:to:)`, `entry(for:)`, `recent(limit:)`, `count` unchanged; `flush()` is now a no-op.
-- `IndexedFile.state` / `.isSorted` — "sorted" or "seen".
+- `IndexedFile.state` / `.isSorted` — "sorted" or "seen". Agent hits (`AgentSearchHit.sorted`) carry it.
 - `similar(to: URL, limit: Int = 20) -> [SearchHit]` — Find similar (Vision feature prints).
 - `passages(for: URL) -> [Passage]` — a file's text in reading order (for Translate and the viewer).
 - `entries(kinds:from:to:) -> [IndexedFile]`, `senders() -> [String]`, `termWeights(_:)`, `passages(matching:in:limit:)` — retrieval used by Ask; W2 may read them for topic groups.
@@ -236,7 +236,7 @@ What the app (W4), intents (W3) and other engine streams call. All in `SiftCore`
 **Crawl** — `actor IndexCrawler` (`.shared`): `start(folders:settings:index:)`, `pause()`, `resume()`, `cancel()`, `wait()`, `progress: Progress {state, done, total, indexed, unchanged, current, fraction}`, `observe(_ f: (Progress) -> Void) -> UUID`, `stopObserving(_:)`. Restarting skips unchanged files, so it resumes across launches. Opt-in via `settings.intelligence.crawlFolders`; the app starts it with `settings.watchedFolders`.
 
 **Ask** — `Ask.answer(_ question: String, index: = .shared, writer: AnswerWriter? = nil, now: Date = Date()) async -> Answer`.
-`Answer {question, text, route (.computed/.quoted/.generated/.none), routeLabel ("Computed", "Quoted", "Written by Apple Intelligence", "Written by Sift Model", "Not found"), answered, citations [Citation {path, name, page (0-based), quote, box [x,y,w,h] top-left normalized, field}], rows [AnswerRow {path, name, kind, who, date, amount, value, currency}], totals [currency: Double], intent, filters, notes}`. `answered == !citations.isEmpty`, always. `QuestionParser.parse(_:senders:now:)` exposes the parse for a "Sift read this as…" line.
+`Answer {question, text, route (.computed/.quoted/.generated/.none), routeLabel ("Computed", "Quoted", "Written by Apple Intelligence", "Written by Sift Model", "Not found"), answered, citations [Citation {path, name, page (0-based), quote, box [x,y,w,h] top-left normalized, field}], rows [AnswerRow {path, name, kind, who, date, amount, value, currency}], totals [currency: Double], intent, filters, notes}`. `answered == !citations.isEmpty`, always. `QuestionParser.parse(_:senders:now:)` exposes the parse for a "Sift read this as…" line. "When is … due" (`Question.asksDue`) answers from `Analysis.due`, citing the due line with `field: "due"`; otherwise the document date.
 
 **Generation** — `Writers.available(settings:) async -> AnswerWriter?` (Apple Intelligence when `engine == "apple"` on macOS 26, Sift Model when `engine == "local"` and reachable, else nil). `Verifier.unsupported(_ text:, sources:, question:) -> [String]` — numbers, dates and names not in the sources.
 
@@ -244,7 +244,7 @@ What the app (W4), intents (W3) and other engine streams call. All in `SiftCore`
 
 **Visual** — `Visual.labels(for: String) -> [(label, weight)]` maps a word onto Vision's scene labels (search uses it automatically).
 
-**Settings** — `settings.intelligence`: `crawlFolders` (false), `agentIndexAccess` (true; gates `sift_ask`, `sift_summarize`, `sift_similar`), `generateAnswers` (true), `summarySentences` (3).
+**Settings** — `settings.intelligence`: `crawlFolders` (false), `agentIndexAccess` (true; gates `sift_ask`, `sift_summarize`, `sift_similar`, `sift_search`, `sift_read`, and CLI `search`/`read` with `--json`, via `AgentCommands.indexAccess()`), `generateAnswers` (true), `summarySentences` (3).
 
 **Commands** (CLI `sift <name>`, MCP `sift_<name>`): `ask`, `summarize`, `similar`, `index`, `index-crawl`, `forget`*, `index-erase`*, `index-exclude`* (* mutates: needs `--yes` when not interactive).
 
@@ -266,7 +266,7 @@ Engine calls the app (W4), the agent (W3) and Ask/Upcoming (W1) use. All in `Sif
 **iCloud** — `CloudFiles.isCloudOnly(url)` (metadata only, never downloads); Scanner, Cleanup and bundles skip such files. `FolderPreset.all()` / `FolderPreset.iCloudDownloads()` → `{id, title, path, available, detail}` for Settings → Folders and onboarding. CLI/MCP: `folder-presets`.
 
 **Finance and grouping**
-- `Analysis.due: Date?` (invoices, bills, statements) for Upcoming; `Analysis.financialYear: String?` ("FY 2025-26" / "FY 2025"). Not yet in `AgentFile` JSON (AgentAPI.swift is not W2's): owner of that file, please add `due` and `financial_year` when convenient.
+- `Analysis.due: Date?` (invoices, bills, statements) for Upcoming; `Analysis.financialYear: String?` ("FY 2025-26" / "FY 2025"). In agent JSON as `AgentFile.due` (yyyy-MM-dd) and `financial_year`.
 - `{fy}` naming token. `FinancialYear.label(for:startMonth:)`, `FinancialYear.defaultStart(region:)`.
 - Settings (`settings.sorting`): `financialYearStart` (month, region default IN/UK 4, AU 7, else 1), `financialYearFolders` (tax → `Finance/FY …`, default on), `financialYearAllFinance` (off), `groupTrips` (on), `photosByDay` (on), `photosByDayMinimum` (6), `unopenedMonths` (6), `duplicatesAction`.
 - `Grouping.apply(&proposals, settings:)` runs inside `Scanner.scan`: trips → `Travel/Tokyo 2026-11`, busy days → `Photos/2026-01-04 Goa`. Rules and edits win.
@@ -274,4 +274,4 @@ Engine calls the app (W4), the agent (W3) and Ask/Upcoming (W1) use. All in `Sif
 
 **Reading** — `Extractor.extract` now reads xlsx/pptx/docx (`OfficeReader`) and Pages/Numbers/Keynote (`IWorkReader`: embedded preview, else Quick Look + OCR). `Zip.write/read/names` (no dependencies). Languages es, de, fr, ja, hi, mr via `Lexicon` (names stay ISO/English); `Indic.fixVisualOrder` repairs Devanagari text layers. `Lexicon.ocrLanguages()` / `hasDevanagariOCR` (run time). CLI/MCP: `ocr-languages`.
 
-**Rules** — `RuleParser.parse(sentence) -> RuleParse {understood, rule, nearest, message}`; show `message` (= `rule.sentence`) before saving. `Rule.also: [Rule.Condition]` (AND; every one must match), `Rule.sentence`. CLI/MCP: `rule-parse`, `rule-add` (JSON adds `also` and `sentence` beside the flat `AgentRule`).
+**Rules** — `RuleParser.parse(sentence) -> RuleParse {understood, rule, nearest, message}`; show `message` (= `rule.sentence`) before saving. `Rule.also: [Rule.Condition]` (AND; every one must match), `Rule.sentence`. CLI/MCP: `rule-parse`, `rule-add` (JSON adds `also` and `sentence` beside the flat `AgentRule`). `AgentRule.also: [{subject, value}]?` (omitted when empty) in `sift rules` / `sift_rules`, list and add.
