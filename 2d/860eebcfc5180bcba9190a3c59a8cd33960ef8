@@ -1,0 +1,43 @@
+Package.swift
+  s_ddb45590150710::t_c665a0525fd378 17
+Sources/SiftCore/AppleIntelligence.swift
+  s_ddb45590150710::t_96397b071b9588 55,57
+Sources/SiftCore/DuplicateSets.swift
+  s_ddb45590150710::t_2fffa5b0d2ef09 1-105
+Sources/SiftCore/Kev.swift
+  s_ddb45590150710::t_cfcab01b4b2832 59-68
+Sources/SiftCore/LocalEngine.swift
+  s_ddb45590150710::t_5dbc63d14a8acf 11-12,14-15,23-26,32-33,37,39,45-46,50-72,75-89,91-115,117-151,153-160,168,179,189,191,195
+Sources/SiftCore/Models.swift
+  s_ddb45590150710::t_33443af1206442 127-130,154,177-206,219-220
+Sources/SiftCore/Namer.swift
+  s_ddb45590150710::t_7e1a07c4c63e01 8,42,84,150-176
+Sources/SiftCore/Rules.swift
+  s_ddb45590150710::t_d9cf62b606c2b0 89
+Sources/SiftCore/Scanner.swift
+  s_ddb45590150710::t_65bf57586aa943 44-46,54-60,84,87
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_ced6d24dd9d974 20-25,85
+Sources/SiftCore/Settings.swift
+  s_ddb45590150710::t_1fa906d034dbca 7-12,53
+Tests/SiftCoreTests/SiftCoreTests.swift
+  s_ddb45590150710::t_bae21a3da237a7 222-258
+scripts/package-app
+  s_ddb45590150710::t_92e0bcebe146c9 9-10,15-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "2d860eebcfc5180bcba9190a3c59a8cd33960ef8",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
