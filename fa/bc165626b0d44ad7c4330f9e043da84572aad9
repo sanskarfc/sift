@@ -1,0 +1,25 @@
+README.md
+  s_ddb45590150710::t_55c3f4d2906b6a 51-59
+Sources/SiftCore/Namer.swift
+  s_ddb45590150710::t_37517f84b174c9 34-35
+Tests/SiftCoreTests/SiftCoreTests.swift
+  s_ddb45590150710::t_d18483d30fefcd 60-65
+scripts/package-app
+  s_ddb45590150710::t_65ba277f06d3f0 9-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "fabc165626b0d44ad7c4330f9e043da84572aad9",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
