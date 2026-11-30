@@ -50,12 +50,14 @@ All on your Mac:
 
 ## Install
 
-Download [Sift.dmg](https://github.com/sanskarfc/sift/releases/latest/download/Sift.dmg) (macOS 14+, Apple silicon and Intel), open it, and drag Sift to Applications.
+Download [Sift.dmg](https://github.com/sanskarfc/sift/releases/latest/download/Sift.dmg) (macOS 14+, Apple silicon and Intel), open it and drag Sift to Applications.
 
-Sift isn't notarized by Apple yet, so the first launch needs one extra step: right-click Sift → **Open**, or run
-`xattr -dr com.apple.quarantine /Applications/Sift.app`.
+Command line: **Settings → Agents → Install Command-Line Tool**, or `sudo ln -sf /Applications/Sift.app/Contents/MacOS/sift-cli /usr/local/bin/sift`.
 
-Command line: `sudo ln -sf /Applications/Sift.app/Contents/MacOS/sift-cli /usr/local/bin/sift` (or use **Settings → Agents → Install Command-Line Tool**).
+<details><summary>macOS says it can't verify Sift?</summary>
+
+Sift isn't notarized by Apple yet. Open **System Settings → Privacy & Security** and click **Open Anyway** next to Sift. You only do this once.
+</details>
 
 ## Build
 
