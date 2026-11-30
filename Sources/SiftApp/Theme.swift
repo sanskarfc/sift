@@ -362,20 +362,16 @@ extension EmptyState where Actions == EmptyView {
 
 /// Shimmer for rows Sift has not read yet.
 struct Shimmer: ViewModifier {
-    @State private var phase: CGFloat = -1
+    @State private var dim = false
     func body(content: Content) -> some View {
-        content.overlay {
-            if !Theme.Motion.reduced {
-                GeometryReader { g in
-                    LinearGradient(colors: [.clear, Color.primary.opacity(0.22), .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: g.size.width * 0.5)
-                        .offset(x: phase * g.size.width)
-                        .blendMode(.sourceAtop)
-                }
-                .onAppear { withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) { phase = 1.2 } }
+        // A slow breath of opacity, which the compositor animates. The sweeping band it replaces was redrawn on the
+        // CPU every frame for every waiting row. Still under Reduce Motion.
+        content
+            .opacity(dim ? 0.45 : 1)
+            .onAppear {
+                guard !Theme.Motion.reduced else { return }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
             }
-        }
-        .compositingGroup()
     }
 }
 

@@ -98,14 +98,15 @@ struct Thumb: View {
     var body: some View {
         let page = PageRenderer.isPage(url)
         ZStack {
-            if let image {
+            if let image = image ?? PageRenderer.cached(url, page: 0, maxPixel: max(width, height) * 4) {
                 if page {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                         .frame(width: width, height: height, alignment: .top).clipped()
-                        .background(Theme.paper)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.thumb, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.thumb, style: .continuous).strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
-                        .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+                        // The paper casts the shadow. A shadow on the picture itself had each page redrawn on the
+                        // CPU, colour-matched, every time a row appeared.
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.thumb, style: .continuous).fill(Theme.paper).shadow(color: .black.opacity(0.08), radius: 1.5, y: 1))
                 } else {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: width, height: height)
                 }
@@ -115,7 +116,8 @@ struct Thumb: View {
             }
         }
         .frame(width: width, height: height)
-        .task(id: url) { image = await PageRenderer.image(url, maxPixel: max(width, height) * 4) }
+        // A page already rendered is drawn in the first pass above; only a miss costs a task and a second pass.
+        .task(id: url) { if PageRenderer.cached(url, page: 0, maxPixel: max(width, height) * 4) == nil { image = await PageRenderer.image(url, maxPixel: max(width, height) * 4) } }
         .accessibilityHidden(true)
     }
 }

@@ -89,8 +89,16 @@ final class FolderScan: ObservableObject, Identifiable {
     @Published var phase: Phase = .idle
     /// Every change bumps `AppModel.itemsVersion`, so folder lists derived from all rows are rebuilt only then.
     @Published var items: [ReviewItem] = [] { didSet { AppModel.itemsVersion &+= 1 } }
-    @Published var done = 0
-    @Published var total = 0
+    var done = 0 { willSet { if !batching { objectWillChange.send() } } }
+    var total = 0 { willSet { if !batching { objectWillChange.send() } } }
+    private var batching = false
+    /// Rows and counters as one change. Each published property set on its own made the list render again,
+    /// three times per batch of a read.
+    func take(_ items: [ReviewItem]?, done: Int, total: Int) {
+        batching = true; defer { batching = false }
+        if let items { self.items = items } else { objectWillChange.send() }
+        self.done = done; self.total = total
+    }
     @Published var result: SortResult?
     @Published var filter: String?
     @Published var fileCount: Int?
@@ -374,13 +382,13 @@ final class AppModel: ObservableObject {
                 guard let self, let scan, scan.generation == gen, !ps.isEmpty else { return }
                 // One transaction per batch: rows, counts together (each separate change re-rendered the list).
                 let items = self.resolved(ps, in: scan)
-                withAnimation(Theme.Motion.glide) {
-                    if let items { scan.items = items }
-                    scan.done = done; scan.total = total
-                }
-                // The app-wide progress bar redraws every view watching the model: move it in 2% steps.
+                withAnimation(Theme.Motion.glide) { scan.take(items, done: done, total: total) }
+                // The app-wide progress bar redraws every view watching the model: move it in 2% steps,
+                // and in a turn of its own, so a batch of rows and the bar are never one long turn.
                 let progress = Double(done) / Double(max(total, 1))
-                if abs(progress - self.workingProgress) >= 0.02 || done == total { self.workingProgress = progress }
+                if abs(progress - self.workingProgress) >= 0.02 || done == total {
+                    DispatchQueue.main.async { if scan.generation == gen { self.workingProgress = progress } }
+                }
             }
             _ = await Scanner.scan(files: urls, settings: settings, refiner: refiner) { p, done, total in
                 guard arrivals.add(p, done: done, total: total) else { return }

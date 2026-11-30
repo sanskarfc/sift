@@ -6,6 +6,7 @@
 - Typing in ⌘K and reading a folder keep the main thread freer: the bar no longer recounts the whole library on every key (typing hitches p95 22 → 11 ms).
 - Reading a folder is about 3× faster the first time and about 50× faster again when nothing changed (Sift keeps what it read, in the index, under the same privacy rules). Same names as before.
 - Duplicates about 6× faster, Cleanup again about 20× faster, indexing after a sort about 5× faster, search about 1.7× faster per keystroke, and the window opens in under 0.2 s. Peak memory while reading is about a third.
+- Scrolling a long review list is smooth (main-thread p95 about 21 → 7 ms on 500 files) and the list no longer stalls when a read starts (about 300 → 70 ms). A row's menus and buttons appear once the pointer rests on it, and rows no longer light up as they scroll past a still pointer.
 - `scripts/bench` and `scripts/bench-launch` measure all of this on a synthetic corpus (docs/perf).
 
 ### Fixed

@@ -68,6 +68,7 @@ enum Debug {
         case .empty: out.append("ask.empty")
         }
         let c = CleanupState.shared
+        for sc in m.scans { out.append("scan.phase \(sc.phase) \(sc.name) \(sc.done)/\(sc.total)") }
         out.append("cleanup.phase \(c.phase) items \(c.items.count) checked \(c.checked.count)")
         for i in c.items { out.append("cleanup.item \(i.section.rawValue) \(i.url.lastPathComponent) best=\(i.best) \(i.reason)") }
         if let r = c.result { out.append("cleanup.result count \(r.count) batch \(r.batch?.uuidString ?? "nil") failures \(r.failures.count)") }

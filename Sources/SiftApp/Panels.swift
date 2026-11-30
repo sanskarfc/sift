@@ -467,7 +467,7 @@ struct CompactReview: View {
             Theme.hairline.frame(height: 0.5)
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(scan.actionable) { ItemRow(item: $0) }
+                    ForEach(scan.actionable) { ItemRow(item: $0, fixedHeight: false) }
                     if !scan.leftAlone.isEmpty {
                         Text("\(countText(scan.leftAlone.count, "file")) left alone. They already have clear names.").typo(.caption).foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(Theme.Space.m)
