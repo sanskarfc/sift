@@ -7,13 +7,17 @@ import SiftCore
 
 final class ClosureItem: NSMenuItem {
     private var handler: (() -> Void)?
-    convenience init(_ title: String, key: String = "", mods: NSEvent.ModifierFlags = .command, _ handler: @escaping () -> Void) {
+    /// Why the command cannot run right now; the command bar shows it in place of the shortcut.
+    var blocked: (() -> String?)?
+    convenience init(_ title: String, key: String = "", mods: NSEvent.ModifierFlags = .command, blocked: (() -> String?)? = nil, _ handler: @escaping () -> Void) {
         self.init(title: title, action: #selector(run), keyEquivalent: key)
         keyEquivalentModifierMask = mods
         target = self
         self.handler = handler
+        self.blocked = blocked
     }
     @objc private func run() { handler?() }
+    func perform() { handler?() }
 }
 
 /// A hosting view that fills the whole window, title bar included, and never resizes it.
@@ -47,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
         statusBar = StatusBar()
-        HotKey.install { SearchPanel.shared.toggle() }
+        HotKey.install { CommandBar.shared.toggle() }
         HotKey.register(code: model.prefs.hotKeyCode, mods: model.prefs.hotKeyMods)
         Debug.start()
         SystemHooks.start(model: model)
@@ -221,6 +225,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return m
         }
         let m = model
+        let needsFile: () -> String? = { m.selection == nil ? L("No file selected") : nil }
+        let needsFolder: () -> String? = { self.currentScan == nil ? L("No folder open") : nil }
         _ = menu("Sift", [
             ClosureItem("About Sift") {
                 NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
@@ -236,23 +242,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ])
         _ = menu("File", [
             ClosureItem("Add Folder…", key: "n") { self.showMain(); m.chooseFolder() },
-            ClosureItem("Open", key: "o") { if let s = m.selection { m.open(s) } },
-            ClosureItem("Reveal in Finder", key: "r", mods: [.command, .shift]) { if let s = m.selection { m.reveal(s) } },
+            ClosureItem("Open", key: "o", blocked: needsFile) { if let s = m.selection { m.open(s) } },
+            ClosureItem("Reveal in Finder", key: "r", mods: [.command, .shift], blocked: needsFile) { if let s = m.selection { m.reveal(s) } },
             .separator(),
-            ClosureItem("Read Again", key: "r") { if let s = self.currentScan { m.read(s) } },
-            ClosureItem("Stop Reading", key: ".") { if let s = self.currentScan { m.stop(s) } },
-            ClosureItem("Sort Selected Files", key: "\r") {
-                if let s = self.currentScan, s.phase == .ready || s.phase == .scanning { m.sort(s) } else if m.pane == .inbox { m.fileInbox(m.inbox.map(\.source)) }
+            ClosureItem("Read Again", key: "r", blocked: { [.cleanup, .tidy].contains(m.pane) ? nil : needsFolder() }) {
+                if m.pane == .cleanup { CleanupState.shared.look() } else if m.pane == .tidy { TidyState.shared.look() } else if let s = self.currentScan { m.read(s) }
             },
+            ClosureItem("Stop Reading", key: ".", blocked: { self.currentScan?.phase == .scanning ? nil : L("Nothing is being read") }) { if let s = self.currentScan { m.stop(s) } },
+            ClosureItem("Sort Selected Files", key: "\r", blocked: { [.inbox, .cleanup, .tidy].contains(m.pane) ? nil : needsFolder() }) {
+                if m.pane == .cleanup { CleanupState.shared.apply() } else if m.pane == .tidy { TidyState.shared.apply() }
+                else if let s = self.currentScan, s.phase == .ready || s.phase == .scanning { m.sort(s) } else if m.pane == .inbox { m.fileInbox(m.inbox.map(\.source)) }
+            },
+        ] + (EngineHub.bundles.isAvailable ? [ClosureItem("Bundle Receipts…", blocked: { m.folders.isEmpty ? L("No folders yet") : nil }) { self.showMain(); m.bundling = true }] : []) + [
             .separator(),
             NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
         ])
         _ = menu("Edit", [
             // In a text field ⌘Z undoes typing; anywhere else it undoes the last sort.
-            ClosureItem("Undo", key: "z") {
+            ClosureItem("Undo", key: "z", blocked: { m.history.contains { !$0.isUndone } ? nil : L("Nothing to undo") }) {
                 if let text = NSApp.keyWindow?.firstResponder as? NSTextView { text.undoManager?.undo() } else { m.undoLast() }
             },
-            ClosureItem("Redo", key: "z", mods: [.command, .shift]) {
+            ClosureItem("Redo", key: "z", mods: [.command, .shift], blocked: { m.history.contains { $0.isUndone } ? nil : L("Nothing to redo") }) {
                 if let text = NSApp.keyWindow?.firstResponder as? NSTextView { text.undoManager?.redo() } else { m.redoLast() }
             },
             .separator(),
@@ -262,26 +272,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
             .separator(),
             ClosureItem("Find", key: "f") { self.showMain(); m.searchFocus += 1 },
-            ClosureItem("Leave Alone", key: "\u{8}") { if let s = m.selection { m.pane == .inbox ? m.dropFromInbox([s]) : m.leaveAlone(s) } },
+            ClosureItem("Leave Alone", key: "\u{8}", blocked: needsFile) { if let s = m.selection { m.pane == .inbox ? m.dropFromInbox([s]) : m.leaveAlone(s) } },
         ])
         _ = menu("View", [
             ClosureItem("Why This Name", key: "i") { withAnimation(Theme.Motion.glide) { m.inspectorOpen.toggle() } },
-            ClosureItem("Quick Look", key: "y") { if let s = m.selection { QuickLook.shared.toggle(s) } },
+            ClosureItem("Quick Look", key: "y", blocked: needsFile) { if let s = m.selection { QuickLook.shared.toggle(s) } },
             .separator(),
             ClosureItem("Zoom In", key: "+") { withAnimation(Theme.Motion.snap) { m.zoomField = nil; m.pageZoom = min(4, m.pageZoom * 1.25) } },
             ClosureItem("Zoom Out", key: "-") { withAnimation(Theme.Motion.snap) { m.zoomField = nil; m.pageZoom = max(1, m.pageZoom / 1.25) } },
             ClosureItem("Actual Size", key: "0", mods: [.command, .shift]) { withAnimation(Theme.Motion.snap) { m.zoomField = nil; m.pageZoom = 1 } },
         ])
-        let go: (Pane) -> Void = { p in self.showMain(); m.query = ""; m.searchActive = false; m.pane = p }
+        let go: (Pane) -> Void = { p in m.go(p) }
+        var extra: [NSMenuItem] = []
+        if EngineHub.ask.isAvailable { extra.append(ClosureItem("Ask", key: "7") { go(.ask); AskState.shared.focusToken += 1 }) }
+        if EngineHub.cleanup.isAvailable { extra.append(ClosureItem("Cleanup", key: "8") { go(.cleanup) }) }
+        if EngineHub.tidy.isAvailable { extra.append(ClosureItem("Tidy", key: "9") { go(.tidy) }) }
         _ = menu("Go", [
             ClosureItem("Inbox", key: "1") { go(.inbox) },
-            ClosureItem("First Folder", key: "2") { if let f = m.folders.first { go(.folder(f)) } },
+            ClosureItem("First Folder", key: "2", blocked: { m.folders.isEmpty ? L("No folders yet") : nil }) { if let f = m.folders.first { go(.folder(f)) } },
             ClosureItem("All Files", key: "3") { go(.allFiles) },
             ClosureItem("Duplicates", key: "4") { go(.duplicates) },
             ClosureItem("History", key: "5") { go(.history) },
             ClosureItem("Rules", key: "6") { go(.rules) },
+        ] + extra + [
             .separator(),
-            ClosureItem("Search Everywhere") { SearchPanel.shared.toggle() },
+            ClosureItem("Command Bar", key: "k") { CommandBar.shared.toggle() },
         ])
         let window = menu("Window", [
             NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),

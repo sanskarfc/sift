@@ -22,7 +22,7 @@ enum Theme {
     static let warn = Color.orange
     static let danger = Color.red
     static var hairline: Color {
-        let strong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        let strong = Debug.increaseContrast || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         return Color(nsColor: .dynamic(light: NSColor(white: 0, alpha: strong ? 0.3 : 0.08), dark: NSColor(white: 1, alpha: strong ? 0.3 : 0.10)))
     }
     static let paper = Color.white
@@ -67,7 +67,7 @@ enum Theme {
     }
 
     enum Motion {
-        static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+        static var reduced: Bool { Debug.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
         private static let calm = Animation.easeOut(duration: 0.2)
         static var snap: Animation { reduced ? calm : .spring(response: 0.28, dampingFraction: 0.86) }
         static var glide: Animation { reduced ? calm : .spring(response: 0.45, dampingFraction: 0.84) }
@@ -185,7 +185,14 @@ struct SurfaceModifier<S: InsettableShape>: ViewModifier {
 struct ScaledTypo: ViewModifier {
     let token: Theme.TypoToken
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
-    func body(content: Content) -> some View { content.font(Theme.font(token, scale: scale)) }
+    @ObservedObject private var size = TextSize.shared
+    func body(content: Content) -> some View { content.font(Theme.font(token, scale: scale * size.scale)) }
+}
+
+/// Settings › General › Text size (85–130%), on top of the system text size.
+@MainActor final class TextSize: ObservableObject {
+    static let shared = TextSize()
+    @Published var scale: CGFloat = 1
 }
 
 extension View {

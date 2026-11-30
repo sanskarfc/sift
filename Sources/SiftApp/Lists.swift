@@ -81,6 +81,7 @@ struct SearchResults: View {
             }
             if q.isEmpty { suggestions } else {
                 let r = searchOrder(query, hits, limit: limit)
+                askRow
                 if r.best.isEmpty && r.related.isEmpty {
                     VStack(spacing: Theme.Space.s) {
                         Text("Nothing matches “\(q)”.").font(compact ? Theme.Typo.heading : Theme.Typo.title)
@@ -102,8 +103,28 @@ struct SearchResults: View {
         .onChange(of: query) { _, _ in selected = 0 }
     }
 
+    /// A query that reads as a question is offered to Ask first.
+    @ViewBuilder private var askRow: some View {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if EngineHub.ask.isAvailable, looksLikeQuestion(q) {
+            Button { CommandBar.shared.hide(); model.ask(q) } label: {
+                HStack(spacing: Theme.Space.m) {
+                    Image(systemName: "questionmark.bubble").font(.system(size: 14)).foregroundStyle(Theme.accent).frame(width: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Ask “%@”", q)).typo(.name).lineLimit(1)
+                        Text(L("Sift answers from your files and shows where the answer came from.")).typo(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, Theme.Space.m).frame(minHeight: 48).contentShape(Rectangle())
+            }
+            .buttonStyle(HoverRowStyle()).padding(.horizontal, compact ? Theme.Space.s : Theme.Space.m).padding(.top, Theme.Space.s)
+        }
+    }
+
     private func list(_ best: [SearchHit], _ related: [SearchHit]) -> some View {
         let terms = query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 1 }
+        let order = (best + related).map(\.file.url)
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -126,7 +147,7 @@ struct SearchResults: View {
                     Text(summary(best.isEmpty ? related : best)).typo(.caption).foregroundStyle(.secondary).monospacedDigit()
                         .padding(.horizontal, Theme.Space.m).padding(.bottom, Theme.Space.xs)
                     ForEach(Array(best.enumerated()), id: \.element.id) { i, h in
-                        FileRow(file: h.file, snippet: highlight(h.snippet, terms), highlighted: i == selected).id(i)
+                        FileRow(file: h.file, snippet: highlight(h.snippet, terms), highlighted: i == selected, order: order).id(i)
                     }
                     if !related.isEmpty {
                         HStack(spacing: Theme.Space.s) {
@@ -135,13 +156,15 @@ struct SearchResults: View {
                         }
                         .padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.l).padding(.bottom, Theme.Space.xs)
                         ForEach(Array(related.enumerated()), id: \.element.id) { i, h in
-                            FileRow(file: h.file, snippet: highlight(h.snippet, terms), highlighted: best.count + i == selected).id(best.count + i).opacity(0.85)
+                            FileRow(file: h.file, snippet: highlight(h.snippet, terms), highlighted: best.count + i == selected, order: order).id(best.count + i).opacity(0.85)
                         }
                     }
                 }
-                .padding(compact ? Theme.Space.s : Theme.Space.m)
+                .padding(compact ? Theme.Space.s : Theme.Space.m).padding(.bottom, model.picked.count > 1 ? 56 : 0)
             }
             .onChange(of: selected) { _, i in proxy.scrollTo(i) }
+            .overlay(alignment: .bottom) { BulkBar(order: order) }
+            .animation(Theme.Motion.glide, value: model.picked.count > 1)
         }
     }
 
@@ -394,14 +417,17 @@ struct HistoryView: View {
 struct DuplicatesView: View {
     @EnvironmentObject private var model: AppModel
     @State private var focused: String?
+    /// Where the extras go this time; starts from Settings › Folders.
+    @State private var toTrash = AppModel.shared.prefs.engine.duplicatesToTrash
 
     var body: some View {
         Group {
             if let id = model.lastTrash, model.duplicates.isEmpty, let b = model.history.first(where: { $0.id == id }), !b.isUndone {
                 VStack(spacing: Theme.Space.l) {
                     Text("\(b.moves.count)").typo(.bigNumber)
-                    Text("\("copy".plural(b.moves.count).replacingOccurrences(of: "copys", with: "copies")) moved to Trash").typo(.heading)
-                    Text("They stay in the Trash until you empty it.").typo(.caption).foregroundStyle(.secondary)
+                    let trashed = b.moves.first?.toTrash == true
+                    Text("\("copy".plural(b.moves.count).replacingOccurrences(of: "copys", with: "copies")) moved to \(trashed ? "Trash" : "Duplicates")").typo(.heading)
+                    Text(trashed ? "They stay in the Trash until you empty it." : "They are in a Duplicates folder beside the ones Sift kept.").typo(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button("Undo") { model.undo(batch: id) }.buttonStyle(QuietButtonStyle())
                         Button("Done") { model.lastTrash = nil }.buttonStyle(PrimaryButtonStyle())
@@ -451,7 +477,7 @@ struct DuplicatesView: View {
                                 }
                                 Spacer()
                                 if let px = m.pixelSize { Text("\(Int(px.width)) × \(Int(px.height))").typo(.caption).foregroundStyle(.secondary).monospacedDigit() }
-                                Text(keep ? "Keep" : "To Trash").typo(.caption).foregroundStyle(keep ? Theme.accent : .secondary).frame(width: 56, alignment: .trailing)
+                                Text(keep ? "Keep" : toTrash ? "To Trash" : "To Duplicates").typo(.caption).foregroundStyle(keep ? Theme.accent : .secondary).frame(width: 84, alignment: .trailing)
                             }
                             .padding(.horizontal, Theme.Space.s).frame(minHeight: 48)
                             .contentShape(Rectangle())
@@ -482,10 +508,15 @@ struct DuplicatesView: View {
         }
         .overlay(alignment: .bottom) {
             HStack(spacing: Theme.Space.s) {
-                Text("Copies go to the Trash. Nothing is deleted.").typo(.caption).foregroundStyle(.secondary)
+                Text(toTrash ? "Copies go to the Trash. Nothing is deleted." : "Copies go to a Duplicates folder beside the one Sift keeps. Nothing is deleted.").typo(.caption).foregroundStyle(.secondary).lineLimit(2)
                 Spacer()
+                Menu {
+                    Button("Move to a Duplicates Folder") { withAnimation(Theme.Motion.snap) { toTrash = false } }
+                    Button("Move to Trash Instead") { withAnimation(Theme.Motion.snap) { toTrash = true } }
+                } label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary).frame(width: 28, height: 28).contentShape(Rectangle()) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Choose where the copies go").accessibilityLabel("Where the copies go")
                 Button("Keep All") { withAnimation(Theme.Motion.glide) { model.prefs.keptBoth += model.duplicates.map(\.id); model.duplicates = [] } }.buttonStyle(QuietButtonStyle())
-                Button("Move \(extra) \(extra == 1 ? "Copy" : "Copies") to Trash") { model.trashDuplicates() }.buttonStyle(PrimaryButtonStyle(large: true))
+                Button("Move \(extra) \(extra == 1 ? "Copy" : "Copies") to \(toTrash ? "Trash" : "Duplicates")") { model.moveDuplicates(toTrash: toTrash) }.buttonStyle(PrimaryButtonStyle(large: true))
             }
             .padding(.horizontal, Theme.Space.xl).frame(height: 64).frame(maxWidth: .infinity)
             .background(.ultraThinMaterial)
@@ -569,6 +600,8 @@ struct RulesView: View {
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 }
                 .padding(.bottom, Theme.Space.s)
+
+                if EngineHub.rules.isAvailable { PlainRuleField().padding(.bottom, Theme.Space.s) }
 
                 if !model.suggestions.isEmpty {
                     Text("Suggested").labelStyle().padding(.top, Theme.Space.s)

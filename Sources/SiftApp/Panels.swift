@@ -431,7 +431,7 @@ final class CompactPanel: NSObject, NSWindowDelegate {
 
 final class PlainPanel: NSPanel {
     override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { Task { @MainActor in CompactPanel.shared.close(); SearchPanel.shared.hide() } }
+    override func cancelOperation(_ sender: Any?) { Task { @MainActor in CompactPanel.shared.close(); CommandBar.shared.hide() } }
 }
 
 struct CompactReview: View {
@@ -480,99 +480,4 @@ struct CompactReview: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
         .tint(Theme.accent)
     }
-}
-
-// MARK: - Global search panel
-
-@MainActor
-final class SearchPanel: NSObject, NSWindowDelegate {
-    static let shared = SearchPanel()
-    private var panel: PlainPanel?
-
-    func toggle() { panel?.isVisible == true ? hide() : show() }
-
-    func show() {
-        let model = AppModel.shared
-        if panel == nil {
-            let p = PlainPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 500), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
-            p.level = .modalPanel
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            p.delegate = self
-            p.contentView = hosting(GlobalSearch().environmentObject(model))
-            panel = p
-        }
-        GlobalSearchState.shared.query = ""; GlobalSearchState.shared.selected = 0
-        Task { await model.refreshLibrary() }
-        if let v = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)?.visibleFrame {
-            panel?.setFrameOrigin(NSPoint(x: v.midX - 320, y: v.maxY - v.height * 0.18 - 500))
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        panel?.makeKeyAndOrderFront(nil)
-        GlobalSearchState.shared.focusToken += 1
-    }
-
-    func hide() { panel?.orderOut(nil) }
-    func windowDidResignKey(_ notification: Notification) { if Debug.pinPanels == false { hide() } }
-    var windowNumber: Int? { panel?.isVisible == true ? panel?.windowNumber : nil }
-}
-
-struct GlobalSearch: View {
-    @EnvironmentObject private var model: AppModel
-    @ObservedObject private var state = GlobalSearchState.shared
-    @FocusState private var focus: Bool
-
-    var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(spacing: Theme.Space.m) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .medium)).foregroundStyle(.secondary)
-                    TextField("Search by what it is", text: $state.query)
-                        .textFieldStyle(.plain).font(.system(size: 20))
-                        .focused($focus)
-                        .onKeyPress { press in searchKey(press, query: state.query, hits: state.hits, selected: &state.selected, limit: 6) { SearchPanel.shared.hide() } }
-                        .onExitCommand { SearchPanel.shared.hide() }
-                    Text("esc").typo(.caption).foregroundStyle(.tertiary)
-                        .padding(.horizontal, 6).frame(height: 20).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                }
-                .padding(.horizontal, Theme.Space.l).frame(height: 60)
-                Theme.hairline.frame(height: 0.5)
-                SearchResults(query: $state.query, hits: state.hits, selected: $state.selected, compact: true, limit: 6)
-                    .frame(maxHeight: 380)
-                    .fixedSize(horizontal: false, vertical: true)
-                Theme.hairline.frame(height: 0.5)
-                HStack(spacing: Theme.Space.m) {
-                    Text("↑↓ to choose").typo(.caption)
-                    Text("↩ to open").typo(.caption)
-                    Text("⌘↩ to show in Finder").typo(.caption)
-                    Spacer()
-                }
-                .foregroundStyle(.tertiary).padding(.horizontal, Theme.Space.l).frame(height: 28)
-            }
-            .surface(.panel, radius: Theme.Radius.sheet)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sheet, style: .continuous))
-            Spacer(minLength: 0)
-        }
-        .frame(width: 640, height: 500, alignment: .top)
-        .tint(Theme.accent)
-        .onAppear { focus = true }
-        .onChange(of: state.focusToken) { _, _ in focus = true }
-        .task(id: state.query) {
-            let q = state.query
-            guard !q.trimmingCharacters(in: .whitespaces).isEmpty else { state.hits = []; return }
-            try? await Task.sleep(for: .milliseconds(120))
-            if Task.isCancelled { return }
-            let found = await SearchIndex.shared.search(q)
-            if !Task.isCancelled { state.hits = found }
-        }
-    }
-}
-
-/// The global panel keeps its own query, apart from the main window's search field.
-@MainActor final class GlobalSearchState: ObservableObject {
-    static let shared = GlobalSearchState()
-    @Published var query = ""
-    @Published var hits: [SearchHit] = []
-    @Published var selected = 0
-    @Published var focusToken = 0
 }

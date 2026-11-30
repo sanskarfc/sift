@@ -19,6 +19,9 @@ struct EvidencePage: View {
     var pickLines: [Evidence] = []
     var onHover: (Field?) -> Void = { _ in }
     var onPick: ((String) -> Void)?
+    /// A passage an answer cites: drawn in the accent and zoomed to.
+    var cite: CGRect?
+    var citeZoom = true
 
     @State private var image: NSImage?
     @State private var sweep: CGFloat = -0.3
@@ -35,7 +38,7 @@ struct EvidencePage: View {
 
     var body: some View {
         let aspect: CGFloat = image.map { $0.size.width / max($0.size.height, 1) } ?? 0.77
-        let zoomBox = zoom.flatMap { z in evidence.first { $0.field == z && $0.page == page && $0.box != nil }?.box }
+        let zoomBox = zoom.flatMap { z in evidence.first { $0.field == z && $0.page == page && $0.box != nil }?.box } ?? (citeZoom ? cite : nil)
         ZStack {
             Theme.paper
             if let image {
@@ -56,7 +59,7 @@ struct EvidencePage: View {
                     }
                     ForEach(boxes, id: \.offset) { i, e in
                         let r = rect(e.box ?? .zero, in: g.size)
-                        EvidenceBox(field: e.field, state: highlight == nil ? .normal : (highlight == e.field || (highlight == .what && e.field == .kind) ? .lit : .dim),
+                        EvidenceBox(field: e.field, state: cite != nil ? .dim : highlight == nil ? .normal : (highlight == e.field || (highlight == .what && e.field == .kind) ? .lit : .dim),
                                     animate: reveal && !revealed, delay: 0.25 + 0.9 * Double(max(0, min(1, e.box?.minY ?? 0))) + Double(i) * 0.02,
                                     strokeWidth: contrast == .increased ? 2.5 : 1.5,
                                     tag: r.maxX + (g.size.width < 300 ? 44 : 58) < g.size.width ? .side : r.minY < 14 ? .below : .above, small: g.size.width < 300)
@@ -64,6 +67,19 @@ struct EvidencePage: View {
                             .onHover { onHover($0 ? e.field : nil) }
                             .accessibilityElement()
                             .accessibilityLabel("\(Theme.label(e.field)): \(e.text)")
+                    }
+                    if let cite {
+                        let r = rect(cite, in: g.size)
+                        RoundedRectangle(cornerRadius: 3).fill(Theme.accent.opacity(0.18))
+                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.accent, lineWidth: contrast == .increased ? 2.5 : 2))
+                            .overlay(alignment: .topLeading) {
+                                Text(L("Cited")).font(.system(size: 7, weight: .bold)).tracking(0.4).textCase(.uppercase).foregroundStyle(Theme.onAccent)
+                                    .padding(.horizontal, 3).frame(height: 10).background(Theme.accent, in: RoundedRectangle(cornerRadius: 3)).fixedSize()
+                                    .offset(y: r.minY < 14 ? r.height + 2 : -12)
+                            }
+                            .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                            .transition(.opacity)
+                            .accessibilityElement().accessibilityLabel(L("Cited passage"))
                     }
                     if reveal, !revealed, !Theme.Motion.reduced, image != nil {
                         // The reading band. Tinted so it shows on white paper.
@@ -78,7 +94,8 @@ struct EvidencePage: View {
             }
         }
         .aspectRatio(aspect, contentMode: .fit)
-        .scaleEffect(zoomBox == nil ? min(6, max(1, pinchBase * pinchLive * extraZoom)) : 1.9, anchor: zoomBox.map { UnitPoint(x: $0.midX, y: $0.midY) } ?? pinchAnchor)
+        // A cited line can be wide: zoom only as far as keeps the whole of it in view.
+        .scaleEffect(zoomBox == nil ? min(6, max(1, pinchBase * pinchLive * extraZoom)) : zoom == nil && cite != nil ? citeScale(zoomBox ?? .zero) : 1.9, anchor: zoomBox.map { UnitPoint(x: $0.midX, y: $0.midY) } ?? pinchAnchor)
         .gesture(MagnifyGesture()
             .onChanged { v in if pinchBase == 1 { pinchAnchor = v.startAnchor }; pinchLive = v.magnification }
             .onEnded { _ in withAnimation(Theme.Motion.snap) { pinchBase = min(4, max(1, pinchBase * pinchLive)); pinchLive = 1 } })
@@ -88,6 +105,8 @@ struct EvidencePage: View {
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.black.opacity(0.10), lineWidth: 0.5))
         .pageShadow()
         .animation(Theme.Motion.glide, value: zoom)
+        .animation(Theme.Motion.glide, value: cite)
+        .animation(Theme.Motion.glide, value: citeZoom)
         .task(id: "\(url.path)#\(page)") {
             if let hit = PageRenderer.cached(url, page: page, maxPixel: maxPixel) { image = hit } else {
                 image = nil
@@ -102,6 +121,12 @@ struct EvidencePage: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Page \(page + 1)")
+    }
+
+    /// Scaling about the box's centre keeps that point still, so the box stays whole only while it is narrower than its nearer margin allows.
+    private func citeScale(_ b: CGRect) -> CGFloat {
+        let room = min(b.midX, 1 - b.midX) / max(b.width / 2, 0.01)
+        return max(1, min(1.9, room * 0.92))
     }
 
     private func rect(_ box: CGRect, in size: CGSize) -> CGRect {
@@ -169,7 +194,11 @@ struct InspectorView: View {
     @State private var showText = false
     @State private var showOthers = false
     @State private var revealKey: URL?
+    @State private var citeZoom = true
     @FocusState private var fieldFocus: Bool
+
+    /// The passage an Ask answer cites in this file, if that is why the inspector is open.
+    private var cited: AskCitation? { model.citation?.url.standardizedFileURL == url.standardizedFileURL ? model.citation : nil }
 
     var body: some View {
         Group {
@@ -183,7 +212,9 @@ struct InspectorView: View {
                 }
             }
         }
-        .onChange(of: url) { _, new in page = 0; editingField = nil; model.zoomField = nil; model.pageZoom = 1 }
+        .onChange(of: url) { _, new in page = cited?.page ?? 0; editingField = nil; model.zoomField = nil; model.pageZoom = 1 }
+        .onChange(of: model.citation) { _, c in if let c = cited { page = c.page; citeZoom = true; showText = c.box == nil } }
+        .onAppear { if let c = cited { page = c.page; showText = c.box == nil } }
     }
 
     @ViewBuilder
@@ -212,9 +243,10 @@ struct InspectorView: View {
                 EvidencePage(url: url, evidence: a.evidence, page: page, highlight: model.hoverField, zoom: model.zoomField, reveal: true, extraZoom: model.pageZoom,
                              pickLines: editingField == nil ? [] : a.regions,
                              onHover: { f in withAnimation(Theme.Motion.snap) { model.hoverField = f } },
-                             onPick: editingField == nil ? nil : { text in draft = text; commit() })
+                             onPick: editingField == nil ? nil : { text in draft = text; commit() },
+                             cite: cited?.page == page ? cited?.box : nil, citeZoom: citeZoom)
                     .id(url)
-                    .onTapGesture { model.zoomField = nil }
+                    .onTapGesture { model.zoomField = nil; citeZoom = false }
             } else if a.kind == .audio || a.kind == .video {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
                     Waveform(url: url).frame(height: 72)
@@ -240,6 +272,16 @@ struct InspectorView: View {
 
     private func details(name: String, original: String, a: Analysis, category: String, editable: Bool, doubt: String?) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.l) {
+            if let c = cited {
+                VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                    Text(L("Cited passage")).labelStyle()
+                    Text("“\(c.quote)”").typo(.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    Text(L("Page %d", c.page + 1)).typo(.caption).foregroundStyle(.secondary)
+                }
+                .padding(Theme.Space.m).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+                .accessibilityElement(children: .combine)
+            }
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 TokenName(url: url, name: name, analysis: a, source: editable ? url : url.deletingLastPathComponent().appendingPathComponent(original), interactive: editable, wraps: true, token: .heading)
                 if original != name {

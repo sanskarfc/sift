@@ -24,6 +24,8 @@ struct MainView: View {
         .frame(minWidth: 880, minHeight: 560)
         .tint(Theme.accent)
         .clipped()
+        .sheet(item: $model.bulk) { BulkSheet(request: $0).environmentObject(model) }
+        .sheet(isPresented: $model.bundling) { BundleSheet().environmentObject(model) }
     }
 
     @ViewBuilder private var content: some View {
@@ -39,6 +41,9 @@ struct MainView: View {
             case .duplicates: DuplicatesView()
             case .history: HistoryView()
             case .rules: RulesView()
+            case .ask: AskView()
+            case .cleanup: CleanupView()
+            case .tidy: TidyView()
             }
         }
     }
@@ -46,7 +51,7 @@ struct MainView: View {
     private var inspector: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Why this name").typo(.heading)
+                Text(model.citation != nil && model.citation?.url == model.selection ? L("Where this came from") : L("Why this name")).typo(.heading)
                 Spacer()
                 IconButton(symbol: "sidebar.trailing", help: "Hide (⌘I)") { withAnimation(Theme.Motion.glide) { model.inspectorOpen = false } }
             }
@@ -87,6 +92,7 @@ struct Sidebar: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
                     SidebarRow(pane: .inbox, symbol: "tray", title: "Inbox", count: model.inbox.count, prominent: true)
+                    if EngineHub.ask.isAvailable { SidebarRow(pane: .ask, symbol: "questionmark.bubble", title: L("Ask"), count: 0) }
 
                     header("Sort")
                     ForEach(model.scans) { scan in FolderSidebarRow(scan: scan) }
@@ -110,6 +116,8 @@ struct Sidebar: View {
 
                     Color.clear.frame(height: Theme.Space.l)
                     SidebarRow(pane: .duplicates, symbol: "square.on.square", title: "Duplicates", count: model.duplicates.count)
+                    if EngineHub.cleanup.isAvailable { SidebarCount(pane: .cleanup, symbol: "archivebox", title: L("Cleanup")) }
+                    if EngineHub.tidy.isAvailable { SidebarCount(pane: .tidy, symbol: "rectangle.3.group", title: L("Tidy")) }
                     SidebarRow(pane: .history, symbol: "clock.arrow.circlepath", title: "History", count: 0)
                     SidebarRow(pane: .rules, symbol: "slider.horizontal.3", title: "Rules", count: 0)
                 }
@@ -153,6 +161,18 @@ private struct FolderSidebarRow: View {
     }
 }
 
+/// Cleanup and Tidy show what Sift last found there.
+private struct SidebarCount: View {
+    let pane: Pane
+    let symbol: String
+    let title: String
+    @ObservedObject private var cleanup = CleanupState.shared
+    @ObservedObject private var tidy = TidyState.shared
+    var body: some View {
+        SidebarRow(pane: pane, symbol: symbol, title: title, count: pane == .cleanup ? cleanup.fileCount : tidy.groupCount, busy: pane == .cleanup ? cleanup.phase == .looking : tidy.phase == .looking)
+    }
+}
+
 private struct SidebarRow: View {
     let pane: Pane
     let symbol: String
@@ -169,7 +189,7 @@ private struct SidebarRow: View {
             model.query = ""; model.searchActive = false
             model.libraryRule = nil
             model.pane = pane
-            model.selection = nil
+            model.selection = nil; model.citation = nil; model.picked = []
         } label: {
             HStack(spacing: Theme.Space.s) {
                 Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(selected ? Theme.accent : .secondary).frame(width: 20)
@@ -241,6 +261,10 @@ private struct HeaderTitle: View {
     var body: some View {
         if model.searchActive || !model.query.isEmpty {
             Text("Search").typo(.heading)
+        } else if model.pane == .cleanup {
+            CleanupTitle()
+        } else if model.pane == .tidy {
+            TidyTitle()
         } else if case .folder(let u) = model.pane, let scan = model.scan(for: u) {
             FolderTitle(scan: scan)
         } else {
@@ -262,6 +286,9 @@ private struct HeaderTitle: View {
         case .history: return ("History", "")
         case .rules: return ("Rules", "")
         case .folder(let u): return (u.lastPathComponent, "")
+        case .ask: return (L("Ask"), "")
+        case .cleanup: return (L("Cleanup"), "")
+        case .tidy: return (L("Tidy"), "")
         }
     }
 }
@@ -324,12 +351,16 @@ struct FileRow: View {
     let file: IndexedFile
     var snippet: AttributedString?
     var highlighted = false
+    /// The list this row is in, so ⇧-click can extend a selection.
+    var order: [URL] = []
     @EnvironmentObject private var model: AppModel
     @State private var hover = false
 
     var body: some View {
-        let selected = model.selection == file.url || highlighted
+        let picked = model.picked.contains(file.url)
+        let selected = model.selection == file.url || highlighted || picked
         HStack(spacing: Theme.Space.m) {
+            if picked { Image(systemName: "checkmark.circle.fill").font(.system(size: 14)).foregroundStyle(Theme.accent).transition(.scale.combined(with: .opacity)).accessibilityHidden(true) }
             Thumb(url: file.url, kind: file.analysis.kind)
             VStack(alignment: .leading, spacing: 3) {
                 Text(file.url.lastPathComponent).typo(.name).lineLimit(1).truncationMode(.middle)
@@ -356,9 +387,17 @@ struct FileRow: View {
         .contentShape(Rectangle())
         .onHover { h in withAnimation(Theme.Motion.snap) { hover = h } }
         .onTapGesture(count: 2) { model.open(file.url) }
-        .onTapGesture { model.selection = file.url }
+        .onTapGesture { withAnimation(Theme.Motion.snap) { model.pick(file.url, in: order) }; model.citation = nil }
         .draggable(file.url)
+        .accessibilityAddTraits(picked ? .isSelected : [])
         .contextMenu {
+            if model.picked.count > 1, picked {
+                let urls = order.filter(model.picked.contains)
+                Button(L("Rename %d Files…", urls.count)) { model.bulk = BulkRequest(kind: .rename, urls: urls) }
+                Button(L("Move %d Files…", urls.count)) { model.bulk = BulkRequest(kind: .move, urls: urls) }
+                Button(L("Move %d Files to Trash", urls.count)) { model.bulk = BulkRequest(kind: .trash, urls: urls) }
+                Divider()
+            }
             Button("Open") { model.open(file.url) }
             Button("Quick Look") { QuickLook.shared.toggle(file.url) }
             Button("Reveal in Finder") { model.reveal(file.url) }
@@ -389,10 +428,19 @@ struct LibraryView: View {
             if files.isEmpty {
                 EmptyState(symbol: "square.stack", title: "Nothing here yet.", message: "Files Sift has named and sorted will be listed here.")
             } else {
+                let order = files.map(\.url)
                 ScrollView {
-                    LazyVStack(spacing: 0) { ForEach(files) { FileRow(file: $0) } }
-                        .padding(Theme.Space.m)
+                    LazyVStack(spacing: 0) { ForEach(files) { FileRow(file: $0, order: order) } }
+                        .padding(Theme.Space.m).padding(.bottom, model.picked.count > 1 ? 56 : 0)
                 }
+                .focusable().focusEffectDisabled()
+                .onKeyPress { press in
+                    if press.characters == "a", press.modifiers.contains(.command) { model.picked = Set(order); return .handled }
+                    if press.key == .escape, !model.picked.isEmpty { model.picked = []; return .handled }
+                    return .ignored
+                }
+                .overlay(alignment: .bottom) { BulkBar(order: order) }
+                .animation(Theme.Motion.glide, value: model.picked.count > 1)
             }
         }
     }

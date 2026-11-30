@@ -277,6 +277,8 @@ struct Flight: Identifiable {
     var reverse = false
     /// More than zero: one stack of thumbnails standing in for this many files.
     var stack = 0
+    /// A folder travelling in Tidy: drawn as its tile, with this name.
+    var folder: String?
 }
 
 /// Latest on-screen frames of row thumbnails and shelf tiles, in the list's coordinate space.
@@ -656,7 +658,7 @@ struct ShelfTile: View {
 }
 
 /// A thumbnail travelling along a curved path between its row and its shelf tile.
-private struct FlightView: View {
+struct FlightView: View {
     let flight: Flight
     @State private var t: CGFloat = 0
     var body: some View {
@@ -672,6 +674,13 @@ private struct FlightView: View {
                     Text("+\(flight.stack)").font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 6).frame(height: 18).background(Theme.accent, in: Capsule()).offset(x: 22, y: -24)
                 }
+            } else if let name = flight.folder {
+                HStack(spacing: 6) {
+                    Image(systemName: "folder.fill").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
+                    Text(name).typo(.name).lineLimit(1)
+                }
+                .padding(.horizontal, Theme.Space.m).frame(height: 36)
+                .surface(.card, radius: Theme.Radius.control)
             } else {
                 Thumb(url: flight.id, kind: flight.kind)
             }
@@ -682,7 +691,7 @@ private struct FlightView: View {
     }
 }
 
-private struct ArcEffect: ViewModifier, Animatable {
+struct ArcEffect: ViewModifier, Animatable {
     var t: CGFloat
     let from: CGPoint
     let to: CGPoint
