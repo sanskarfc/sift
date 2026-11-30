@@ -94,7 +94,8 @@ struct EvidencePage: View {
             }
         }
         .aspectRatio(aspect, contentMode: .fit)
-        .scaleEffect(zoomBox == nil ? min(6, max(1, pinchBase * pinchLive * extraZoom)) : 1.9, anchor: zoomBox.map { UnitPoint(x: $0.midX, y: $0.midY) } ?? pinchAnchor)
+        // A cited line can be wide: zoom only as far as keeps the whole of it in view.
+        .scaleEffect(zoomBox == nil ? min(6, max(1, pinchBase * pinchLive * extraZoom)) : zoom == nil && cite != nil ? citeScale(zoomBox ?? .zero) : 1.9, anchor: zoomBox.map { UnitPoint(x: $0.midX, y: $0.midY) } ?? pinchAnchor)
         .gesture(MagnifyGesture()
             .onChanged { v in if pinchBase == 1 { pinchAnchor = v.startAnchor }; pinchLive = v.magnification }
             .onEnded { _ in withAnimation(Theme.Motion.snap) { pinchBase = min(4, max(1, pinchBase * pinchLive)); pinchLive = 1 } })
@@ -120,6 +121,12 @@ struct EvidencePage: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Page \(page + 1)")
+    }
+
+    /// Scaling about the box's centre keeps that point still, so the box stays whole only while it is narrower than its nearer margin allows.
+    private func citeScale(_ b: CGRect) -> CGFloat {
+        let room = min(b.midX, 1 - b.midX) / max(b.width / 2, 0.01)
+        return max(1, min(1.9, room * 0.92))
     }
 
     private func rect(_ box: CGRect, in size: CGSize) -> CGRect {

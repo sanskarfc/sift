@@ -8,6 +8,9 @@ struct BulkRequest: Identifiable, Equatable {
     let id = UUID()
     let kind: Kind
     let urls: [URL]
+    /// Find and replace filled in ahead of time.
+    var find = ""
+    var with = ""
 }
 
 extension AppModel {
@@ -139,7 +142,7 @@ struct BulkSheet: View {
         }
         .frame(width: 560, height: 480)
         .tint(Theme.accent)
-        .onAppear { folder = model.knownFolders.first ?? "" }
+        .onAppear { folder = model.knownFolders.first ?? ""; if !request.find.isEmpty { mode = .replace; find = request.find; with = request.with } }
         .task(id: action) {
             try? await Task.sleep(for: .milliseconds(120))
             if Task.isCancelled { return }
@@ -274,9 +277,17 @@ struct BundleSheet: View {
 
 // MARK: - Plain-English rule field
 
+/// What is typed in the plain-English rule field.
+@MainActor final class RuleDraft: ObservableObject {
+    static let shared = RuleDraft()
+    @Published var text = ""
+    @Published var submit = 0
+}
+
 struct PlainRuleField: View {
     @EnvironmentObject private var model: AppModel
-    @State private var text = ""
+    @ObservedObject private var draft = RuleDraft.shared
+    private var text: String { get { draft.text } nonmutating set { draft.text = newValue } }
     @State private var outcome: RuleParse?
     @State private var asked = ""
     @State private var parsing = false
@@ -286,7 +297,7 @@ struct PlainRuleField: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.Space.s) {
                 Image(systemName: "pencil.line").font(.system(size: 13)).foregroundStyle(.secondary).frame(width: 20)
-                TextField(L("Describe a rule, like “anything from Lumen over $500 goes in Work/Big invoices”"), text: $text)
+                TextField(L("Describe a rule, like “anything from Lumen over $500 goes in Work/Big invoices”"), text: $draft.text)
                     .textFieldStyle(.plain).typo(.body).focused($focus)
                     .onSubmit { if case .understood(let p) = outcome, asked == text { add(p) } else { parse() } }
                     .onExitCommand { text = ""; outcome = nil }
@@ -319,7 +330,8 @@ struct PlainRuleField: View {
         .surface(.card, radius: Theme.Radius.card, stroke: !focus)
         .overlay { if focus { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5) } }
         .cardShadow()
-        .onChange(of: text) { _, t in if t != asked { withAnimation(Theme.Motion.fade) { outcome = nil } } }
+        .onChange(of: draft.text) { _, t in if t != asked { withAnimation(Theme.Motion.fade) { outcome = nil } } }
+        .onChange(of: draft.submit) { _, _ in parse() }
     }
 
     private func parse() {
@@ -343,7 +355,7 @@ struct PlainRuleField: View {
         Text(s).typo(.name).padding(.horizontal, 8).frame(height: 24)
             .background(value ? AnyShapeStyle(Theme.accentSoft) : AnyShapeStyle(Color.primary.opacity(0.07)), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).fixedSize()
     }
-    private func word(_ s: String) -> some View { Text(s).typo(.body).foregroundStyle(.secondary).fixedSize() }
+    private func word(_ s: String) -> some View { Text(s).typo(.body).foregroundStyle(.secondary).fixedSize().frame(height: 24) }
 
     private func subject(_ s: Rule.Subject, ignore: Bool) -> String {
         switch s {

@@ -555,6 +555,9 @@ final class AppModel: ObservableObject {
                 s.refreshCount(settings: settings)
             }
             if lastTrash == id { lastTrash = nil; findDuplicates() }
+            // Cleanup and Tidy show what is on disk: look again once their files are back.
+            if b.origin == .cleanup, CleanupState.shared.phase == .ready { CleanupState.shared.look() }
+            if b.origin == .tidy, TidyState.shared.phase == .ready || TidyState.shared.phase == .done { TidyState.shared.result = nil; TidyState.shared.phase = .idle; TidyState.shared.look() }
             if announce {
                 Toasts.shared.show(.init(url: b.moves.first?.from, line1: "Put back", line2: b.moves.count == 1 ? b.moves[0].from.lastPathComponent : countText(b.moves.count, "file"), duration: 2))
             }

@@ -8,6 +8,9 @@ import SiftCore
 enum Debug {
     nonisolated(unsafe) static var safe = ProcessInfo.processInfo.environment["SIFT_DEBUG"] != nil || ProcessInfo.processInfo.environment["SIFT_DATA_DIR"] != nil
     nonisolated(unsafe) static var pinPanels = false
+    /// Stand in for the system's Reduce Motion and Increase Contrast, so both can be checked without changing the Mac's settings.
+    nonisolated(unsafe) static var reduceMotion = ProcessInfo.processInfo.environment["SIFT_REDUCE_MOTION"] != nil
+    nonisolated(unsafe) static var increaseContrast = ProcessInfo.processInfo.environment["SIFT_INCREASE_CONTRAST"] != nil
     private static var timer: Timer?
 
     static func start() {
@@ -112,10 +115,10 @@ enum Debug {
         case "cite":
             if case .answer(let a) = AskState.shared.phase, let c = a.citations.first(where: { $0.id == (Int(arg) ?? 1) }) { AskState.shared.source = c.id; m.show(c) }
         case "nocite": m.citation = nil
-        case "fixtures":
-            // Synthetic documents, clutter and project folders for the 0.2.0 panes.
-            let dir = URL(fileURLWithPath: arg)
-            FixtureFiles.documents(in: dir); FixtureFiles.clutter(in: dir); FixtureFiles.projects(in: dir)
+        // Synthetic documents, clutter and project folders for the 0.2.0 panes.
+        case "fixdocs": FixtureFiles.documents(in: URL(fileURLWithPath: arg))
+        case "fixclutter": FixtureFiles.clutter(in: URL(fileURLWithPath: arg))
+        case "fixprojects": FixtureFiles.projects(in: URL(fileURLWithPath: arg))
         case "cleanup": m.go(.cleanup); if arg == "look" { CleanupState.shared.phase = .idle; CleanupState.shared.look() }
         case "cleancheck": if let s = CleanupSection(rawValue: arg) { CleanupState.shared.toggle(s) }
         case "cleanfilter": CleanupState.shared.filter = CleanupSection(rawValue: arg)
@@ -132,7 +135,13 @@ enum Debug {
         case "tidyapply": TidyState.shared.apply()
         case "tidyundo": TidyState.shared.undo()
         case "pick": m.picked = Set((m.hits.map(\.file.url) + (m.query.isEmpty ? m.library.map(\.url) : [])).prefix(Int(arg) ?? 3))
-        case "bulk": let urls = Array(m.picked).sorted { $0.path < $1.path }; m.bulk = BulkRequest(kind: arg == "move" ? .move : arg == "trash" ? .trash : .rename, urls: urls)
+        case "bulk":
+            let urls = Array(m.picked).sorted { $0.path < $1.path }
+            let kv = arg.split(separator: "=", maxSplits: 1).map(String.init)
+            if kv.count == 2 { m.bulk = BulkRequest(kind: .rename, urls: urls, find: kv[0], with: kv[1]) } else { m.bulk = BulkRequest(kind: arg == "move" ? .move : arg == "trash" ? .trash : .rename, urls: urls) }
+        case "rulefield": m.go(.rules); RuleDraft.shared.text = arg; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { RuleDraft.shared.submit += 1 }
+        case "reducemotion": reduceMotion = arg != "off"
+        case "contrast": increaseContrast = arg != "off"; m.objectWillChange.send()
         case "bulkclose": m.bulk = nil; m.bundling = false
         case "bundle": AppDelegate.shared.showMain(); m.bundling = true
         case "textsize": m.settings.appearance.textSize = Double(arg) ?? 1

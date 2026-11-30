@@ -233,7 +233,7 @@ struct TidyView: View {
         for (f, g) in all.prefix(24) {
             guard let from = frames.rects["tidy:" + f.url.path], let to = frames.rects["shelf:" + g.id.uuidString] else { continue }
             let i = out.count
-            out.append(Flight(id: f.url, kind: .other, from: CGPoint(x: from.minX + 20, y: from.midY), to: CGPoint(x: to.midX, y: to.midY), delay: Double(i) * 0.04, angle: i % 2 == 0 ? 4 : -4))
+            out.append(Flight(id: f.url, kind: .other, from: CGPoint(x: from.midX, y: from.midY), to: CGPoint(x: to.midX, y: to.midY), delay: Double(i) * 0.04, angle: i % 2 == 0 ? 4 : -4, folder: f.url.lastPathComponent))
         }
         flights = out
         let flying = Set(out.map(\.id))

@@ -373,7 +373,7 @@ private struct CleanupRow: View {
                 }
                 .buttonStyle(.plain).help(L("Keep this one")).accessibilityLabel(keeping ? L("Kept") : L("Keep this one"))
             }
-            if !keeping { Checkbox(on: on) { withAnimation(Theme.Motion.snap) { state.toggle(item.url) } }.accessibilityLabel(on ? L("Selected for cleanup") : L("Not selected")) }
+            if keeping { Color.clear.frame(width: 28, height: 28) } else { Checkbox(on: on) { withAnimation(Theme.Motion.snap) { state.toggle(item.url) } }.accessibilityLabel(on ? L("Selected for cleanup") : L("Not selected")) }
             Thumb(url: item.url, kind: item.section == .installers ? .installer : item.section == .screenshots ? .screenshot : .document)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.url.lastPathComponent).typo(.name).lineLimit(1).truncationMode(.middle)

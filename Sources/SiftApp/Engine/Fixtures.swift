@@ -97,7 +97,13 @@ final class FixtureCleanup: CleanupEngine, @unchecked Sendable {
         var out: [CleanupItem] = []
         let day = Date.FormatStyle().day().month(.abbreviated)
         for folder in folders {
-            let urls = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+            let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey]
+            var urls = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+            // One level down as well, so files Sift already filed are found; never inside a project.
+            for sub in urls where (try? sub.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true && sub.pathExtension.isEmpty
+                && !["Cleanup", "Duplicates"].contains(sub.lastPathComponent) && !Scanner.isInsideRepository(sub) && !fm.fileExists(atPath: sub.appendingPathComponent("README.md").path) {
+                urls += (try? fm.contentsOfDirectory(at: sub, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+            }
             var files: [(URL, Int64, Date)] = []
             for u in urls {
                 guard let v = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey]), v.isDirectory != true else { continue }
@@ -388,7 +394,7 @@ enum FixtureFiles {
             age(u, days: days)
         }
         blob("Figma-124.3.dmg", kb: 4200, days: 40); blob("Zoom-6.2.pkg", kb: 2600, days: 75); blob("Blender-4.2.dmg", kb: 6100, days: 12)
-        for (i, d) in [120, 96, 64, 41].enumerated() { picture("Screenshot 2026-0\(7 + i)-1\(i) at 10.12.4\(i).png", side: 640, hue: 0.55 + CGFloat(i) * 0.05, days: d) }
+        for (i, d) in [120, 96, 64, 41].enumerated() { picture("Screenshot 2026-0\(6 + i)-1\(i) at 10.12.4\(i).png", side: 640, hue: 0.55 + CGFloat(i) * 0.05, days: d) }
         blob("conference-talk-raw.mov", kb: 9800, days: 20); blob("q2-design-review.key", kb: 3300, days: 230); blob("old-laptop-backup.zip", kb: 7400, days: 400)
         blob("lease-draft-v2.docx", kb: 180, days: 290)
         for (i, side) in [1600, 1280, 800].enumerated() { picture("IMG_447\(i + 1).jpg", side: side, hue: 0.07, days: 9) }
