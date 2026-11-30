@@ -2,7 +2,7 @@ import Foundation
 
 // Owned by W2 (see docs/PLAN.md). Add commands here; they appear in the CLI and MCP automatically.
 extension AgentCommands {
-    public static var sorting: [AgentCommand] { [tidy, tidyApply, cleanup, cleanupApply, duplicatesCollect, folderPresets, bundleReceipts, ocrLanguages] }
+    public static var sorting: [AgentCommand] { [tidy, tidyApply, cleanup, cleanupApply, duplicatesCollect, folderPresets, bundleReceipts, ocrLanguages, ruleParse, ruleAdd] }
 
     static func folderURL(_ a: [String: Any], _ key: String = "folder") throws -> URL {
         guard let p = string(a, key) ?? strings(a, "args").first else { throw AgentError("usage", "Give a folder.") }
@@ -159,6 +159,49 @@ extension AgentCommands {
                      mutates: false) { _ in
             struct R: Encodable { let ocr: [String]; let text_layer: [String]; let devanagari_ocr: Bool }
             return R(ocr: Lexicon.ocrLanguages(), text_layer: Lexicon.languages, devanagari_ocr: Lexicon.hasDevanagariOCR)
+        }
+    }
+
+    /// A rule in agent JSON: the flat AgentRule fields plus AND conditions and the sentence.
+    public struct AgentParsedRule: Encodable {
+        public struct Condition: Encodable { public let subject: String; public let value: String }
+        public let rule: AgentRule
+        public let also: [Condition]
+        public let sentence: String
+        init(_ r: Rule) { rule = AgentRule(r); also = r.also.map { Condition(subject: $0.subject.rawValue, value: $0.value) }; sentence = r.sentence }
+    }
+
+    struct AgentRuleParse: Encodable {
+        let understood: Bool
+        let message: String
+        let rule: AgentParsedRule?
+        let nearest: AgentParsedRule?
+        let saved: Bool
+    }
+
+    static func sentence(_ a: [String: Any]) throws -> String {
+        let t = (a["text"] as? String) ?? strings(a, "args").joined(separator: " ")
+        guard !t.trimmingCharacters(in: .whitespaces).isEmpty else { throw AgentError("usage", "Write the rule as a sentence.") }
+        return t
+    }
+
+    static let sentenceSchema: [String: Any] = ["type": "object", "properties": ["text": ["type": "string", "description": "e.g. anything from Lumen over $500 goes in Work/Big invoices"]], "required": ["text"]]
+
+    static var ruleParse: AgentCommand {
+        AgentCommand(name: "rule-parse", summary: "Turn a sentence into a rule and show what Sift understood. Saves nothing.", schema: sentenceSchema, mutates: false) { a in
+            let p = RuleParser.parse(try sentence(a))
+            return AgentRuleParse(understood: p.understood, message: p.message, rule: p.rule.map(AgentParsedRule.init), nearest: p.nearest.map(AgentParsedRule.init), saved: false)
+        }
+    }
+
+    static var ruleAdd: AgentCommand {
+        AgentCommand(name: "rule-add", summary: "Add a rule written as a sentence (only when Sift understood it fully).", schema: sentenceSchema, mutates: true) { a in
+            let p = RuleParser.parse(try sentence(a))
+            guard p.understood, let r = p.rule else { throw AgentError("not_understood", p.message) }
+            var s = Settings.load()
+            s.rules.append(r)
+            s.save()
+            return AgentRuleParse(understood: true, message: p.message, rule: AgentParsedRule(r), nearest: nil, saved: true)
         }
     }
 }
