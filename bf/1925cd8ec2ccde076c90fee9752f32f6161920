@@ -1,0 +1,25 @@
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_c3ecf880f3dc77 295-301,587-595
+Sources/SiftCore/Tidy/FolderTidy.swift
+  s_ddb45590150710::t_736d7c82539eb4 41-42,88-90
+Tests/SiftCoreTests/Intelligence/IndexTests.swift
+  s_ddb45590150710::t_70ffdf4c380f52 122-142
+docs/PLAN.md
+  s_ddb45590150710::t_70f5d5fe488820 234,260
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "bf1925cd8ec2ccde076c90fee9752f32f6161920",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
