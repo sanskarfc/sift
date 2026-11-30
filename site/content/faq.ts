@@ -26,7 +26,7 @@ export const faqs: { q: string; a: string }[] = [
   },
   {
     q: "Why does macOS warn me?",
-    a: "Sift is open source and not yet notarized by Apple, so the first time you open it macOS asks if you are sure. Right-click Sift in Applications and choose Open, then Open again. You only do this once. The source is on GitHub if you want to read or build it yourself.",
+    a: "Sift is open source and not yet notarized by Apple, so the first time you open it macOS asks if you are sure. If it does, open System Settings → Privacy & Security and click Open Anyway next to Sift. You only do this once. The source is on GitHub if you want to read or build it yourself.",
   },
   {
     q: "What does it need?",

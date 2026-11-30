@@ -35,7 +35,6 @@ export function Ctas({ stars, where, caption = hero.caption }: { stars: number |
         <p className="caption">
           {cta.requirements} · <a href={BUILD_URL}>{cta.otherWays}</a>
         </p>
-        <p className="caption">{cta.firstLaunch}</p>
       </div>
     </>
   );

@@ -41,7 +41,6 @@ export const cta = {
   after: "Open the disk image and drag Sift to Applications.",
   requirements: "macOS 14 or later · Apple silicon and Intel · Free and open source",
   otherWays: "Other ways to install",
-  firstLaunch: "First launch: right-click Sift → Open (it isn't notarized by Apple yet).",
   copied: "Copied",
   linkCopied: "Link copied",
 };
