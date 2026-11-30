@@ -64,7 +64,7 @@ public struct FileKey: Hashable, Sendable {
 /// An `Extraction` as stored in the extraction cache (index.sqlite, table `extractions`).
 struct StoredExtraction: Codable {
     /// Bump when extraction output changes; the OS build is part of the key too (Vision and PDFKit change with it).
-    static let version = "3|" + (ProcessInfo.processInfo.operatingSystemVersionString)
+    static let version = "4|" + (ProcessInfo.processInfo.operatingSystemVersionString)
 
     var lines: [TextLine]
     var imageLabels: [String]
@@ -175,7 +175,8 @@ public enum Extractor {
             let img = Perf.measure("extract.pdfRender") { page.thumbnail(of: CGSize(width: 1800, height: 1800), for: .mediaBox) }
             if let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                 let url = x.url
-                x.lines = Perf.measure("extract.ocr") { readText(cg, page: 0, url: url) }
+                let read = Perf.measure("extract.ocr") { readText(cg, page: 0, url: url) }
+                x.lines = Perf.measure("extract.ocrRecheck") { recheckAmounts(read, in: cg) }
             }
         }
     }
@@ -270,32 +271,49 @@ public enum Extractor {
         return indic.isEmpty ? nil : ["en-US"] + indic
     }()
 
-    static let moneyLabels = ["total", "price", "amount", "fare", "paid", "payable", "due", "net pay"]
+    static let moneyLabels = ["total", "price", "amount", "fare", "paid", "payable", "due", "net pay", "कुल", "राशि", "合計", "金額"]
 
-    /// OCR often swallows a currency sign into the digits (₹4,998 → "24,998"). For labelled amount lines with no
-    /// sign, read just that line again without language correction; if a sign shows up, mark it with ¤
-    /// so the analyzer applies the document's currency.
+    /// OCR often mangles a currency sign: ₹ comes out as ₴, ₽, {, or a digit glued to the amount (₹4,998 → "24,998",
+    /// "₹1,36,243.65" → "71,36,243.65"); ¥ as "·", "*", Y or V. For an amount line with no clean sign (labelled, or an
+    /// amount on its own as on payment screens), read just that line again twice: without language correction, and
+    /// tuned to Japanese, which reads ₹ and ¥ as a sign rather than a digit. `Parse.repairAmount` settles the number
+    /// and the currency; a sign it can't name becomes ¤ so the analyzer applies the document's currency.
     static func recheckAmounts(_ lines: [TextLine], in image: CGImage) -> [TextLine] {
         let W = CGFloat(image.width), H = CGFloat(image.height)
+        let evidence = Parse.currencyEvidence(lines.map(\.text).joined(separator: "\n"))
         return lines.map { line in
-            let low = line.text.lowercased()
-            guard moneyLabels.contains(where: { low.contains($0) }),
-                  Parse.amount(in: line.text) == nil,
-                  line.text.range(of: #"\d[\d,]*(\.\d{2})?\s*$"#, options: .regularExpression) != nil else { return line }
+            guard needsSignCheck(line.text) else { return line }
             let r = CGRect(x: line.box.minX * W - 12, y: line.box.minY * H - 12, width: line.box.width * W + 24, height: line.box.height * H + 24)
                 .intersection(CGRect(x: 0, y: 0, width: W, height: H)).integral
             guard let crop = image.cropping(to: r) else { return line }
-            let req = VNRecognizeTextRequest()
-            req.recognitionLevel = .accurate
-            req.usesLanguageCorrection = false
-            try? VNImageRequestHandler(cgImage: crop, options: [:]).perform([req])
-            let again = (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-            guard let m = again.range(of: #"[$€£₹¥]\s?\d[\d,]*(\.\d{1,2})?"#, options: .regularExpression) else { return line }
-            let value = again[m].drop { !$0.isNumber }
+            func read(_ languages: [String]?) -> String {
+                let req = VNRecognizeTextRequest()
+                req.recognitionLevel = .accurate
+                req.usesLanguageCorrection = false
+                if let languages { req.recognitionLanguages = languages }
+                try? VNImageRequestHandler(cgImage: crop, options: [:]).perform([req])
+                return (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+            }
+            let plain = read(nil)
+            let japanese = read(["ja-JP", "en-US"])
+            guard let token = Parse.repairAmount(read: line.text, plain: plain, japanese: japanese, evidence: evidence),
+                  let text = Parse.replacingTrailingAmount(in: line.text, with: token) else { return line }
             var fixed = line
-            fixed.text = again[..<m.lowerBound].trimmingCharacters(in: .whitespaces) + " ¤" + value
+            fixed.text = text
             return fixed
         }
+    }
+
+    /// A labelled amount, or an amount alone on its line, whose currency sign OCR didn't read as one.
+    static func needsSignCheck(_ text: String) -> Bool {
+        guard let a = Parse.readAmount(text), Parse.amount(in: text) == nil else { return false }
+        if text.unicodeScalars.contains(where: { (0x0400...0x04FF).contains($0.value) }) { return false }   // Cyrillic: ₴ and ₽ are real
+        let low = text.lowercased()
+        if moneyLabels.contains(where: { low.contains($0) }) { return true }
+        // Alone on its line ("·248,559", "272,578.00"): a payment screen's amount. Needs grouping or decimals, so a
+        // reference number isn't one.
+        let alone = Parse.replacingTrailingAmount(in: text, with: "")?.trimmingCharacters(in: .whitespaces).isEmpty == true
+        return alone && (a.number.contains(",") || a.number.contains("."))
     }
 
     static func mergeRows(_ items: [TextLine]) -> [TextLine] {

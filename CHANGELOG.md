@@ -9,6 +9,9 @@
 - `scripts/bench` and `scripts/bench-launch` measure all of this on a synthetic corpus (docs/perf).
 
 ### Fixed
+- Amounts in ₹ and ¥ on photos and scans get their currency right: OCR reads ₹ as ₴, { or a 7/2 glued to the number and ¥ as · or Y, so Sift reads the amount again on its own and uses lakh grouping and the page's currency (OCR accuracy set: amounts 59 % → 96 %, names 40 % → 94 %, docs/accuracy).
+- Payment screenshots (UPI, GPay, PhonePe, Paytm, bank apps, Venmo, PayPal, Revolut) are named after who was paid: "Paid to …", "Sent to …", "Received from …", "… को भुगतान किया".
+- Dates written day first with a day over 12 ("25/02/2026") are read.
 - Faint text in photos (a sign, a label) is read again: a shortcut that skipped OCR when no text was detected missed it.
 - Search found nothing for files put back by Undo when they lived under /private (temporary and isolated folders): the index stored such a path two ways and Undo could not find the row to move back.
 

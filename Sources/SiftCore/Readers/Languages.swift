@@ -129,7 +129,7 @@ public enum Lexicon {
     }
 
     /// "1.234,56 €", "€ 1.234,56", "1 234,56 €", "12,50 EUR": comma decimals.
-    static let euroAmount = try! NSRegularExpression(pattern: #"(?i)(?:(€|EUR)\s?(\d{1,3}(?:[. ]\d{3})*,\d{2}))|(?:(?<![\d.,])(\d{1,3}(?:[. ]\d{3})*,\d{2})\s?(€|EUR))"#)
+    static let euroAmount = try! NSRegularExpression(pattern: #"(?i)(?:(€|EUR)\s?(\d{1,3}(?:[. ]\d{3})*,\d{2})(?![\d,]))|(?:(?<![\d.,])(\d{1,3}(?:[. ]\d{3})*,\d{2})\s?(€|EUR))"#)
     static let euroBare = try! NSRegularExpression(pattern: #"(?<![\d.,])(\d{1,3}(?:[. ]\d{3})+,\d{2}|\d+,\d{2})(?![\d,])"#)
 
     static func euroNumber(_ s: String) -> Double? {

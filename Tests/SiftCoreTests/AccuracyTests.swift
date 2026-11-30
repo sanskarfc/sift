@@ -39,6 +39,11 @@ final class AccuracyTests: XCTestCase {
             L("Booking fee", 11, y: 190), L("$1.80", 11, x: 420, y: 190), L("Total", 12, bold: true, y: 220), L("$15.20", 12, bold: true, x: 420, y: 220),
             L("Paid with Visa ****4417", 10, y: 250),
         ], name: "ZipRide Receipt 2026-11-03 $15.20.pdf", category: "Finance", image: false),
+        // A payment-app screenshot: the payee is the sender.
+        Case(file: "IMG_2041.PNG", lines: [
+            L("Payment successful", 44, bold: true, y: 120), L("Paid to Harbour Cafe", 34, y: 220), L("$18.40", 70, bold: true, y: 320),
+            L("12 Nov 2026, 3:42 pm", 28, y: 460), L("Transaction ID 88213004", 28, y: 520),
+        ], name: "Harbour Cafe Receipt 2026-11-12 $18.40.PNG", category: "Finance", image: true),
         Case(file: "IMG_7781.PNG", lines: [
             L("Messages", 40, bold: true, y: 60), L("Mom", 34, y: 140), L("Did you eat?", 30, y: 260), L("Yes! Dal and rice", 30, x: 300, y: 340),
         ], name: nil, category: "Screenshots", image: true),

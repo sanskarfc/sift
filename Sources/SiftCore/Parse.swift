@@ -14,17 +14,109 @@ public enum Parse {
     static let bareRegex = try! NSRegularExpression(pattern: #"(?<![\d.,%])(\d{1,3}(?:,\d{2,3})+(?:\.\d{2})?|\d+\.\d{2})(?![\d%])"#)
 
     /// Currency a document is written in, from symbols, codes and tax words.
-    public static func documentCurrency(_ text: String) -> String {
+    public static func documentCurrency(_ text: String) -> String { currencyEvidence(text) ?? "$" }
+
+    /// The currency the document itself points to, or nil when nothing on it does (then "$" is only a guess).
+    public static func currencyEvidence(_ text: String) -> String? {
         let t = Lexicon.normalize(text).lowercased()
         // Devanagari text without another currency is Indian.
         if t.unicodeScalars.contains(where: { (0x0900...0x097F).contains($0.value) }), !t.contains("€"), !t.contains("$") { return "₹" }
         if t.contains("円") || t.contains("¥") || t.contains("消費税") || t.contains("税込") { if !t.contains("₹") { return "¥" } }
-        if t.contains("₹") || t.contains("inr") || t.contains("rs.") || t.contains("gst") || t.contains("+91") { return "₹" }
+        if t.contains("₹") || t.contains("inr") || t.contains("rs.") || t.contains("gst") || t.contains("+91") || t.range(of: #"\bupi\b"#, options: .regularExpression) != nil { return "₹" }
         if ["india", "mumbai", "delhi", "bengaluru", "bangalore", "chennai", "kolkata", "hyderabad", "pune", "ahmedabad", "jaipur", "goa", "gurugram", "noida"].contains(where: { t.contains($0) }) { return "₹" }
         if t.contains("€") || t.contains("eur") { return "€" }
         if t.contains("£") || t.contains("gbp") { return "£" }
         if t.contains("¥") || t.contains("jpy") { return "¥" }
-        return "$"
+        if t.contains("$") || t.contains("usd") { return "$" }
+        return nil
+    }
+
+    /// Lakh grouping ("1,36,243.65", "12,40,000"): only Indian rupees are written this way.
+    static let lakhRegex = try! NSRegularExpression(pattern: #"^\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d{1,2})?$"#)
+
+    static func isLakhGrouped(_ number: String) -> Bool {
+        lakhRegex.firstMatch(in: number, range: NSRange(location: 0, length: (number as NSString).length)) != nil
+    }
+
+    // MARK: Currency signs OCR misreads
+
+    /// An amount at the end of an OCR line: what stands before the digits, and the number.
+    struct ReadAmount: Equatable {
+        var glyph: String
+        var number: String
+        var digits: String { number.filter(\.isNumber) }
+        var hasDecimals: Bool { number.range(of: #"\.\d{1,2}$"#, options: .regularExpression) != nil }
+    }
+
+    static let readAmountRegex = try! NSRegularExpression(pattern: #"(?:^|\s|(?<=[^\d\s,.]))(Rs\.?|[^\d\s,.])?\s?(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+\.\d{2}|\d{2,}(?:\.\d{2})?|\d+,\d{2,3}(?:\.\d{2})?)\s*$"#)
+
+    static func readAmount(_ s: String) -> ReadAmount? { trailingAmount(s).map { ReadAmount(glyph: $0.glyph, number: $0.number) } }
+
+    /// The trailing amount and where it starts. A letter glued to a word ("TOTAL") is part of the word, not a sign.
+    static func trailingAmount(_ s: String) -> (glyph: String, number: String, start: Int, text: String)? {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        let ns = t as NSString
+        guard let m = readAmountRegex.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        var glyph = m.range(at: 1).location != NSNotFound ? ns.substring(with: m.range(at: 1)) : ""
+        var start = m.range.location
+        func latin(_ u: Unicode.Scalar?) -> Bool { u.map { $0.isASCII && CharacterSet.letters.contains($0) } ?? false }
+        if latin(glyph.unicodeScalars.first), m.range(at: 1).location > 0,
+           latin(ns.substring(with: NSRange(location: m.range(at: 1).location - 1, length: 1)).unicodeScalars.first) {
+            glyph = ""; start = m.range(at: 2).location
+        }
+        return (glyph, ns.substring(with: m.range(at: 2)), start, t)
+    }
+
+    /// Signs Vision reads in place of ₹ (and the digits it turns it into), and in place of ¥.
+    static let rupeeGlyphs: Set<String> = ["₹", "₴", "₽", "Rs", "Rs.", "{", "7", "2"]
+    static let yenGlyphs: Set<String> = ["¥", "￥", "Y", "V", "円"]
+    /// What the Japanese-tuned re-read shows for a sign shaped like ¥ or ₹.
+    static let yenLikeGlyphs: Set<String> = ["¥", "￥", "Y", "マ", "き", "そ", "半"]
+
+    /// Repairs an amount OCR read with a mangled currency sign, from the line as read, the same crop read again
+    /// without language correction (`plain`) and read again tuned to Japanese (`japanese`, which shows ¥ and ₹ as a sign
+    /// instead of a digit). `evidence` is the currency the rest of the document points to.
+    /// Returns the amount to put back ("₹1,36,243.65", "¥78,785", "¤9,081.97" when the sign can't be named), or nil.
+    static func repairAmount(read: String, plain: String?, japanese: String?, evidence: String?) -> String? {
+        guard let p = readAmount(read) else { return nil }
+        let rereads = [plain, japanese].map { $0.flatMap(readAmount) }
+        if ["$", "€", "£", "¥", "₹"].contains(p.glyph), !isLakhGrouped(p.number) { return nil }
+        var number = p.number
+        var glyphs: [String] = p.glyph.isEmpty ? [] : [p.glyph]
+        var signSeen = !p.glyph.isEmpty
+        // "71,36,243.65": the 7 is ₹ when a re-read sees the same number without it.
+        if p.glyph.isEmpty, let first = p.number.first, first == "7" || first == "2",
+           rereads.contains(where: { $0 != nil && $0!.digits == String(p.digits.dropFirst()) }) {
+            let rest = String(p.number.dropFirst())
+            if rest.first?.isNumber == true { number = rest; glyphs.append(String(first)); signSeen = true }
+        }
+        // A sign the first read dropped but a re-read saw.
+        for r in rereads.compactMap({ $0 }) where !r.glyph.isEmpty && r.digits == digitsOf(number) {
+            signSeen = true
+        }
+        if let pr = rereads[0], !pr.glyph.isEmpty, pr.digits == digitsOf(number) { glyphs.append(pr.glyph) }
+        let japaneseGlyph = rereads[1].flatMap { $0.digits == digitsOf(number) ? $0.glyph : nil } ?? ""
+        let decimals = number.range(of: #"\.\d{1,2}$"#, options: .regularExpression) != nil
+        let symbol: String?
+        if isLakhGrouped(number) || glyphs.contains(where: rupeeGlyphs.contains) { symbol = "₹" }
+        else if let e = evidence, signSeen { symbol = e }
+        else if glyphs.contains(where: yenGlyphs.contains) { symbol = "¥" }
+        // Yen has no minor unit; a ¥-shaped sign before paise is ₹.
+        else if yenLikeGlyphs.contains(japaneseGlyph) { symbol = decimals ? "₹" : "¥" }
+        else if signSeen { symbol = "¤" }
+        else { symbol = nil }
+        guard let sym = symbol else { return nil }
+        if sym == "₹", p.glyph == "₹", number == p.number { return nil }
+        return sym + number
+    }
+
+    static func digitsOf(_ s: String) -> String { s.filter(\.isNumber) }
+
+    /// The line with its trailing amount (and the sign OCR made of it) replaced by `token`.
+    static func replacingTrailingAmount(in text: String, with token: String) -> String? {
+        guard let a = trailingAmount(text) else { return nil }
+        let head = (a.text as NSString).substring(to: a.start).trimmingCharacters(in: .whitespaces)
+        return head.isEmpty ? token : head + " " + token
     }
 
     /// "71,486.00" read from "₹1,486.00" → ₹1,486.
@@ -55,13 +147,14 @@ public enum Parse {
         if s.contains("¤"), let sym = defaultSymbol,
            let r = s.range(of: #"¤\s?\d[\d,]*(\.\d{1,2})?"#, options: .regularExpression),
            let v = Double(s[r].filter { $0.isNumber || $0 == "." }) {
-            return Money(number: v, display: Format.money(v, symbol: sym))
+            let n = String(s[r].drop { !$0.isNumber })
+            return Money(number: v, display: Format.money(v, symbol: isLakhGrouped(n) ? "₹" : sym))
         }
         guard let m = matches.last else {
             guard let sym = defaultSymbol, let b = bareRegex.matches(in: s, range: NSRange(location: 0, length: ns.length)).last else { return nil }
-            let num = ns.substring(with: b.range(at: 1)).replacingOccurrences(of: ",", with: "")
-            guard let v = Double(num) else { return nil }
-            return Money(number: v, display: Format.money(v, symbol: sym))
+            let raw = ns.substring(with: b.range(at: 1))
+            guard let v = Double(raw.replacingOccurrences(of: ",", with: "")) else { return nil }
+            return Money(number: v, display: Format.money(v, symbol: isLakhGrouped(raw) ? "₹" : sym))
         }
         var sym: String, num: String
         if m.range(at: 1).location != NSNotFound {
@@ -70,7 +163,9 @@ public enum Parse {
             num = ns.substring(with: m.range(at: 3)); sym = ns.substring(with: m.range(at: 4))
         }
         let key = sym.lowercased().replacingOccurrences(of: "us$", with: "$")
-        let symbol = symbols[key] ?? (sym.hasSuffix("$") ? sym : sym)
+        var symbol = symbols[key] ?? (sym.hasSuffix("$") ? sym : sym)
+        // "$1,36,243.65" / "€ 1,07,597.05": the grouping says rupees whatever OCR made of the sign.
+        if isLakhGrouped(num) { symbol = "₹" }
         let clean = num.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: " ", with: "")
         guard let value = Double(clean) else { return nil }
         return Money(number: value, display: Format.money(value, symbol: symbol))
@@ -105,7 +200,21 @@ public enum Parse {
             if hasYearOrMonth { out.append((d, text)) }
         }
         if out.isEmpty { out = writtenDates(in: s) }
+        if out.isEmpty { out = dayFirstDates(in: s) }
         return out
+    }
+
+    static let slashDate = try! NSRegularExpression(pattern: #"(?<![\d/.-])(\d{1,2})[/.-](\d{1,2})[/.-]((?:19|20)\d{2})(?![\d/.-])"#)
+
+    /// "25/02/2026": the data detector reads slashes month first and drops a day over 12.
+    static func dayFirstDates(in s: String) -> [(Date, String)] {
+        let ns = s as NSString
+        return slashDate.matches(in: s, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+            guard let d = Int(ns.substring(with: m.range(at: 1))), let mo = Int(ns.substring(with: m.range(at: 2))), let y = Int(ns.substring(with: m.range(at: 3))),
+                  (13...31).contains(d), (1...12).contains(mo),
+                  let date = Calendar(identifier: .gregorian).date(from: DateComponents(year: y, month: mo, day: d)) else { return nil }
+            return (date, ns.substring(with: m.range))
+        }
     }
 
     static let monthNumbers: [String: Int] = {

@@ -14,7 +14,7 @@ public enum Analyzer {
 
     static let englishSignals: [Signal] = [
         Signal(kind: .invoice, phrases: ["invoice no", "invoice number", "invoice #", "invoice date", "bill to", "billed to", "amount due", "tax invoice", "due date", "invoice"], weight: 1),
-        Signal(kind: .receipt, phrases: ["receipt", "thank you for your purchase", "thank you for shopping", "cash", "change due", "subtotal", "sub total", "payment method", "order total", "you paid", "visa ****", "transaction id", "your order", "visit again", "cgst", "sgst", "qty"], weight: 0.8),
+        Signal(kind: .receipt, phrases: ["receipt", "thank you for your purchase", "thank you for shopping", "cash", "change due", "subtotal", "sub total", "payment method", "order total", "you paid", "visa ****", "transaction id", "your order", "visit again", "cgst", "sgst", "qty"] + paymentPhrases, weight: 0.8),
         Signal(kind: .bill, phrases: ["billing period", "bill date", "bill no", "consumer no", "electricity", "water bill", "gas bill", "broadband", "mobile bill", "previous balance", "units consumed", "bill amount", "total amount payable", "pay before"], weight: 1),
         Signal(kind: .statement, phrases: ["account statement", "bank statement", "statement period", "opening balance", "closing balance", "available balance", "credit card statement", "minimum amount due"], weight: 1.2),
         Signal(kind: .payslip, phrases: ["payslip", "pay slip", "salary slip", "net pay", "gross pay", "earnings", "deductions", "basic salary", "pay period", "employee id", "net salary"], weight: 1.2),
@@ -28,6 +28,10 @@ public enum Analyzer {
         Signal(kind: .letter, phrases: ["dear ", "sincerely", "yours faithfully", "kind regards", "best regards", "to whom it may concern", "we are delighted", "we are pleased"], weight: 0.8),
         Signal(kind: .report, phrases: ["abstract", "introduction", "conclusion", "executive summary", "table of contents", "references", "methodology"], weight: 0.6),
     ]
+
+    /// Payment-app screens (UPI, GPay, PhonePe, Paytm, bank apps, Venmo, PayPal, Revolut): their status lines and IDs.
+    static let paymentPhrases = ["payment successful", "paid successfully", "payment complete", "transaction successful", "payment sent", "money sent",
+                                 "paid to", "upi transaction id", "upi ref", "utr", "भुगतान सफल", "को भुगतान"]
 
     static let titleWords: [DocKind: [String]] = englishTitleWords.merging(Lexicon.titleWords) { $0 + $1 }
 
@@ -410,8 +414,59 @@ public enum Analyzer {
                 hits.append(WhoHit(text: String(domain).capitalizedFirst, raw: line.text, line: line, score: 2, why: "email"))
             }
         }
+        if kind == .receipt, let p = payee(in: lines) { hits.append(p) }
         var seen = Set<String>()
         return hits.sorted { $0.score > $1.score }.filter { seen.insert($0.text.lowercased()).inserted }
+    }
+
+    // MARK: Payments
+
+    static let payeePrefixes = ["money received from", "payment received from", "received from", "money sent to", "payment to", "paid to", "sent to",
+                                "transferred to", "transfer to", "paying"]
+    /// Status words that make a bare "To X" the other party of a payment. A bare "From X" there is usually the owner's own account.
+    static let paymentStatus = ["payment successful", "paid successfully", "payment complete", "transaction successful", "payment sent", "money sent",
+                                "sent successfully", "received successfully", "you paid", "you sent", "you received", "upi", "transaction id", "utr", "भुगतान सफल"]
+    static let hindiPayee = [try! NSRegularExpression(pattern: #"^(.+?)\s+को\s+(?:(?:₹|Rs\.?)?\s?[\d,.]+\s+)?(?:का\s+)?(?:भुगतान|भेजे|भेजा)"#),
+                             try! NSRegularExpression(pattern: #"^(.+?)\s+से\s+(?:(?:₹|Rs\.?)?\s?[\d,.]+\s+)?(?:प्राप्त|मिले)"#)]
+
+    /// The other party on a payment screen: "Paid to Daily Basket", "To Daily Basket" under "Payment successful",
+    /// "Received from …", "Daily Basket को भुगतान किया". Never the Mac's owner.
+    static func payee(in lines: [TextLine]) -> WhoHit? {
+        let top = Array(lines.prefix(20))
+        let lowAll = top.map { $0.text.lowercased() }.joined(separator: "\n")
+        let context = paymentStatus.contains { lowAll.contains($0) }
+        let prefixes = payeePrefixes + (context ? ["to"] : [])
+        for (i, line) in top.enumerated() {
+            let text = line.text.trimmingCharacters(in: .whitespaces)
+            let low = text.lowercased()
+            var name: String?
+            for p in prefixes {
+                if low == p || low == p + ":" {
+                    // The label on its own line, the name under it.
+                    if i + 1 < top.count { name = top[i + 1].text }
+                } else if low.hasPrefix(p + " ") || low.hasPrefix(p + ":") {
+                    name = String(text.dropFirst(p.count))
+                }
+                if name != nil { break }
+            }
+            if name == nil {
+                let ns = text as NSString
+                for r in hindiPayee {
+                    if let m = r.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) { name = ns.substring(with: m.range(at: 1)); break }
+                }
+            }
+            guard var n = name else { continue }
+            // "Daily Basket   ₹500", "daily.basket@okaxis", "Aarav Mehta (UPI)": keep the name.
+            n = fragments(n).first ?? n
+            n = n.replacingOccurrences(of: #"\s*\(.*\)\s*$"#, with: "", options: .regularExpression)
+            n = n.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: ":-–—•·|")))
+            guard n.count >= 3, n.count <= 48, !n.contains("@"), n.rangeOfCharacter(from: .letters) != nil,
+                  Double(n.filter(\.isNumber).count) / Double(n.count) <= 0.2, Parse.amount(in: n) == nil, !isOwner(n) else { continue }
+            let l = n.lowercased()
+            if notWho.contains(where: { l == $0 || l.hasPrefix($0 + " ") }) || ["you", "me", "self", "your account", "bank account"].contains(l) { continue }
+            return WhoHit(text: Format.cleanName(n), raw: line.text, line: line, score: 9, why: "payee")
+        }
+        return nil
     }
 
     static let embeddedOrgRegex = try! NSRegularExpression(pattern: #"((?:[A-Z][A-Za-z&'.-]+\s){1,4}(?:Inc|LLC|LLP|Ltd|Limited|GmbH|Pvt\.? Ltd|Corp|PLC)\b\.?)"#)
@@ -440,6 +495,7 @@ public enum Analyzer {
         case "ner": "\u{201C}\(w.text)\u{201D} is an organisation named at the top."
         case "heading": "\u{201C}\(w.text)\u{201D} is the biggest name at the top of the page."
         case "email": "The sender's email address is at \(w.text)."
+        case "payee": "It's a payment to or from \u{201C}\(w.text)\u{201D}."
         default: "\u{201C}\(w.text)\u{201D} is printed at the top of the page."
         }
     }
