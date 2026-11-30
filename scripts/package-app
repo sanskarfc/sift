@@ -4,7 +4,7 @@ set -euo pipefail
 # Fail loudly: a failed build must never produce a stale app.
 cd "$(dirname "$0")/.."
 
-VERSION="${SIFT_VERSION:-0.1.0}"
+VERSION="${SIFT_VERSION:-$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/SiftCore/AgentAPI.swift)}"
 APP="dist/Sift.app"
 
 # Two build paths. xcodebuild (project.yml) makes the app extensions and App Intents metadata; the SwiftPM path
