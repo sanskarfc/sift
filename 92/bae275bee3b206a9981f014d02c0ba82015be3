@@ -1,0 +1,27 @@
+Sources/SiftCore/Analyzer.swift
+  s_ddb45590150710::t_3e8b717b87ce06 77-79,100-102,109-110,147-148,155-172,179-183,189-200,202-203,215,231-233,337,376-386,550-553,557-562,589-590
+Sources/SiftCore/Extraction.swift
+  s_ddb45590150710::t_0c528750f1adcc 213
+Sources/SiftCore/Models.swift
+  s_ddb45590150710::t_c1ab5c2bd1c8d2 9,32,77-79
+Sources/SiftCore/Namer.swift
+  s_ddb45590150710::t_a1a97288edd83b 30-42,116,141,159-162,164-173,176-178
+Tests/SiftCoreTests/SiftCoreTests.swift
+  s_ddb45590150710::t_becc5c98cc90b0 36-42,72-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "92bae275bee3b206a9981f014d02c0ba82015be3",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
