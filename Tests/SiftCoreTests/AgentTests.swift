@@ -70,3 +70,35 @@ final class AgentTests: XCTestCase {
         XCTAssertNil(note)
     }
 }
+
+final class AutoSortUndoTests: XCTestCase {
+    func testUndoneFilesAreNotAutoSortedAgain() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sift-au-\(UUID().uuidString)")
+        let data = dir.appendingPathComponent(".data")
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        setenv("SIFT_DATA_DIR", data.path, 1); defer { unsetenv("SIFT_DATA_DIR") }
+        _ = try Samples.make(in: dir)
+        var s = Settings(); s.addFinderTags = false
+        let invoice = dir.appendingPathComponent("invoice.pdf")
+        let first = await AutoSorter.handle([invoice], settings: s)
+        let b = try XCTUnwrap(first.batch)
+        _ = await Library.shared.undo(batch: b.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: invoice.path))
+        let again = await AutoSorter.handle([invoice], settings: s)
+        XCTAssertNil(again.batch, "a file the user put back must stay put")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: invoice.path))
+    }
+
+    func testApplyChangeAcceptsSymlinkedPaths() async throws {
+        let dir = URL(fileURLWithPath: "/tmp/sift-sym-\(UUID().uuidString)")
+        let data = dir.appendingPathComponent(".data")
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        setenv("SIFT_DATA_DIR", data.path, 1); defer { unsetenv("SIFT_DATA_DIR") }
+        _ = try Samples.make(in: dir)
+        let plan = try await AgentAPI.scan([dir.path], settings: Settings())
+        let edited = try AgentAPI.plan(id: plan.id, changes: [["path": "/private" + dir.appendingPathComponent("invoice.pdf").path, "include": false]])
+        XCTAssertEqual(edited.items.first { $0.path.hasSuffix("invoice.pdf") }?.include, false)
+    }
+}

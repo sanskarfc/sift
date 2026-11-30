@@ -44,6 +44,10 @@ public struct AutoSortResult: Sendable {
 public enum AutoSorter {
     /// Read new arrivals; file the sure ones, hold the rest in the Inbox. One batch per burst.
     public static func handle(_ urls: [URL], settings: Settings, refiner: NameRefiner? = nil, origin: Batch.Origin = .auto) async -> AutoSortResult {
+        // Files the user put back with Undo stay where they put them.
+        let restored = await Library.shared.restoredPaths()
+        let urls = urls.filter { !restored.contains($0.standardizedFileURL.path) }
+        guard !urls.isEmpty else { return AutoSortResult(batch: nil, held: [], leftAlone: []) }
         let proposals = await Scanner.scan(files: urls, settings: settings, refiner: refiner)
         var sure: [Proposal] = [], held: [Proposal] = [], alone: [Proposal] = []
         for var p in proposals {

@@ -191,8 +191,10 @@ public enum AgentAPI {
         plan.id = id
         for c in changes {
             guard let path = c["path"] as? String else { throw AgentError("bad_change", "Each change needs a path.") }
-            let full = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL.path
-            guard let i = plan.items.firstIndex(where: { $0.path == full || ($0.path as NSString).lastPathComponent == path }) else {
+            let full = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).resolvingSymlinksInPath().path
+            guard let i = plan.items.firstIndex(where: {
+                URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == full || ($0.path as NSString).lastPathComponent == path
+            }) else {
                 throw AgentError("not_in_plan", "\(path) is not in plan \(id).")
             }
             if let n = c["new_name"] as? String { plan.items[i].new_name = n }

@@ -13,6 +13,8 @@ public struct Move: Codable, Hashable, Identifiable, Sendable {
     /// Set when the last restore hit a problem ("Missing", "In Trash").
     public var problem: String?
     public var toTrash = false
+    /// When this move was put back; restored files are never auto-sorted again.
+    public var undoneAt: Date?
 }
 
 public struct Batch: Codable, Hashable, Identifiable, Sendable {
@@ -172,6 +174,13 @@ public actor Library {
         return errors
     }
 
+    /// Paths the user put back. Auto-sort leaves these alone so Undo isn't immediately undone.
+    public func restoredPaths() -> Set<String> {
+        var out = Set<String>()
+        for b in batches { for m in b.moves where m.undone { out.insert(m.from.standardizedFileURL.path) } }
+        return out
+    }
+
     public func lastBatch() -> Batch? { batches.last { !$0.isUndone } }
     public func lastUndone() -> Batch? { batches.last { $0.isUndone } }
 
@@ -211,6 +220,7 @@ public actor Library {
             try fm.moveItem(at: current, to: back)
             if !m.toTrash { Tags.remove(m.category.components(separatedBy: "/").last!, from: back) }
             m.undone = true
+            m.undoneAt = Date()
             m.problem = back == m.from ? nil : "Restored as \(back.lastPathComponent)"
             // Leave no empty folders Sift created behind.
             var dir = current.deletingLastPathComponent()
