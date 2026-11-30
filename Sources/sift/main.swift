@@ -60,7 +60,7 @@ let settings = Settings.load()
 var steps: [NameRefiner] = []
 if let m = modelURL, let u = URL(string: m) { steps.append(LocalModelRefiner(endpoint: u)) }
 if useKev { steps.append(KevRefiner(endpoint: URL(string: settings.kevEndpoint) ?? URL(string: "http://127.0.0.1:8009")!)) }
-let refiner: NameRefiner? = cmd == "mcp" ? nil : (steps.isEmpty ? await Engines.refiner(settings: settings) : (steps.count == 1 ? steps[0] : ChainRefiner(steps: steps)))
+let refiner: NameRefiner? = ["mcp", "bench"].contains(cmd) ? nil : (steps.isEmpty ? await Engines.refiner(settings: settings) : (steps.count == 1 ? steps[0] : ChainRefiner(steps: steps)))
 
 let isTTY = isatty(STDOUT_FILENO) != 0 && !json
 func dim(_ s: String) -> String { isTTY ? "\u{1B}[2m\(s)\u{1B}[0m" : s }
@@ -271,6 +271,29 @@ do {
 
     case "mcp":
         await MCPServer().runStdio()
+
+    case "bench":
+        // Developer benchmark on a synthetic corpus (scripts/bench). Needs SIFT_DATA_DIR.
+        need(1, "a scratch folder")
+        var o = Bench.Options(dir: URL(fileURLWithPath: (rest[0] as NSString).expandingTildeInPath))
+        if let n = option("--files").flatMap(Int.init) { o.files = n }
+        if let l = option("--label") { o.label = l }
+        if let probe = option("--ocr-probe") {
+            let urls = Scanner.candidates(in: URL(fileURLWithPath: probe), settings: Settings()).filter { ["jpg", "jpeg", "png", "heic"].contains($0.pathExtension.lowercased()) }
+            print(Bench.ocrProbe(urls)); exit(0)
+        }
+        if let w = option("--extract-width").flatMap(Int.init) {
+            let corpus = o.dir.appendingPathComponent("corpus-\(o.files)")
+            var urls = Scanner.candidates(in: corpus, settings: Settings())
+            if let only = option("--ext") { urls = urls.filter { only.split(separator: ",").contains(Substring($0.pathExtension.lowercased())) } }
+            print("extract width \(w): \(urls.count) files", String(format: "%.0f ms", await Bench.extractOnly(urls, width: w)), "peak", Bench.peakMemoryMB(), "MB")
+            exit(0)
+        }
+        let r = try await Bench.run(o) { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
+        let out = o.dir.appendingPathComponent("bench-\(o.label).json")
+        try JSONSerialization.data(withJSONObject: r.json, options: [.prettyPrinted, .sortedKeys]).write(to: out)
+        if json { print(String(decoding: try JSONSerialization.data(withJSONObject: r.json, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self)) }
+        else { print(r.markdown) }
 
     case "commands":
         // Every registered command (core ones above plus the workstream registry).

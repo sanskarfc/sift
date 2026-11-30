@@ -37,13 +37,30 @@ extension Duplicates {
         let rest = urls.filter { !used.contains($0) }
         // Similar images: Vision feature prints.
         let images = rest.filter { ["jpg", "jpeg", "png", "heic", "tiff", "webp"].contains($0.pathExtension.lowercased()) }
-        let prints = images.compactMap { u in featurePrint(u).map { (u, $0) } }
+        // Feature prints in parallel (Vision saturates at a few requests), cached per file version.
+        let prints = zip(images, parallelMap(images, featurePrint)).compactMap { u, p in p.map { (u, $0) } }
         var taken = Set<URL>()
-        var ocrCache: [URL: Set<String>] = [:]
-        func words(_ u: URL) -> Set<String> {
-            if let w = ocrCache[u] { return w }
-            let w = imageWords(u); ocrCache[u] = w; return w
+        var shapes: [URL: CGSize?] = [:]
+        func shape(_ u: URL) -> CGSize? {
+            if let s = shapes[u] { return s }
+            let s = pixelSize(u); shapes[u] = s; return s
         }
+        func sameShape(_ a: URL, _ b: URL) -> Bool {
+            guard let sa = shape(a), let sb = shape(b), sa.height > 0, sb.height > 0 else { return false }
+            return abs(sa.width / sa.height - sb.width / sb.height) < 0.02
+        }
+        // Photos that may need their words compared (grey-zone pairs): read them in parallel up front.
+        var greyZone = Set<URL>()
+        for (i, (a, pa)) in prints.enumerated() {
+            for (b, pb) in prints[(i + 1)...] {
+                var d: Float = 0
+                guard (try? pa.computeDistance(&d, to: pb)) != nil, d >= 0.35, d < 0.75, sameShape(a, b) else { continue }
+                greyZone.insert(a); greyZone.insert(b)
+            }
+        }
+        let read = Array(greyZone)
+        let ocrCache = Dictionary(uniqueKeysWithValues: zip(read, parallelMap(read, imageWords)))
+        func words(_ u: URL) -> Set<String> { ocrCache[u] ?? imageWords(u) }
         for (i, (a, pa)) in prints.enumerated() where !taken.contains(a) {
             var g = [a]
             for (b, pb) in prints[(i + 1)...] where !taken.contains(b) {
@@ -62,7 +79,7 @@ extension Duplicates {
         }
         // Similar documents: same extracted text.
         let docs = rest.filter { $0.pathExtension.lowercased() == "pdf" }
-        let shingles = docs.compactMap { u in pdfShingles(u).map { (u, $0) } }.filter { $0.1.count > 8 }
+        let shingles = zip(docs, parallelMap(docs, pdfShingles)).compactMap { u, s in s.map { (u, $0) } }.filter { $0.1.count > 8 }
         var takenDocs = Set<URL>()
         for (i, (a, sa)) in shingles.enumerated() where !takenDocs.contains(a) {
             var g = [a]
@@ -100,9 +117,37 @@ extension Duplicates {
     }
 
     static func featurePrint(_ u: URL) -> VNFeaturePrintObservation? {
-        let req = VNGenerateImageFeaturePrintRequest()
-        try? VNImageRequestHandler(url: u, options: [:]).perform([req])
-        return req.results?.first
+        let key = FileKey(u)
+        if let key, let hit = prints.get(u.path, key) { return hit }
+        let fp: VNFeaturePrintObservation? = autoreleasepool {
+            let req = VNGenerateImageFeaturePrintRequest()
+            try? VNImageRequestHandler(url: u, options: [:]).perform([req])
+            return req.results?.first
+        }
+        if let key, let fp { prints.set(u.path, key, fp) }
+        return fp
+    }
+
+    /// Feature prints, OCR words and pixel sizes by file version: Cleanup and Duplicates look at the same photos
+    /// again and again in one app session; unchanged files are not decoded twice.
+    static let prints = FileMemo<VNFeaturePrintObservation>()
+    static let words = FileMemo<Set<String>>()
+
+    /// `f` over `items` on up to `width` threads, results in order.
+    static func parallelMap<T, R>(_ items: [T], width: Int = 4, _ f: (T) -> R) -> [R] {
+        guard items.count > 1 else { return items.map(f) }
+        var out = [R?](repeating: nil, count: items.count)
+        let lock = NSLock()
+        let chunks = min(width, items.count)
+        DispatchQueue.concurrentPerform(iterations: chunks) { c in
+            var i = c
+            while i < items.count {
+                let r = f(items[i])
+                lock.lock(); out[i] = r; lock.unlock()
+                i += chunks
+            }
+        }
+        return out.map { $0! }
     }
 
     static func sameShape(_ a: URL, _ b: URL) -> Bool {
@@ -111,10 +156,18 @@ extension Duplicates {
     }
 
     static func imageWords(_ u: URL) -> Set<String> {
-        guard let src = CGImageSourceCreateWithURL(u as CFURL, nil),
-              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 1600, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return [] }
-        let text = Extractor.ocr(cg, page: 0).map(\.text).joined(separator: " ").lowercased()
-        return Set(text.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 })
+        let key = FileKey(u)
+        if let key, let hit = words.get(u.path, key) { return hit }
+        let w = autoreleasepool { () -> Set<String> in
+            guard let src = CGImageSourceCreateWithURL(u as CFURL, nil),
+                  let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 1600, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return [] }
+            // No text seen by the cheap detectors: accurate OCR would at most read a stray fragment (< 5 words).
+            guard Extractor.mayHaveText(cg) else { return [] }
+            let text = Extractor.ocr(cg, page: 0).map(\.text).joined(separator: " ").lowercased()
+            return Set(text.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 })
+        }
+        if let key { words.set(u.path, key, w) }
+        return w
     }
 
     static func pdfShingles(_ u: URL) -> Set<String>? {
@@ -150,4 +203,24 @@ extension Duplicates {
 
 extension Array where Element: Comparable {
     static func < (a: [Element], b: [Element]) -> Bool { a.lexicographicallyPrecedes(b) }
+}
+
+/// A small thread-safe memo keyed by path and `FileKey`, bounded so a long session can't grow it without limit.
+final class FileMemo<V>: @unchecked Sendable {
+    private var items: [String: (FileKey, V)] = [:]
+    private let lock = NSLock()
+    private let limit: Int
+    init(limit: Int = 20_000) { self.limit = limit }
+
+    func get(_ path: String, _ key: FileKey) -> V? {
+        lock.lock(); defer { lock.unlock() }
+        guard let (k, v) = items[path], k == key else { return nil }
+        return v
+    }
+
+    func set(_ path: String, _ key: FileKey, _ v: V) {
+        lock.lock(); defer { lock.unlock() }
+        if items.count >= limit { items.removeAll(keepingCapacity: true) }
+        items[path] = (key, v)
+    }
 }

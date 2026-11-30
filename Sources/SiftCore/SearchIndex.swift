@@ -77,6 +77,15 @@ public actor SearchIndex {
         if let db { Self.migrateJSON(into: db, directory: directory) }
     }
 
+    /// The path a file is stored under. `standardizedFileURL` drops a leading /private only while the file
+    /// exists, so the same file got two spellings (/private/var/… once it was moved away, /var/… before) and
+    /// undo could not find the row it had to move back. Stripping the firmlinked prefixes doesn't depend on the disk.
+    static func storedPath(_ url: URL) -> String {
+        let p = url.standardizedFileURL.path
+        for prefix in ["/private/var/", "/private/tmp/", "/private/etc/"] where p.hasPrefix(prefix) { return String(p.dropFirst(8)) }
+        return p
+    }
+
     // MARK: Schema
 
     static let schemaVersion: Int64 = 1
@@ -111,6 +120,12 @@ public actor SearchIndex {
                 PRAGMA user_version = \(schemaVersion);
                 """)
             }
+            // Extraction cache (not part of the versioned schema: safe to drop at any time).
+            try db.exec("""
+            CREATE TABLE IF NOT EXISTS extractions(path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime REAL NOT NULL, ctime REAL NOT NULL,
+              inode INTEGER NOT NULL, version TEXT NOT NULL, data BLOB NOT NULL);
+            CREATE INDEX IF NOT EXISTS files_original ON files(original_name);
+            """)
         } catch { return nil }
         for suffix in ["-wal", "-shm"] { chmod(path + suffix, 0o600) }
         return db
@@ -141,7 +156,7 @@ public actor SearchIndex {
 
     // MARK: Writing
 
-    struct Row {
+    struct Row: Sendable {
         var path: String
         var originalName: String
         var analysis: Analysis
@@ -158,11 +173,14 @@ public actor SearchIndex {
     static let encoder: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .deferredToDate; return e }()
 
     /// Insert or replace one file. `passages` nil keeps the stored passages (only the header is rewritten).
+    /// `encoded` carries the analysis and passage-line JSON when it was prepared off the actor.
+    /// Passage vectors are not computed: nothing reads them (a reader can embed passages on demand).
     @discardableResult
-    static func write(_ db: SQLiteDB, _ r: Row, passages: [Passage]?, header: String, chunkVectors: Bool) throws -> Int64 {
+    static func write(_ db: SQLiteDB, _ r: Row, passages: [Passage]?, header: String, chunkVectors: Bool = false,
+                      encoded: Encoded? = nil) throws -> Int64 {
         let a = r.analysis
         let folder = (r.path as NSString).deletingLastPathComponent
-        let analysisJSON = try encoder.encode(a)
+        let analysisJSON = try encoded?.analysis ?? encoder.encode(a)
         var id: Int64?
         try db.each("SELECT id FROM files WHERE path = ?", [.text(r.path)]) { id = $0.int(0) }
         let values: [SQLiteDB.Value] = [
@@ -186,11 +204,11 @@ public actor SearchIndex {
         let fileID = id!
         if let passages {
             try db.run("DELETE FROM chunks WHERE file_id = ?", [.int(fileID)])
+            let lines = encoded?.lines ?? passages.map { try? JSONEncoder().encode($0.lines) }
             for (i, p) in passages.enumerated() {
-                let v = chunkVectors && i < 24 ? VectorCodec.encode(Embedder.vector(p.text)) : nil
                 try db.run("INSERT INTO chunks(file_id, ord, page, t0, t1, text, lines, vector) VALUES (?,?,?,?,?,?,?,?)",
                            [.int(fileID), .int(Int64(i + 1)), .int(Int64(p.page)), .real(p.t0), .real(p.t1), .text(p.text),
-                            .data(try? JSONEncoder().encode(p.lines)), .data(v)])
+                            .data(i < lines.count ? lines[i] : nil), .null])
             }
         }
         try db.run("DELETE FROM chunks WHERE file_id = ? AND ord = 0", [.int(fileID)])
@@ -198,9 +216,15 @@ public actor SearchIndex {
         return fileID
     }
 
-    private func store(_ r: Row, passages: [Passage]?, header: String, chunkVectors: Bool = true) {
+    /// JSON made before entering the actor.
+    struct Encoded: Sendable {
+        var analysis: Data
+        var lines: [Data?]
+    }
+
+    private func store(_ r: Row, passages: [Passage]?, header: String, encoded: Encoded? = nil) {
         guard let db, !isExcluded(r.path) else { return }
-        if let id = try? db.transaction({ try Self.write(db, r, passages: passages, header: header, chunkVectors: chunkVectors) }) {
+        if let id = try? db.transaction({ try Self.write(db, r, passages: passages, header: header, encoded: encoded) }) {
             cache.set(id, Embedder.normalized(r.vector))
             cacheVersion = (try? db.scalar("PRAGMA data_version")) ?? cacheVersion
         }
@@ -230,32 +254,147 @@ public actor SearchIndex {
 
     /// Called for every file Sift reads (scans, auto-sort, Finder service, agent, crawl), sorted or not.
     /// Stores the full text (up to 200k characters) as passages; skipped for excluded folders.
-    public func observe(_ x: Extraction, _ a: Analysis, at url: URL) {
-        let path = url.standardizedFileURL.path
-        guard db != nil, !isExcluded(path) else { return }
-        let lines = Chunker.fullLines(x)
+    /// The heavy part (full text, feature print, embedding, JSON) runs off the actor on `Work.prepare`, so
+    /// concurrent scans only queue for the SQLite write.
+    public nonisolated func observe(_ x: Extraction, _ a: Analysis, at url: URL) async {
+        await observe(x, a, at: url, key: nil, cached: false)
+    }
+
+    /// `key` set: also keep the extraction in the cache. `cached`: `x` came from the cache under `key`, so when the
+    /// stored row has the same file and the same analysis there is nothing to rewrite.
+    nonisolated func observe(_ x: Extraction, _ a: Analysis, at url: URL, key: FileKey?, cached: Bool) async {
+        let path = Self.storedPath(url)
+        guard await accepts(path) else { return }
+        if cached, let key, await Perf.measure("index.check", { await unchanged(path, key: key, analysis: a, labels: x.imageLabels) }) { return }
+        var p = await Work.run(on: Work.prepare) { Self.prepare(x, a, url: url, path: path) }
+        if let key, !cached { p.cache = StoredExtraction.encode(x).map { (key, $0) } }
+        await Perf.measure("index.store") { await commit(p) }
+    }
+
+    /// Read the cached extraction of a file whose bytes have not changed since it was cached.
+    public nonisolated func extract(_ url: URL) async -> (x: Extraction, key: FileKey?, cached: Bool) {
+        let key = FileKey(url)
+        if let key, let d = await cachedExtraction(Self.storedPath(url), key: key),
+           let x = await Work.run(on: Work.prepare, { StoredExtraction.decode(d, url: url) }) {
+            return (x, key, true)
+        }
+        return (await Extractor.extract(url), key, false)
+    }
+
+    private func cachedExtraction(_ path: String, key: FileKey) -> Data? {
+        guard let db, !isExcluded(path) else { return nil }
+        var out: Data?
+        try? db.each("SELECT data FROM extractions WHERE path = ? AND size = ? AND mtime = ? AND ctime = ? AND inode = ? AND version = ?",
+                     [.text(path), .int(key.size), .double(key.mtime), .double(key.ctime), .int(Int64(bitPattern: key.inode)), .text(StoredExtraction.version)]) {
+            out = $0.blob(0)
+        }
+        return out
+    }
+
+    /// True when the stored row is this file as it is now, with this analysis.
+    private func unchanged(_ path: String, key: FileKey, analysis: Analysis, labels: [String]) -> Bool {
+        var same = false
+        try? db?.each("SELECT size, mtime, analysis, labels FROM files WHERE path = ?", [.text(path)]) { r in
+            guard r.int(0) == key.size, abs(r.double(1) - key.mtime) < 1, let blob = r.blob(2),
+                  var stored = try? JSONDecoder().decode(Analysis.self, from: blob) else { return }
+            // `prepare` fills empty scene labels from the extraction's; compare like with like.
+            let all = Array(Set(labels + analysis.sceneLabels)).sorted()
+            var a = analysis
+            if a.sceneLabels.isEmpty { a.sceneLabels = all }
+            if stored.sceneLabels.isEmpty { stored.sceneLabels = all }
+            same = stored == a && r.text(3) == all.joined(separator: "\n")
+        }
+        return same
+    }
+
+    /// What `observe` writes, made without touching the database.
+    struct Prepared: Sendable {
+        var row: Row
+        var passages: [Passage]
+        var header: String
+        var encoded: Encoded?
+        var cache: (FileKey, Data)?
+    }
+
+    private func accepts(_ path: String) -> Bool { db != nil && !isExcluded(path) }
+
+    static func prepare(_ x: Extraction, _ a: Analysis, url: URL, path: String) -> Prepared {
+        let lines = Perf.measure("index.fullText") { Chunker.fullLines(x) }
         let text = lines.map(\.text).joined(separator: "\n")
         let labels = Array(Set(x.imageLabels + a.sceneLabels)).sorted()
         var a = a
         if a.sceneLabels.isEmpty { a.sceneLabels = labels }
         let name = url.deletingPathExtension().lastPathComponent
-        let st = Self.stat(url)
-        var existingState = IndexState.seen
-        var added = Date()
-        try? db?.each("SELECT state, added FROM files WHERE path = ?", [.text(path)]) {
-            existingState = IndexState(rawValue: $0.text(0)) ?? .seen
-            added = Date(timeIntervalSinceReferenceDate: $0.double(1))
+        let st = stat(url)
+        let isImage = x.type?.conforms(to: .image) == true
+        let feature = isImage ? Perf.measure("index.featurePrint") { Visual.featurePrint(url) } : nil
+        let vector = Perf.measure("index.embed") { Embedder.vector(describe(a, name: name, text: text, isImage: isImage)) }
+        let row = Row(path: path, originalName: url.lastPathComponent, analysis: a, state: .seen, text: text, labels: labels,
+                      vector: vector, feature: feature, size: st.size, mtime: st.mtime)
+        let passages = Perf.measure("index.chunk") { Chunker.chunks(lines, path: path) }
+        let encoded = (try? encoder.encode(a)).map { Encoded(analysis: $0, lines: passages.map { try? JSONEncoder().encode($0.lines) }) }
+        return Prepared(row: row, passages: passages, header: Chunker.header(a, url: url, originalName: url.lastPathComponent, labels: labels), encoded: encoded)
+    }
+
+    private func commit(_ p: Prepared) {
+        guard db != nil, !isExcluded(p.row.path) else { return }
+        var row = p.row
+        try? db?.each("SELECT state, added FROM files WHERE path = ?", [.text(row.path)]) {
+            row.state = IndexState(rawValue: $0.text(0)) ?? .seen
+            row.added = Date(timeIntervalSinceReferenceDate: $0.double(1))
         }
-        let feature = x.type?.conforms(to: .image) == true ? Visual.featurePrint(url) : nil
-        let row = Row(path: path, originalName: url.lastPathComponent, analysis: a, state: existingState, text: text, labels: labels,
-                      vector: Embedder.vector(Self.describe(a, name: name, text: text, isImage: x.type?.conforms(to: .image) == true)), feature: feature, size: st.size, mtime: st.mtime, added: added)
-        store(row, passages: Chunker.chunks(lines, path: path), header: Chunker.header(a, url: url, originalName: url.lastPathComponent, labels: labels))
+        store(row, passages: p.passages, header: p.header, encoded: p.encoded)
+        if let (k, d) = p.cache {
+            try? db?.run("INSERT OR REPLACE INTO extractions(path, size, mtime, ctime, inode, version, data) VALUES (?,?,?,?,?,?,?)",
+                         [.text(row.path), .int(k.size), .double(k.mtime), .double(k.ctime), .int(Int64(bitPattern: k.inode)), .text(StoredExtraction.version), .blob(d)])
+        }
     }
 
     /// A file Sift filed. Keeps the full text read earlier when the scan observed it under its old name.
     public func record(_ a: Analysis, text: String, at url: URL, originalName: String) {
+        guard var p = plan(a, text: text, at: url, originalName: originalName) else { return }
+        p.row.vector = Embedder.vector(p.doc)
+        store(p.row, passages: p.passages, header: p.header)
+    }
+
+    /// Every file a batch filed (`record` for each move), with the embeddings made in parallel off the actor
+    /// and the rows written in one transaction.
+    public nonisolated func record(moves: [Move]) async {
+        let todo = moves.filter { !$0.toTrash }
+        guard !todo.isEmpty else { return }
+        let plans = await plan(todo)
+        let vectors = await withTaskGroup(of: (Int, [Float]?).self) { g in
+            for (i, p) in plans.enumerated() { g.addTask { (i, await Work.run(on: Work.prepare) { Embedder.vector(p.doc) }) } }
+            var out = [[Float]?](repeating: nil, count: plans.count)
+            for await (i, v) in g { out[i] = v }
+            return out
+        }
+        await finish(zip(plans, vectors).map { p, v in var p = p; p.row.vector = v; return p })
+    }
+
+    struct RecordPlan: Sendable {
+        var row: Row
+        var doc: String
+        var passages: [Passage]?
+        var header: String
+    }
+
+    private func plan(_ moves: [Move]) -> [RecordPlan] {
+        moves.compactMap { m in plan(m.analysis, text: m.analysis.excerpt, at: m.to, originalName: m.from.lastPathComponent) }
+    }
+
+    private func finish(_ plans: [RecordPlan]) {
         guard let db else { return }
-        let path = url.standardizedFileURL.path
+        try? db.transaction {
+            for p in plans where !isExcluded(p.row.path) { try Self.write(db, p.row, passages: p.passages, header: p.header) }
+        }
+        invalidate()
+    }
+
+    /// The row `record` writes, minus its embedding. Adopts the row a scan made at the file's old path.
+    private func plan(_ a: Analysis, text: String, at url: URL, originalName: String) -> RecordPlan? {
+        guard let db else { return nil }
+        let path = Self.storedPath(url)
         let st = Self.stat(url)
         var existing: (id: Int64, original: String)?
         try? db.each("SELECT id, original_name FROM files WHERE path = ?", [.text(path)]) { existing = ($0.int(0), $0.text(1)) }
@@ -273,17 +412,18 @@ public actor SearchIndex {
         if hasText, let e = existing { try? db.each("SELECT text FROM files WHERE id = ?", [.int(e.id)]) { stored = $0.text(0).isEmpty ? text : $0.text(0) } }
         let doc = Self.describe(a, name: url.deletingPathExtension().lastPathComponent, text: stored)
         let row = Row(path: path, originalName: originalName, analysis: a, state: .sorted, text: stored, labels: a.sceneLabels,
-                      vector: Embedder.vector(doc), feature: nil, size: st.size, mtime: st.mtime)
-        store(row, passages: hasText ? nil : Chunker.chunks(Chunker.textLines(text), path: path),
-              header: Chunker.header(a, url: url, originalName: originalName, labels: a.sceneLabels))
+                      vector: nil, feature: nil, size: st.size, mtime: st.mtime)
+        return RecordPlan(row: row, doc: doc, passages: hasText ? nil : Chunker.chunks(Chunker.textLines(text), path: path),
+                          header: Chunker.header(a, url: url, originalName: originalName, labels: a.sceneLabels))
     }
 
     public func moved(from: URL, to: URL) {
         guard let db else { return }
-        let old = from.standardizedFileURL.path, new = to.standardizedFileURL.path
+        let old = Self.storedPath(from), new = Self.storedPath(to)
         try? db.transaction {
             try db.run("DELETE FROM files WHERE path = ? AND path != ?", [.text(new), .text(old)])
             try db.run("UPDATE files SET path = ?, folder = ? WHERE path = ?", [.text(new), .text((new as NSString).deletingLastPathComponent), .text(old)])
+            try db.run("DELETE FROM extractions WHERE path = ? OR path = ?", [.text(old), .text(new)])
         }
         if let e = entry(for: to), let id = fileID(new) {
             try? db.run("UPDATE chunks SET text = ? WHERE file_id = ? AND ord = 0",
@@ -294,7 +434,7 @@ public actor SearchIndex {
 
     /// A whole folder moved (Tidy): every file indexed inside it follows.
     public func moved(folder from: URL, to: URL) {
-        let old = from.standardizedFileURL.path, new = to.standardizedFileURL.path
+        let old = Self.storedPath(from), new = Self.storedPath(to)
         let paths = (try? db?.rows("SELECT path FROM files WHERE path LIKE ? ESCAPE '\\'", [.text(Self.likePrefix(old))]) { $0.text(0) }) ?? []
         for p in paths { moved(from: URL(fileURLWithPath: p), to: URL(fileURLWithPath: new + p.dropFirst(old.count))) }
     }
@@ -320,7 +460,7 @@ public actor SearchIndex {
 
     public func entry(for url: URL) -> IndexedFile? {
         var f: IndexedFile?
-        try? db?.each("SELECT \(Self.fileColumns) FROM files WHERE path = ?", [.text(url.standardizedFileURL.path)]) { f = Self.indexedFile($0) }
+        try? db?.each("SELECT \(Self.fileColumns) FROM files WHERE path = ?", [.text(Self.storedPath(url))]) { f = Self.indexedFile($0) }
         return f
     }
 
@@ -357,7 +497,7 @@ public actor SearchIndex {
 
     /// Every stored passage of a file, in reading order (header excluded).
     public func passages(for url: URL) -> [Passage] {
-        let path = url.standardizedFileURL.path
+        let path = Self.storedPath(url)
         guard let id = fileID(path) else { return [] }
         return (try? db?.rows("SELECT page, t0, t1, text, lines FROM chunks WHERE file_id = ? AND page >= 0 ORDER BY ord", [.int(id)]) { r in
             Self.passage(r, path: path, offset: 0)
@@ -399,10 +539,11 @@ public actor SearchIndex {
     public func search(_ query: String, limit: Int = 40, scope: Scope) -> [SearchHit] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, db != nil else { return [] }
-        refreshCache()
+        Perf.measure("search.cache") { refreshCache() }
         let terms = Self.terms(q)
         // Keyword: share of query words found (synonyms and picture-label neighbours count a little less).
         var keyword: [Int64: Double] = [:]
+        Perf.measure("search.keyword") {
         for t in terms {
             var best: [Int64: Double] = [:]
             for id in fileIDs(matching: t) { best[id] = 1 }
@@ -411,8 +552,9 @@ public actor SearchIndex {
             }
             for (id, w) in best { keyword[id, default: 0] += w }
         }
+        }
         if !terms.isEmpty { for k in keyword.keys { keyword[k]! /= Double(terms.count) } }
-        let semantic = cache.similarities(to: Embedder.normalized(Embedder.vector(q)))
+        let semantic = Perf.measure("search.semantic") { cache.similarities(to: Embedder.normalized(Embedder.vector(q))) }
         var scored: [(id: Int64, score: Double, keyword: Double, semantic: Double)] = []
         for (row, id) in cache.ids.enumerated() where id >= 0 {
             let kw = keyword[id] ?? 0
@@ -425,14 +567,28 @@ public actor SearchIndex {
         scored.sort { $0.score > $1.score }
         var hits: [SearchHit] = []
         let fm = FileManager.default
-        for s in scored {
-            guard hits.count < limit else { break }
-            guard let f = entry(id: s.id), fm.fileExists(atPath: f.path) else { continue }
-            if scope == .sorted && !f.isSorted || scope == .notSorted && f.isSorted { continue }
-            let passage = bestPassage(fileID: s.id, terms: terms)
-            let snippet = Self.snippet(passage?.text ?? f.text, terms: terms)
-            hits.append(SearchHit(file: f, score: s.score, snippet: snippet.isEmpty ? Self.snippet(f.text, terms: terms) : snippet,
-                                  keywordScore: s.keyword, semanticScore: s.semantic, passage: passage))
+        Perf.measure("search.hits") {
+        // Rows and best passages for a page of candidates at a time: two queries per page instead of two per hit.
+        var start = 0
+        while hits.count < limit, start < scored.count {
+            let page = Array(scored[start..<min(start + max(limit, 16), scored.count)])
+            start += page.count
+            let files = entries(ids: page.map(\.id))
+            var kept: [(s: (id: Int64, score: Double, keyword: Double, semantic: Double), f: IndexedFile)] = []
+            for s in page {
+                guard hits.count + kept.count < limit else { break }
+                guard let f = files[s.id], fm.fileExists(atPath: f.path) else { continue }
+                if scope == .sorted && !f.isSorted || scope == .notSorted && f.isSorted { continue }
+                kept.append((s, f))
+            }
+            let passages = bestPassages(fileIDs: kept.map(\.s.id), terms: terms)
+            for (s, f) in kept {
+                let passage = passages[s.id]
+                let snippet = Self.snippet(passage?.text ?? f.text, terms: terms)
+                hits.append(SearchHit(file: f, score: s.score, snippet: snippet.isEmpty ? Self.snippet(f.text, terms: terms) : snippet,
+                                      keywordScore: s.keyword, semanticScore: s.semantic, passage: passage))
+            }
+        }
         }
         return hits
     }
@@ -464,15 +620,29 @@ public actor SearchIndex {
         return (try? db?.rows("SELECT DISTINCT c.file_id FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid WHERE chunks_fts MATCH ?", [.text(q)]) { $0.int(0) }) ?? []
     }
 
-    private func bestPassage(fileID: Int64, terms: [String]) -> Passage? {
+    private func entries(ids: [Int64]) -> [Int64: IndexedFile] {
+        guard let db, !ids.isEmpty else { return [:] }
+        var out: [Int64: IndexedFile] = [:]
+        try? db.each("SELECT \(Self.fileColumns) FROM files WHERE id IN (\(ids.map { _ in "?" }.joined(separator: ",")))", ids.map { .int($0) }) {
+            if let f = Self.indexedFile($0) { out[$0.int(0)] = f }
+        }
+        return out
+    }
+
+    /// `bestPassage` for several files in one full-text query.
+    private func bestPassages(fileIDs: [Int64], terms: [String]) -> [Int64: Passage] {
         let q = (terms + terms.flatMap { Self.synonyms[$0] ?? [] }).compactMap(Self.ftsTerm).joined(separator: " OR ")
-        guard !q.isEmpty, let db else { return nil }
-        var p: Passage?
+        guard !q.isEmpty, !fileIDs.isEmpty, let db else { return [:] }
+        var out: [Int64: Passage] = [:]
         try? db.each("""
-            SELECT c.page, c.t0, c.t1, c.text, c.lines, f.path FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid
-            JOIN files f ON f.id = c.file_id WHERE chunks_fts MATCH ? AND c.file_id = ? AND c.page >= 0 ORDER BY bm25(chunks_fts) LIMIT 1
-            """, [.text(q), .int(fileID)]) { p = Self.passage($0, path: $0.text(5), offset: 0) }
-        return p
+            SELECT c.page, c.t0, c.t1, c.text, c.lines, f.path, c.file_id FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid
+            JOIN files f ON f.id = c.file_id WHERE chunks_fts MATCH ? AND c.file_id IN (\(fileIDs.map { _ in "?" }.joined(separator: ","))) AND c.page >= 0
+            ORDER BY bm25(chunks_fts)
+            """, [.text(q)] + fileIDs.map { .int($0) }) { r in
+            let id = r.int(6)
+            if out[id] == nil { out[id] = Self.passage(r, path: r.text(5), offset: 0) }
+        }
+        return out
     }
 
     /// FTS5 query for one word or phrase: a quoted prefix match.
@@ -484,6 +654,22 @@ public actor SearchIndex {
 
     /// Other words that count for a query word: text synonyms (0.8) and picture labels (0.5–0.8).
     static func expansions(_ t: String) -> [(String, Double)] {
+        // Typing asks for the same words again and again; the word-embedding lookup is the slow part.
+        expansionLock.lock()
+        if let hit = expansionMemo[t] { expansionLock.unlock(); return hit }
+        expansionLock.unlock()
+        let out = computeExpansions(t)
+        expansionLock.lock()
+        if expansionMemo.count > 4096 { expansionMemo.removeAll() }
+        expansionMemo[t] = out
+        expansionLock.unlock()
+        return out
+    }
+
+    nonisolated(unsafe) private static var expansionMemo: [String: [(String, Double)]] = [:]
+    private static let expansionLock = NSLock()
+
+    static func computeExpansions(_ t: String) -> [(String, Double)] {
         var out: [String: Double] = [:]
         for s in synonyms[t] ?? [] { out[s] = 0.8 }
         for (l, w) in Visual.labels(for: t) where l != t { out[l] = max(out[l] ?? 0, w * 0.8) }
@@ -492,7 +678,7 @@ public actor SearchIndex {
 
     /// Images that look like this one (Vision feature prints), closest first.
     public func similar(to url: URL, limit: Int = 20) -> [SearchHit] {
-        let path = url.standardizedFileURL.path
+        let path = Self.storedPath(url)
         var target: Data?
         try? db?.each("SELECT feature FROM files WHERE path = ?", [.text(path)]) { target = $0.blob(0) }
         guard let probe = (target ?? Visual.featurePrint(url)).flatMap(Visual.unarchive) else { return [] }
@@ -527,34 +713,36 @@ public actor SearchIndex {
 
     /// Remove one file's rows, passages and vectors.
     public func forget(_ url: URL) {
-        try? db?.run("DELETE FROM files WHERE path = ?", [.text(url.standardizedFileURL.path)])
+        try? db?.run("DELETE FROM files WHERE path = ?", [.text(Self.storedPath(url))])
+        try? db?.run("DELETE FROM extractions WHERE path = ?", [.text(Self.storedPath(url))])
         invalidate()
     }
 
     /// Remove everything indexed inside a folder.
     public func forget(folder: URL) {
-        let p = folder.standardizedFileURL.path
+        let p = Self.storedPath(folder)
         try? db?.run("DELETE FROM files WHERE path LIKE ? ESCAPE '\\' OR folder = ?", [.text(Self.likePrefix(p)), .text(p)])
+        try? db?.run("DELETE FROM extractions WHERE path LIKE ? ESCAPE '\\'", [.text(Self.likePrefix(p))])
         invalidate()
     }
 
     /// Delete the whole index (and the 0.1 backup), leaving an empty one.
     public func erase() {
-        try? db?.exec("DELETE FROM chunks; DELETE FROM files; DELETE FROM chunks_fts; VACUUM")
+        try? db?.exec("DELETE FROM chunks; DELETE FROM files; DELETE FROM chunks_fts; DELETE FROM extractions; VACUUM")
         try? FileManager.default.removeItem(at: directory.appendingPathComponent("index.json.migrated"))
         invalidate()
     }
 
     /// Never index this folder again, and forget what was indexed there.
     public func exclude(folder: URL) {
-        let p = folder.standardizedFileURL.path
+        let p = Self.storedPath(folder)
         try? db?.run("INSERT OR IGNORE INTO excluded(folder) VALUES (?)", [.text(p)])
         excludedCache = nil
         forget(folder: folder)
     }
 
     public func include(folder: URL) {
-        try? db?.run("DELETE FROM excluded WHERE folder = ?", [.text(folder.standardizedFileURL.path)])
+        try? db?.run("DELETE FROM excluded WHERE folder = ?", [.text(Self.storedPath(folder))])
         excludedCache = nil
     }
 
@@ -566,7 +754,8 @@ public actor SearchIndex {
     }
 
     public func isExcluded(_ path: String) -> Bool {
-        exclusions().contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+        let path = path.hasPrefix("/private/") ? Self.storedPath(URL(fileURLWithPath: path)) : path
+        return exclusions().contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
     }
 
     static func likePrefix(_ p: String) -> String {
@@ -578,7 +767,7 @@ public actor SearchIndex {
     public func needsIndexing(_ url: URL) -> Bool {
         let st = Self.stat(url)
         var same = false
-        try? db?.each("SELECT size, mtime FROM files WHERE path = ?", [.text(url.standardizedFileURL.path)]) {
+        try? db?.each("SELECT size, mtime FROM files WHERE path = ?", [.text(Self.storedPath(url))]) {
             same = $0.int(0) == st.size && abs($0.double(1) - st.mtime) < 1
         }
         return !same
@@ -587,7 +776,7 @@ public actor SearchIndex {
     /// Files indexed inside a folder (at any depth) and their size on disk, for Settings → Privacy.
     public func stats(under folder: URL) -> (files: Int, bytes: Int64) {
         var out: (files: Int, bytes: Int64) = (0, 0)
-        try? db?.each("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE path LIKE ? ESCAPE '\\'", [.text(Self.likePrefix(folder.standardizedFileURL.path))]) {
+        try? db?.each("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE path LIKE ? ESCAPE '\\'", [.text(Self.likePrefix(Self.storedPath(folder)))]) {
             out = (Int($0.int(0)), Int64($0.int(1)))
         }
         return out
@@ -673,10 +862,21 @@ struct VectorCache {
 }
 
 enum Embedder {
-    nonisolated(unsafe) static let model = NLEmbedding.sentenceEmbedding(for: .english)
+    /// NLEmbedding is not documented as thread-safe, and files are now embedded in parallel:
+    /// each call borrows its own instance from a small pool (one per concurrent caller, made on first need).
+    nonisolated(unsafe) private static var pool: [NLEmbedding] = []
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var unavailable = false
 
     static func vector(_ s: String) -> [Float]? {
-        guard let m = model, let v = m.vector(for: String(s.prefix(1000))) else { return nil }
+        lock.lock()
+        if unavailable { lock.unlock(); return nil }
+        var m = pool.popLast()
+        lock.unlock()
+        if m == nil { m = NLEmbedding.sentenceEmbedding(for: .english) }
+        guard let m else { lock.lock(); unavailable = true; lock.unlock(); return nil }
+        defer { lock.lock(); pool.append(m); lock.unlock() }
+        guard let v = m.vector(for: String(s.prefix(1000))) else { return nil }
         return v.map { Float($0) }
     }
 

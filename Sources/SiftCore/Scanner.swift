@@ -59,6 +59,16 @@ public enum Scanner {
 
     /// Read, understand and name one file.
     public static func propose(_ url: URL, settings: Settings, refiner: NameRefiner? = nil) async -> Proposal {
+        guard Perf.enabled, Perf.file == nil else { return await proposeOne(url, settings: settings, refiner: refiner) }
+        let times = Perf.FileTimes()
+        let p = await Perf.$file.withValue(times) {
+            await Perf.measure("total") { await proposeOne(url, settings: settings, refiner: refiner) }
+        }
+        Perf.onFile?(url, times.snapshot)
+        return p
+    }
+
+    static func proposeOne(_ url: URL, settings: Settings, refiner: NameRefiner?) async -> Proposal {
         if CloudFiles.isCloudOnly(url) {
             var a = Analysis(category: "")
             a.reasons = ["It's only in iCloud, so Sift left it alone rather than download it."]
@@ -66,11 +76,14 @@ public enum Scanner {
             p.leftAloneReason = .unreadable
             return p
         }
-        var x = await Extractor.extract(url)
+        let index = SearchIndex.shared
+        var (x, key, cached) = await Perf.measure("extract") { await index.extract(url) }
         if settings.transcribeAudio, x.type?.conforms(to: .audio) == true, x.mediaTitle == nil {
             x.transcript = await Transcriber.transcribe(url)
+            if x.transcript != nil { cached = false }
         }
-        var a = Analyzer.analyze(x, settings: settings)
+        let read = x
+        var a = await Perf.measure("analyze") { await Work.run(on: Work.prepare) { Analyzer.analyze(read, settings: settings) } }
         if let refiner, x.hasText || x.transcript != nil, let better = await refiner.refine(a, extraction: x) {
             a = better
         }
@@ -82,8 +95,8 @@ public enum Scanner {
             a.fieldConfidence["place"] = 0.8
             a.reasons.append("Taken near \(place), from the photo's location.")
         }
-        let name = Namer.name(for: a, original: url, settings: settings)
-        await SearchIndex.shared.observe(x, a, at: url)
+        let name = Perf.measure("name") { Namer.name(for: a, original: url, settings: settings) }
+        await Perf.measure("index") { await index.observe(x, a, at: url, key: key, cached: cached) }
         var p = Proposal(source: url, newName: name, category: a.category, analysis: a, included: a.band == .sure)
         if !p.renames {
             if a.kind == .code { p.leftAloneReason = .project }

@@ -253,9 +253,7 @@ public enum AgentAPI {
         let (batch, failures) = await Library.shared.apply(proposals, settings: settings, origin: origin)
         skipped += failures.map { .init(path: $0.0.source.path, reason: $0.1) }
         if let batch {
-            for m in batch.moves where !m.toTrash {
-                await SearchIndex.shared.record(m.analysis, text: m.analysis.excerpt, at: m.to, originalName: m.from.lastPathComponent)
-            }
+            await SearchIndex.shared.record(moves: batch.moves)
             await SearchIndex.shared.flush()
         }
         return AgentApplyResult(batch: batch.map(AgentBatch.init), skipped: skipped)

@@ -7,7 +7,7 @@ import AVFoundation
 import UniformTypeIdentifiers
 
 /// One line of text and where it sits on its page.
-public struct TextLine: Hashable, Sendable {
+public struct TextLine: Hashable, Sendable, Codable {
     public var text: String
     /// Normalized, origin top-left.
     public var box: CGRect
@@ -31,6 +31,8 @@ public struct Extraction: Sendable {
     public var mediaTitle: String?
     public var mediaArtist: String?
     public var transcript: String?
+    /// Every page's raw text lines when the naming read already covered the whole PDF (saves the index a second read).
+    var allPDFLines: [TextLine]?
 
     public var text: String { lines.map(\.text).joined(separator: "\n") }
     public var hasText: Bool { lines.contains { $0.text.count > 2 } }
@@ -41,13 +43,82 @@ public struct Extraction: Sendable {
     }
 }
 
+/// What identifies a file's bytes for caching: path, size, modification and change times, inode.
+/// The change time moves with extended attributes too (the screenshot flag), so they are covered.
+public struct FileKey: Hashable, Sendable {
+    public var size: Int64
+    public var mtime: Double
+    public var ctime: Double
+    public var inode: UInt64
+
+    public init?(_ url: URL) {
+        var st = stat()
+        guard lstat(url.path, &st) == 0 else { return nil }
+        size = Int64(st.st_size)
+        mtime = Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9
+        ctime = Double(st.st_ctimespec.tv_sec) + Double(st.st_ctimespec.tv_nsec) / 1e9
+        inode = UInt64(st.st_ino)
+    }
+}
+
+/// An `Extraction` as stored in the extraction cache (index.sqlite, table `extractions`).
+struct StoredExtraction: Codable {
+    /// Bump when extraction output changes; the OS build is part of the key too (Vision and PDFKit change with it).
+    static let version = "2|" + (ProcessInfo.processInfo.operatingSystemVersionString)
+
+    var lines: [TextLine]
+    var imageLabels: [String]
+    var pageCount: Int
+    var pixelSize: CGSize?
+    var isScreenCapture: Bool
+    var cameraMake: String?
+    var captureDate: Date?
+    var lat: Double?
+    var lon: Double?
+    var duration: Double?
+    var mediaTitle: String?
+    var mediaArtist: String?
+    var transcript: String?
+    var allPDFLines: [TextLine]?
+
+    init(_ x: Extraction) {
+        lines = x.lines; imageLabels = x.imageLabels; pageCount = x.pageCount; pixelSize = x.pixelSize
+        isScreenCapture = x.isScreenCapture; cameraMake = x.cameraMake; captureDate = x.captureDate
+        lat = x.location?.lat; lon = x.location?.lon; duration = x.duration; mediaTitle = x.mediaTitle
+        mediaArtist = x.mediaArtist; transcript = x.transcript; allPDFLines = x.allPDFLines
+    }
+
+    func extraction(_ url: URL) -> Extraction {
+        var x = Extraction(url: url)
+        x.lines = lines; x.imageLabels = imageLabels; x.pageCount = pageCount; x.pixelSize = pixelSize
+        x.isScreenCapture = isScreenCapture; x.cameraMake = cameraMake; x.captureDate = captureDate
+        if let lat, let lon { x.location = (lat, lon) }
+        x.duration = duration; x.mediaTitle = mediaTitle; x.mediaArtist = mediaArtist; x.transcript = transcript
+        x.allPDFLines = allPDFLines
+        return x
+    }
+
+    static let encoder: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .deferredToDate; return e }()
+    static func encode(_ x: Extraction) -> Data? { try? encoder.encode(StoredExtraction(x)) }
+    static func decode(_ d: Data, url: URL) -> Extraction? { (try? JSONDecoder().decode(StoredExtraction.self, from: d))?.extraction(url) }
+}
+
 public enum Extractor {
     static let textLimit = 6000
 
     public static func extract(_ url: URL) async -> Extraction {
+        if IWorkReader.isIWork(url) { var x = Extraction(url: url); await IWorkReader.read(url, into: &x); return x }
+        var x = await Work.run { readSync(url) }
+        if x.type?.conforms(to: .audiovisualContent) == true, x.lines.isEmpty {
+            await Perf.measure("extract.media") { await readMedia(url, into: &x) }
+        }
+        return x
+    }
+
+    /// Everything but media and iWork, synchronously (run on `Work.read`, never on the cooperative pool).
+    static func readSync(_ url: URL) -> Extraction {
         var x = Extraction(url: url)
-        if IWorkReader.isIWork(url) { await IWorkReader.read(url, into: &x); return x }
-        if let office = OfficeReader.read(url), office.lines.contains(where: { $0.text.count > 2 }) {
+        if let office = Perf.measure("extract.office", { OfficeReader.read(url) }), office.lines.contains(where: { $0.text.count > 2 }) {
             x.lines = office.lines; x.pageCount = office.pages
             return x
         }
@@ -55,13 +126,13 @@ public enum Extractor {
         if type.conforms(to: .pdf) {
             readPDF(url, into: &x)
         } else if type.conforms(to: .image) {
-            await readImage(url, into: &x)
+            readImage(url, into: &x)
         } else if type.conforms(to: .audiovisualContent) {
-            await readMedia(url, into: &x)
+            // Read asynchronously by `extract`.
         } else if type.conforms(to: .plainText) || type.conforms(to: .sourceCode) || type.conforms(to: .json) || type.conforms(to: .commaSeparatedText) {
-            readPlainText(url, into: &x)
+            Perf.measure("extract.text") { readPlainText(url, into: &x) }
         } else if ["rtf", "rtfd", "doc", "docx", "odt", "html", "htm", "webarchive"].contains(url.pathExtension.lowercased()) {
-            readRichText(url, into: &x)
+            Perf.measure("extract.richText") { readRichText(url, into: &x) }
         }
         return x
     }
@@ -69,13 +140,15 @@ public enum Extractor {
     // MARK: PDF
 
     static func readPDF(_ url: URL, into x: inout Extraction) {
-        guard let doc = PDFDocument(url: url) else { return }
+        guard let doc = Perf.measure("extract.pdfOpen", { PDFDocument(url: url) }) else { return }
         readPDF(doc, into: &x)
     }
 
     static func readPDF(_ doc: PDFDocument, into x: inout Extraction) {
         x.pageCount = doc.pageCount
         var total = 0
+        var complete = doc.pageCount <= 3
+        Perf.measure("extract.pdfText") {
         for i in 0..<min(doc.pageCount, 3) {
             guard let page = doc.page(at: i) else { continue }
             let bounds = page.bounds(for: .mediaBox)
@@ -91,21 +164,24 @@ public enum Extractor {
                     total += s.count
                 }
             }
-            if total > textLimit { break }
+            if total > textLimit { complete = complete && i == doc.pageCount - 1; break }
         }
+        }
+        // Chunker.pdfLines reads every line of every page the same way; reuse them when nothing was skipped.
+        if complete, x.lines.reduce(0, { $0 + $1.text.count }) <= Chunker.maxCharacters { x.allPDFLines = x.lines }
         x.lines = Indic.fixVisualOrder(x.lines)
         // Scanned PDF: no text layer — render and OCR the first page.
         if !x.hasText, let page = doc.page(at: 0) {
-            let img = page.thumbnail(of: CGSize(width: 1800, height: 1800), for: .mediaBox)
+            let img = Perf.measure("extract.pdfRender") { page.thumbnail(of: CGSize(width: 1800, height: 1800), for: .mediaBox) }
             if let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                x.lines = ocr(cg, page: 0)
+                x.lines = Perf.measure("extract.ocr") { ocr(cg, page: 0) }
             }
         }
     }
 
     // MARK: Images
 
-    static func readImage(_ url: URL, into x: inout Extraction) async {
+    static func readImage(_ url: URL, into x: inout Extraction) {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return }
         if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] {
             let w = props[kCGImagePropertyPixelWidth] as? Double ?? 0
@@ -131,10 +207,11 @@ public enum Extractor {
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                      kCGImageSourceThumbnailMaxPixelSize: 2400,
                                      kCGImageSourceCreateThumbnailWithTransform: true]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return }
+        guard let cg = Perf.measure("extract.imageDecode", { CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) }) else { return }
         x.pageCount = 1
-        x.lines = recheckAmounts(ocr(cg, page: 0), in: cg)
-        x.imageLabels = classify(cg)
+        let read = Perf.measure("extract.textGate") { mayHaveText(cg) } ? Perf.measure("extract.ocr") { ocr(cg, page: 0) } : []
+        x.lines = Perf.measure("extract.ocrRecheck") { recheckAmounts(read, in: cg) }
+        x.imageLabels = Perf.measure("extract.classify") { classify(cg) }
     }
 
     static func hasScreenCaptureFlag(_ url: URL) -> Bool {
@@ -166,6 +243,21 @@ public enum Extractor {
             return TextLine(text: t, box: CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height), page: page)
         }
         return mergeRows(obs)
+    }
+
+    /// Cheap check before accurate OCR of a picture: Vision's text-rectangle detector, then the fast recogniser.
+    /// When neither sees any text, accurate OCR (200+ ms on a photo, seconds on some) only ever returned a stray
+    /// fragment read into shapes ("LP", "_-") in the bench corpus, so it is skipped.
+    static func mayHaveText(_ image: CGImage) -> Bool {
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        let rects = VNDetectTextRectanglesRequest()
+        try? handler.perform([rects])
+        if rects.results?.isEmpty == false { return true }
+        let fast = VNRecognizeTextRequest()
+        fast.recognitionLevel = .fast
+        fast.usesLanguageCorrection = false
+        try? handler.perform([fast])
+        return fast.results?.isEmpty == false
     }
 
     static let indicOCR: [String]? = {

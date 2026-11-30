@@ -23,19 +23,24 @@ public enum IWorkReader {
     }
 
     public static func read(_ url: URL, into x: inout Extraction) async {
-        if let (name, data) = preview(url) {
-            if name.hasSuffix(".pdf"), let doc = PDFDocument(data: data) {
-                Extractor.readPDF(doc, into: &x)
-                if x.hasText { return }
-            } else if let src = CGImageSourceCreateWithData(data as CFData, nil), let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) {
-                x.pageCount = 1
-                x.lines = Extractor.recheckAmounts(Extractor.ocr(cg, page: 0), in: cg)
-                if x.hasText { return }
+        let start = x
+        x = await Work.run {
+            var x = start
+            if let (name, data) = preview(url) {
+                if name.hasSuffix(".pdf"), let doc = PDFDocument(data: data) {
+                    Extractor.readPDF(doc, into: &x)
+                } else if let src = CGImageSourceCreateWithData(data as CFData, nil), let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+                    x.pageCount = 1
+                    x.lines = Extractor.recheckAmounts(Extractor.ocr(cg, page: 0), in: cg)
+                }
             }
+            return x
         }
+        if x.hasText { return }
         if let cg = await quickLook(url) {
+            let lines = await Work.run { Extractor.ocr(cg, page: 0) }
             x.pageCount = max(x.pageCount, 1)
-            x.lines = Extractor.ocr(cg, page: 0)
+            x.lines = lines
         }
     }
 

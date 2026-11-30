@@ -63,7 +63,7 @@ public enum AutoSorter {
         }
         let (batch, _) = await Library.shared.apply(sure, settings: settings, origin: origin)
         if let batch {
-            for m in batch.moves { await SearchIndex.shared.record(m.analysis, text: m.analysis.excerpt, at: m.to, originalName: m.from.lastPathComponent) }
+            await SearchIndex.shared.record(moves: batch.moves)
             await SearchIndex.shared.flush()
         }
         if !held.isEmpty { await Inbox.shared.add(held) }
