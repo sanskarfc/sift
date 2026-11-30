@@ -2,7 +2,7 @@ import Foundation
 
 // Owned by W2 (see docs/PLAN.md). Add commands here; they appear in the CLI and MCP automatically.
 extension AgentCommands {
-    public static var sorting: [AgentCommand] { [tidy, tidyApply, cleanup, cleanupApply, duplicatesCollect, folderPresets] }
+    public static var sorting: [AgentCommand] { [tidy, tidyApply, cleanup, cleanupApply, duplicatesCollect, folderPresets, bundleReceipts] }
 
     static func folderURL(_ a: [String: Any], _ key: String = "folder") throws -> URL {
         guard let p = string(a, key) ?? strings(a, "args").first else { throw AgentError("usage", "Give a folder.") }
@@ -109,5 +109,48 @@ extension AgentCommands {
     static var folderPresets: AgentCommand {
         AgentCommand(name: "folder-presets", summary: "Suggested folders to sort (Downloads, Desktop, Documents, iCloud Drive Downloads) and whether each exists.",
                      mutates: false) { _ in FolderPreset.all() }
+    }
+
+    /// Documents under a folder (and its sorted subfolders) with what Sift knows about them: history first, else a fresh read.
+    static func readDocuments(in folder: URL, settings: Settings) async -> [(url: URL, analysis: Analysis)] {
+        let urls = documentFiles(in: folder)
+        var out: [(URL, Analysis)] = []
+        var unknown: [URL] = []
+        for u in urls { if let m = await Library.shared.move(at: u) { out.append((u, m.analysis)) } else { unknown.append(u) } }
+        for p in await Scanner.scan(files: unknown, settings: settings) { out.append((p.source, p.analysis)) }
+        return out
+    }
+
+    static func documentFiles(in folder: URL) -> [URL] {
+        let fm = FileManager.default
+        var urls: [URL] = []
+        if let e = fm.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
+            for case let u as URL in e {
+                if e.level > 4 { e.skipDescendants(); continue }
+                let v = try? u.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+                if v?.isDirectory == true {
+                    if fm.fileExists(atPath: u.appendingPathComponent(".git").path) { e.skipDescendants() }
+                    continue
+                }
+                guard ["pdf", "png", "jpg", "jpeg", "heic", "txt", "docx", "xlsx"].contains(u.pathExtension.lowercased()), !CloudFiles.isCloudOnly(u) else { continue }
+                urls.append(u)
+            }
+        }
+        return urls
+    }
+
+    static var bundleReceipts: AgentCommand {
+        AgentCommand(name: "bundle-receipts", summary: "Bundle a month's or year's receipts into \"Receipts 2026-10.zip\" with a summary.csv inside. Originals stay; undo trashes the ZIP.",
+                     schema: ["type": "object", "properties": [
+                        "folder": ["type": "string", "description": "Where to look (sorted subfolders included) and where the ZIP goes"],
+                        "period": ["type": "string", "description": "2026-10 (month) or 2026 (year)"],
+                        "kinds": ["type": "array", "items": ["type": "string"], "description": "Default: receipt, invoice"],
+                     ], "required": ["folder", "period"]], mutates: true) { a in
+            let folder = try folderURL(a)
+            guard let period = string(a, "period") else { throw AgentError("usage", "Give a period: 2026-10 or 2026.") }
+            let kinds = Set((list(a, "kinds") ?? []).compactMap(DocKind.init(rawValue:)))
+            let docs = await readDocuments(in: folder, settings: Settings.load())
+            return try await ReceiptBundler.bundle(docs, period: period, into: folder, kinds: kinds.isEmpty ? ReceiptBundler.defaultKinds : kinds)
+        }
     }
 }

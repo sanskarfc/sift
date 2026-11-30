@@ -84,6 +84,34 @@ public enum Parse {
             let hasYearOrMonth = text.range(of: #"\d{4}|\d{1,2}[/.-]\d{1,2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"#, options: [.regularExpression, .caseInsensitive]) != nil
             if hasYearOrMonth { out.append((d, text)) }
         }
+        if out.isEmpty { out = writtenDates(in: s) }
+        return out
+    }
+
+    static let monthNumbers: [String: Int] = {
+        var m: [String: Int] = [:]
+        let names = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        for (i, n) in names.enumerated() { m[n] = i + 1 }
+        for (i, n) in ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"].enumerated() { m[n] = i + 1 }
+        m["sept"] = 9
+        return m
+    }()
+
+    static let writtenRegex = try! NSRegularExpression(pattern: #"(?i)\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+((?:19|20)\d{2})\b|\b([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+((?:19|20)\d{2})\b"#)
+
+    /// "16 Oct 2026", "October 16, 2026": the data detector misses these next to some words ("Due 16 Oct 2026").
+    static func writtenDates(in s: String) -> [(Date, String)] {
+        let ns = s as NSString
+        var out: [(Date, String)] = []
+        for m in writtenRegex.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+            let dayFirst = m.range(at: 1).location != NSNotFound
+            let day = Int(ns.substring(with: m.range(at: dayFirst ? 1 : 5)))
+            let month = monthNumbers[ns.substring(with: m.range(at: dayFirst ? 2 : 4)).lowercased()]
+            let year = Int(ns.substring(with: m.range(at: dayFirst ? 3 : 6)))
+            guard let d = day, let mo = month, let y = year, (1...31).contains(d),
+                  let date = Calendar(identifier: .gregorian).date(from: DateComponents(year: y, month: mo, day: d)) else { continue }
+            out.append((date, ns.substring(with: m.range)))
+        }
         return out
     }
 }

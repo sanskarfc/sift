@@ -124,8 +124,10 @@ public enum Scanner {
                 }
             }
         }
-        let order = Dictionary(uniqueKeysWithValues: urls.enumerated().map { ($1, $0) })
-        return results.sorted { (order[$0.source] ?? 0) < (order[$1.source] ?? 0) }
+        let order = Dictionary(urls.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        var sorted = results.sorted { (order[$0.source] ?? 0) < (order[$1.source] ?? 0) }
+        Grouping.apply(&sorted, settings: settings)
+        return sorted
     }
 
     /// Where a proposal will land.

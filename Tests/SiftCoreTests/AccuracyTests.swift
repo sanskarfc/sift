@@ -25,7 +25,7 @@ final class AccuracyTests: XCTestCase {
             L("Hotel Kanra Kyoto", 20, bold: true, y: 50), L("Booking confirmation", 14, y: 80),
             L("Confirmation number: KX-55120", 10, y: 110), L("Check-in: 18 Nov 2026", 11, y: 140), L("Check-out: 21 Nov 2026", 11, y: 158),
             L("Guests: 2   Room type: Deluxe Twin", 11, y: 176), L("Total paid", 12, bold: true, y: 220), L("¥96,000", 12, bold: true, x: 420, y: 220),
-        ], name: "Hotel Kanra Kyoto Booking 2026-11-18 ¥96,000.pdf", category: "Travel", image: false),
+        ], name: "Hotel Kanra Kyoto Booking 2026-11-18 ¥96,000.pdf", category: "Travel/Tokyo 2026-11", image: false),
         Case(file: "MSA_final_v3.pdf", lines: [
             L("MASTER SERVICES AGREEMENT", 18, bold: true, y: 50),
             L("This Agreement is made on 01 Sep 2026 (the Effective Date) between", 10, y: 90),
@@ -46,7 +46,7 @@ final class AccuracyTests: XCTestCase {
             L("Indus Airways", 20, bold: true, y: 50), L("E-Ticket / Itinerary Receipt", 14, y: 80),
             L("PNR: K7XQ2M", 10, y: 110), L("DEL → NRT   IA 7  Departure 16 Nov 2026 22:40", 11, y: 140),
             L("Passenger: MEHTA/AARAV", 10, y: 160), L("Total fare", 12, bold: true, y: 200), L("₹48,250", 12, bold: true, x: 420, y: 200),
-        ], name: "Indus Airways Ticket DEL-NRT 2026-11-16 ₹48,250.pdf", category: "Travel", image: false),
+        ], name: "Indus Airways Ticket DEL-NRT 2026-11-16 ₹48,250.pdf", category: "Travel/Tokyo 2026-11", image: false),
         Case(file: "CV-2026.pdf", lines: [
             L("Rohan Mehta", 22, bold: true, y: 50), L("Product Designer · Mumbai · linkedin.com/in/rohanmehta", 10, y: 82),
             L("Professional summary", 13, bold: true, y: 120), L("Designer with 8 years of experience in fintech.", 10, y: 140),
@@ -57,7 +57,17 @@ final class AccuracyTests: XCTestCase {
             L("Form 1040", 22, bold: true, y: 50), L("U.S. Individual Income Tax Return 2025", 13, y: 82),
             L("Department of the Treasury — Internal Revenue Service", 10, y: 104),
             L("Filing status: Single", 10, y: 140), L("Total tax", 11, y: 180), L("$8,214", 11, x: 420, y: 180),
-        ], name: "Form 1040 2025.pdf", category: "Finance", image: false),
+        ], name: "Form 1040 2025.pdf", category: "Finance/FY 2025", image: false),
+        // Financial year folders: India runs April–March (assessment year 2026-27 is FY 2025-26), the US January–December.
+        Case(file: "form16.pdf", lines: [
+            L("FORM NO. 16", 22, bold: true, y: 50), L("Certificate under section 203 of the Income-tax Act, 1961", 10, y: 82),
+            L("Employer: Lumen Studio LLP", 11, y: 110), L("Assessment Year 2026-27", 11, y: 130),
+            L("Period with the employer: 01 Apr 2025 to 31 Mar 2026", 10, y: 150), L("Total tax deducted", 11, y: 190), L("₹1,82,400", 11, x: 420, y: 190),
+        ], name: "Lumen Studio Form No. 16 FY 2025-26.pdf", category: "Finance/FY 2025-26", image: false),
+        Case(file: "w2_2025.pdf", lines: [
+            L("Form W-2 Wage and Tax Statement 2025", 20, bold: true, y: 50), L("Department of the Treasury — Internal Revenue Service", 10, y: 82),
+            L("Employer: Orbit Analytics Inc.", 11, y: 110), L("Wages, tips, other compensation", 10, y: 140), L("$96,000.00", 11, x: 420, y: 140),
+        ], name: "Orbit Analytics Form W-2 Wage and Tax Statement 2025.pdf", category: "Finance/FY 2025", image: false),
     ]
 
     func testWiderSet() async throws {

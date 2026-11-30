@@ -15,7 +15,7 @@ public enum Analyzer {
         Signal(kind: .bill, phrases: ["billing period", "bill date", "bill no", "consumer no", "electricity", "water bill", "gas bill", "broadband", "mobile bill", "previous balance", "units consumed", "bill amount", "total amount payable", "pay before"], weight: 1),
         Signal(kind: .statement, phrases: ["account statement", "bank statement", "statement period", "opening balance", "closing balance", "available balance", "credit card statement", "minimum amount due"], weight: 1.2),
         Signal(kind: .payslip, phrases: ["payslip", "pay slip", "salary slip", "net pay", "gross pay", "earnings", "deductions", "basic salary", "pay period", "employee id", "net salary"], weight: 1.2),
-        Signal(kind: .tax, phrases: ["tax return", "form 16", "form w-2", "w-2", "1099", "acknowledgement number", "assessment year", "income tax return", "itr-", "form 1040"], weight: 1.3),
+        Signal(kind: .tax, phrases: ["tax return", "form 16", "form w-2", "w-2", "1099", "acknowledgement number", "assessment year", "income tax return", "itr-", "form 1040", "form no. 16", "form no.16", "form 26as", "income-tax act", "certificate under section 203", "tax deducted at source", "wage and tax statement"], weight: 1.3),
         Signal(kind: .boardingPass, phrases: ["boarding pass", "boarding time", "gate", "seat", "zone", "sequence", "boarding"], weight: 1),
         Signal(kind: .ticket, phrases: ["ticket", "e-ticket", "admit one", "admit", "pnr", "booking id", "venue", "show time", "passenger", "coach", "berth", "gates open", "block"], weight: 0.9),
         Signal(kind: .booking, phrases: ["booking confirmation", "reservation", "check-in", "check in", "check-out", "check out", "your stay", "hotel", "guests", "confirmation number", "room type", "nights"], weight: 1),
@@ -123,6 +123,7 @@ public enum Analyzer {
         }
 
         a.category = settings.category(for: a, extension: ext, text: lower)
+        fileByFinancialYear(&a, text: x.text, settings: settings)
         a.confidence = confidence(&a)
         return a
     }
@@ -299,10 +300,39 @@ public enum Analyzer {
                 a.fieldConfidence["date"] = 0.7
             }
         }
+        if [.invoice, .bill, .statement].contains(kind) { a.due = dueDate(x) }
         if [.ticket, .boardingPass, .booking, .itinerary].contains(kind), let p = findRoute(x) {
             a.place = p.text
             a.evidence.append(Evidence(field: .place, text: p.line.text, page: p.line.page, box: p.line.box))
             a.fieldConfidence["place"] = 0.85
+        }
+    }
+
+    // MARK: Due date and financial year
+
+    static let dueLabels = ["due date", "payment due", "due on", "due by", "pay before", "pay by", "last date", "due", "fecha de vencimiento", "vencimiento", "fällig", "zahlbar bis", "échéance", "date limite", "支払期限", "お支払期限", "देय तिथि", "अंतिम तिथि", "देय दिनांक"]
+
+    /// "Due 16 Oct 2026" / "Pay before 18 Nov 2026" on a bill, invoice or statement.
+    static func dueDate(_ x: Extraction) -> Date? {
+        for (i, line) in x.lines.enumerated() {
+            let low = line.text.lowercased()
+            guard dueLabels.contains(where: { low.contains($0) }), !low.contains("amount due") || Parse.dates(in: line.text).count > 0 else { continue }
+            if let d = Parse.dates(in: line.text).first?.0 { return d }
+            if i + 1 < x.lines.count, dueLabels.contains(where: { low.hasSuffix($0) || low.hasSuffix($0 + ":") }), let d = Parse.dates(in: x.lines[i + 1].text).first?.0 { return d }
+        }
+        return nil
+    }
+
+    static func fileByFinancialYear(_ a: inout Analysis, text: String, settings: Settings) {
+        let finance: Set<DocKind> = [.invoice, .receipt, .bill, .statement, .payslip, .tax]
+        guard finance.contains(a.kind) else { return }
+        let start = FinancialYear.startMonth(forDocument: text, fallback: settings.sorting.financialYearStart)
+        if let y = FinancialYear.explicit(in: text) { a.financialYear = FinancialYear.label(startYear: y, startMonth: max(start, 2)) }
+        else if let d = a.date { a.financialYear = FinancialYear.label(for: d, startMonth: start) }
+        guard let fy = a.financialYear, !a.category.isEmpty, !a.category.contains("/") else { return }
+        if (a.kind == .tax && settings.sorting.financialYearFolders) || settings.sorting.financialYearAllFinance {
+            a.category += "/" + fy
+            a.reasons.append("Filed under \(fy), the financial year it belongs to.")
         }
     }
 
@@ -407,7 +437,7 @@ public enum Analyzer {
 
     static func cleanWho(_ s: String) -> String {
         var t = s.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "|•·-–—:,")))
-        for p in ["from ", "billed by ", "sold by ", "issued by ", "merchant: ", "seller: "] where t.lowercased().hasPrefix(p) {
+        for p in ["from ", "billed by ", "sold by ", "issued by ", "merchant: ", "seller: ", "employer: ", "employer ", "issuer: ", "vendor: ", "supplier: "] where t.lowercased().hasPrefix(p) {
             t = String(t.dropFirst(p.count))
         }
         return t

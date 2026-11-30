@@ -131,6 +131,10 @@ public struct Analysis: Codable, Hashable, Sendable {
     public var sceneLabels: [String] = []
     public var latitude: Double?
     public var longitude: Double?
+    /// When a bill or invoice must be paid ("Due 16 Oct 2026"), for Upcoming.
+    public var due: Date?
+    /// Financial year the document belongs to ("FY 2025-26", "FY 2025"), for finance documents.
+    public var financialYear: String?
 
     public init(kind: DocKind = .other, who: String? = nil, what: String? = nil, amount: String? = nil,
                 date: Date? = nil, place: String? = nil, category: String = "Other", confidence: Double = 0,
@@ -154,7 +158,7 @@ public struct Analysis: Codable, Hashable, Sendable {
 extension Analysis {
     enum CodingKeys: String, CodingKey {
         case kind, who, what, amount, date, place, category, confidence, evidence, reasons, excerpt, engine
-        case alternatives, fieldConfidence, doubts, regions, pageCount, time, sceneLabels, latitude, longitude
+        case alternatives, fieldConfidence, doubts, regions, pageCount, time, sceneLabels, latitude, longitude, due, financialYear
     }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -180,6 +184,8 @@ extension Analysis {
         sceneLabels = try c.decodeIfPresent([String].self, forKey: .sceneLabels) ?? []
         latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
         longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
+        due = try c.decodeIfPresent(Date.self, forKey: .due)
+        financialYear = try c.decodeIfPresent(String.self, forKey: .financialYear)
     }
 }
 
