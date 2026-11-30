@@ -1,0 +1,45 @@
+site/DESIGN.md
+  s_ddb45590150710::t_b06502a990480e 197,285-286,749-802,824
+site/app/globals.css
+  s_ddb45590150710::t_780b0bfae52e7e 776-833,1282
+site/app/layout.tsx
+  s_ddb45590150710::t_fe23651577ca3d 6,42
+site/components/demos/Reader.tsx
+  s_ddb45590150710::t_22b39ccd26de77 308,317-318,323
+site/components/sections/Chrome.tsx
+  s_ddb45590150710::t_a92527d2e13ad4 5,29-34
+site/components/sections/Hero.tsx
+  s_ddb45590150710::t_d8dca02d906341 51-52,56-57
+site/components/ui/Analytics.tsx
+  s_ddb45590150710::t_9e70cb2d3ac45b 5,12-15
+site/components/ui/CopyButton.tsx
+  s_ddb45590150710::t_1bdff5b55f38a8 7,20
+site/components/ui/Ctas.tsx
+  s_ddb45590150710::t_9c3283858225f3 4,21-26,38-40
+site/components/ui/Download.tsx
+  s_ddb45590150710::t_6245014b12dc5d 4-6,12,37,39-40,42
+site/components/ui/SendToMac.tsx
+  s_ddb45590150710::t_b6d5a31bc79009 1-94
+site/content/copy.ts
+  s_ddb45590150710::t_0221afaea5173d 29-30,46-65
+site/lib/clipboard.ts
+  s_ddb45590150710::t_0266844a2c4fff 1-12
+site/lib/platform.ts
+  s_ddb45590150710::t_fa9a5cf06fde3c 1-5,7,9-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "d5bb713b9c8c8eba44b999e463f2c8c342ca25bf",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
