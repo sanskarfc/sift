@@ -1,0 +1,212 @@
+import XCTest
+@testable import SiftCore
+
+/// A temp folder with a private data directory; never touches the user's data.
+class IntelligenceTestCase: XCTestCase {
+    var dir: URL!
+    var data: URL!
+
+    override func setUp() async throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("sift-w1-\(UUID().uuidString)").resolvingSymlinksInPath()
+        data = dir.appendingPathComponent(".data")
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        setenv("SIFT_DATA_DIR", data.path, 1)
+    }
+
+    override func tearDown() async throws {
+        unsetenv("SIFT_DATA_DIR")
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    func write(_ name: String, _ text: String, in folder: URL? = nil) throws -> URL {
+        let f = folder ?? dir!
+        try FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
+        let u = f.appendingPathComponent(name)
+        try text.write(to: u, atomically: true, encoding: .utf8)
+        return u
+    }
+
+    /// Read a file the way a scan does and hand it to the index.
+    func observe(_ u: URL, into index: SearchIndex) async {
+        let x = await Extractor.extract(u)
+        var a = Analyzer.analyze(x)
+        a.sceneLabels = x.imageLabels
+        await index.observe(x, a, at: u)
+    }
+}
+
+final class IndexTests: IntelligenceTestCase {
+    func testMigratesIndexJSON() async throws {
+        let f = try write("Nimbus Invoice.txt", "Nimbus Cloud Services\nInvoice total $138.80")
+        let old = IndexedFile(path: f.path, originalName: "invoice.txt",
+                              analysis: Analysis(kind: .invoice, who: "Nimbus Cloud Services", amount: "$138.80", category: "Finance"),
+                              text: "Nimbus Cloud Services\nInvoice total $138.80", vector: nil)
+        try JSONEncoder().encode([f.path: old]).write(to: data.appendingPathComponent("index.json"))
+        let index = SearchIndex(directory: data)
+        let count = await index.count
+        XCTAssertEqual(count, 1)
+        let hits = await index.search("nimbus")
+        XCTAssertEqual(hits.first?.file.path, f.path)
+        XCTAssertEqual(hits.first?.file.isSorted, true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: data.appendingPathComponent("index.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: data.appendingPathComponent("index.json.migrated").path))
+        // Opening again doesn't import twice.
+        let again = await SearchIndex(directory: data).count
+        XCTAssertEqual(again, 1)
+    }
+
+    func testScannedButNotAppliedFileIsFoundBySearch() async throws {
+        _ = try Samples.make(in: dir)
+        var s = Settings(); s.addFinderTags = false
+        _ = try await AgentAPI.scan([dir.path], settings: s)
+        let hits = await AgentAPI.search("electricity")
+        XCTAssertEqual(hits.first?.name, "document.pdf", "\(hits.map(\.name))")
+        let shop = await AgentAPI.search("daily basket")
+        XCTAssertEqual(shop.first?.name, "IMG_4100.JPG")
+        let entry = await SearchIndex.shared.entry(for: dir.appendingPathComponent("document.pdf"))
+        XCTAssertEqual(entry?.isSorted, false, "scanned only, so not sorted")
+    }
+
+    func testRecordAfterApplyKeepsFullTextAndMarksSorted() async throws {
+        let index = SearchIndex(directory: data)
+        let long = (1...400).map { "Line \($0) of the quarterly report about otters" }.joined(separator: "\n") + "\nThe secret word is pumpernickel."
+        let f = try write("notes.txt", long)
+        await observe(f, into: index)
+        let moved = dir.appendingPathComponent("Work").appendingPathComponent("Otter Report.txt")
+        try FileManager.default.createDirectory(at: moved.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: f, to: moved)
+        await index.record(Analysis(kind: .report, what: "Otter Report", category: "Work"), text: "short excerpt", at: moved, originalName: "notes.txt")
+        let hits = await index.search("pumpernickel")
+        XCTAssertEqual(hits.first?.file.path, moved.path)
+        XCTAssertEqual(hits.first?.file.isSorted, true)
+        let n = await index.count
+        XCTAssertEqual(n, 1)
+    }
+
+    func testFiftyThousandFilesSearchFast() async throws {
+        let index = SearchIndex(directory: data)
+        let vocab = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima",
+                     "mike", "november", "oscar", "papa", "quebec", "romeo", "sierra", "tango", "uniform", "victor", "whiskey", "xray"]
+        var rng = SystemRandomNumberGenerator()
+        let dim = Embedder.vector("probe")?.count ?? 512
+        var items: [(SearchIndex.Row, [Passage], String)] = []
+        let real = dir.appendingPathComponent("real")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let templates = (0..<64).map { _ in (0..<dim).map { _ in Float.random(in: -1...1, using: &rng) } }
+        for i in 0..<50_000 {
+            let planted = i % 2500 == 0
+            var path = dir.appendingPathComponent("synthetic/\(i).txt").path
+            var text = (0..<30).map { _ in vocab.randomElement(using: &rng)! }.joined(separator: " ")
+            if planted {
+                text += " zanzibar ledger"
+                path = try write("\(i).txt", text, in: real).path
+            }
+            let v = templates[i % templates.count]
+            let row = SearchIndex.Row(path: path, originalName: "\(i).txt", analysis: Analysis(kind: .document, category: "Work"), state: .seen,
+                                      text: text, labels: [], vector: v, feature: nil, size: 1, mtime: 0)
+            items.append((row, [Passage(path: path, page: 0, text: text, lines: [])], "\(i) Document Work"))
+        }
+        await index.storeBatch(items)
+        let count = await index.count
+        XCTAssertEqual(count, 50_000)
+        _ = await index.search("zanzibar ledger") // warm the vector cache
+        let t = Date()
+        let hits = await index.search("zanzibar ledger")
+        let ms = Date().timeIntervalSince(t) * 1000
+        XCTAssertEqual(hits.count, 20)
+        print("50k search: \(Int(ms)) ms")
+        XCTAssertLessThan(ms, 150, "search took \(Int(ms)) ms")
+    }
+
+    func testForgetFolderRemovesRowsAndVectors() async throws {
+        let index = SearchIndex(directory: data)
+        let keep = try write("keep.txt", "Brightwave electricity bill for October")
+        let gone = try write("gone.txt", "Brightwave electricity bill for November", in: dir.appendingPathComponent("Private"))
+        await observe(keep, into: index)
+        await observe(gone, into: index)
+        let before = await index.rowCount("chunks")
+        await index.forget(folder: dir.appendingPathComponent("Private"))
+        let files = await index.rowCount("files"), chunks = await index.rowCount("chunks"), fts = await index.rowCount("chunks_fts")
+        XCTAssertEqual(files, 1)
+        XCTAssertLessThan(chunks, before)
+        XCTAssertEqual(chunks, fts, "full-text rows go with their passages")
+        let hits = await index.search("electricity bill")
+        XCTAssertEqual(hits.map(\.file.path), [keep.path])
+        await index.erase()
+        let after = await index.count, ftsAfter = await index.rowCount("chunks_fts")
+        XCTAssertEqual(after, 0)
+        XCTAssertEqual(ftsAfter, 0)
+    }
+
+    func testIndexFileIsPrivate() async throws {
+        let index = SearchIndex(directory: data)
+        await observe(try write("a.txt", "hello index"), into: index)
+        for name in ["index.sqlite", "index.sqlite-wal"] {
+            let p = data.appendingPathComponent(name).path
+            guard FileManager.default.fileExists(atPath: p) else { continue }
+            let mode = (try FileManager.default.attributesOfItem(atPath: p)[.posixPermissions] as? NSNumber)?.intValue
+            XCTAssertEqual(mode, 0o600, name)
+        }
+    }
+
+    func testExcludedFolderNeverAppears() async throws {
+        let index = SearchIndex(directory: data)
+        let secret = dir.appendingPathComponent("Medical")
+        let a = try write("scan.txt", "Blood test results from Lakeside Clinic", in: secret)
+        _ = try write("other.txt", "Lakeside Clinic parking receipt")
+        await index.exclude(folder: secret)
+        await observe(a, into: index)
+        let crawler = IndexCrawler()
+        await crawler.start(folders: [dir], settings: Settings(), index: index)
+        await crawler.wait()
+        let hits = await index.search("lakeside clinic")
+        XCTAssertFalse(hits.contains { $0.file.path.hasPrefix(secret.path) })
+        XCTAssertEqual(hits.count, 1)
+        let status = await index.status()
+        XCTAssertEqual(status.excluded, [secret.path])
+    }
+
+    func testCrawlPausesResumesAndReportsProgress() async throws {
+        let index = SearchIndex(directory: data)
+        for i in 0..<6 { _ = try write("note \(i).txt", "Crawl note number \(i) about kayaks") }
+        let repo = dir.appendingPathComponent("project")
+        _ = try write("README.md", "kayaks inside a repo", in: repo)
+        try FileManager.default.createDirectory(at: repo.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        _ = try write(".hidden.txt", "hidden kayaks")
+        let crawler = IndexCrawler()
+        await crawler.setAfterFile { n in if n == 2 { await crawler.pause() } }
+        await crawler.start(folders: [dir], settings: Settings(), index: index)
+        for _ in 0..<200 { if await crawler.progress.state == .paused { break }; try await Task.sleep(for: .milliseconds(10)) }
+        var p = await crawler.progress
+        XCTAssertEqual(p.state, .paused)
+        XCTAssertEqual(p.done, 2)
+        XCTAssertEqual(p.total, 6, "repo and hidden files are out of scope")
+        try await Task.sleep(for: .milliseconds(100))
+        let stillTwo = await crawler.progress.done
+        XCTAssertEqual(stillTwo, 2, "nothing is read while paused")
+        await crawler.setAfterFile(nil)
+        await crawler.resume()
+        await crawler.wait()
+        p = await crawler.progress
+        XCTAssertEqual(p.state, .finished)
+        XCTAssertEqual(p.indexed, 6)
+        let count = await index.count
+        XCTAssertEqual(count, 6)
+        // A second crawl skips unchanged files.
+        await crawler.start(folders: [dir], settings: Settings(), index: index)
+        await crawler.wait()
+        let again = await crawler.progress
+        XCTAssertEqual(again.unchanged, 6)
+        XCTAssertEqual(again.indexed, 0)
+    }
+
+    func testFullTextBeyondNamingLimit() async throws {
+        let index = SearchIndex(directory: data)
+        let body = (1...3000).map { "Paragraph \($0) is filler text for a long manual." }.joined(separator: "\n") + "\nAppendix: the torque setting is 42 Nm."
+        let f = try write("manual.txt", body)
+        await observe(f, into: index)
+        let hits = await index.search("torque setting")
+        XCTAssertEqual(hits.first?.file.path, f.path)
+        XCTAssertTrue(hits.first?.passage?.text.contains("42 Nm") ?? false)
+    }
+}
