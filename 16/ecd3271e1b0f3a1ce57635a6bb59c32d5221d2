@@ -1,0 +1,29 @@
+Sources/SiftCore/Index/Chunker.swift
+  s_ddb45590150710::t_ba03cba403c9ed 1-145
+Sources/SiftCore/Index/Crawler.swift
+  s_ddb45590150710::t_fcb6fd3d30e594 1-158
+Sources/SiftCore/Index/SQLite.swift
+  s_ddb45590150710::t_dec5e85b877cd7 1-152
+Sources/SiftCore/Index/Visual.swift
+  s_ddb45590150710::t_2b33c2bdfb9121 1-67
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_031332f7892cea 3,10,14-15,17-18,21-22,32-33,38-52,55-62,65-71,73-139,142,144-222,224-255,257-278,282-311,314-349,351-357,360-392,394-395,397-416,419-426,428,431-471,473-500,503-567,600-633,642-650
+Tests/SiftCoreTests/Intelligence/IndexTests.swift
+  s_ddb45590150710::t_329d3d19df8c0d 1-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "16ecd3271e1b0f3a1ce57635a6bb59c32d5221d2",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
