@@ -1,0 +1,47 @@
+AGENTS.md
+  s_ddb45590150710::t_b618f23a30fd0b 1-23
+README.md
+  s_ddb45590150710::t_8b779ac601ae45 27-39
+Sources/SiftCore/AgentAPI.swift
+  s_ddb45590150710::t_72ac2ab7ee4ce7 1-399
+Sources/SiftCore/AutoSort.swift
+  s_ddb45590150710::t_ef11a7d6b7563e 5-7,10,15-19,24,29,33
+Sources/SiftCore/Library.swift
+  s_ddb45590150710::t_7043388da43d62 46-47,49-53,56,61-65,97,112,119-125,132-134,136,143-146,176,228
+Sources/SiftCore/MCP.swift
+  s_ddb45590150710::t_a5f5cccd847b01 1-258
+Sources/SiftCore/Rules.swift
+  s_ddb45590150710::t_91eadde9834198 120-121
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_3139b56f6cb7b2 30-42,45,54,58-59,61,67-70
+Sources/SiftCore/Settings.swift
+  s_ddb45590150710::t_eccbf63001d0fb 64-66
+Sources/SiftCore/SharedFile.swift
+  s_ddb45590150710::t_4287ce3bb59c74 1-62
+Sources/sift/main.swift
+  s_ddb45590150710::t_abb7daa005eb49 5-32,36-39,41-56,59-80,82,85-86,89-95,98-101,103-109,111-123,125-229,231-260,262-263
+Tests/SiftCoreTests/AgentTests.swift
+  s_ddb45590150710::t_e4d1f53f20f52f 1-72
+docs/agents.md
+  s_ddb45590150710::t_36060aec85b58e 1-90
+llms.txt
+  s_ddb45590150710::t_df2baa5cf0cd80 1-16
+skills/sift/SKILL.md
+  s_ddb45590150710::t_1bbf3e3a0956db 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "3d200ff2853535b6ab7c83f8401f1c4fad396aeb",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
