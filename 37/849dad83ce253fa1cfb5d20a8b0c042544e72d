@@ -1,0 +1,49 @@
+Sources/SiftApp/Bulk.swift
+  s_50bb9db2d956af::t_8e7fb6ad45246c 163,167,170,177-182,253,277,279,292-293,344
+Sources/SiftApp/Debug.swift
+  s_50bb9db2d956af::t_93372cfa26016c 37-66,177-178,182
+Sources/SiftApp/App.swift
+  s_ddb45590150710::t_85a799febe99ed 58
+Sources/SiftApp/AppModel.swift
+  s_ddb45590150710::t_910e1c75e5018f 174,218-219,272,487,544-549,568,626,628-629,727,729,741,744,772,791,796,799
+Sources/SiftApp/Cleanup/CleanupView.swift
+  s_ddb45590150710::t_c9867d8a496de6 71,275,279
+Sources/SiftApp/Engine/EngineProtocols.swift
+  s_ddb45590150710::t_0329ff74b3da2b 75,143,158,196,206-210,224,264-265
+Sources/SiftApp/Engine/EngineWiring.swift
+  s_ddb45590150710::t_4d077b08ac8673 2,5-7,10-15,17-18,20-290,294-339,342-344,346-351,372-375,388-401,405,407-410,413
+Sources/SiftApp/Engine/FixtureFiles.swift
+  s_ddb45590150710::t_76c3aa200b1866 4-5
+Sources/SiftApp/Lists.swift
+  s_ddb45590150710::t_9a42be54c17791 421
+Sources/SiftApp/Panels.swift
+  s_ddb45590150710::t_905e68df3c6942 232-233
+Sources/SiftApp/SettingsMore.swift
+  s_ddb45590150710::t_5b85a8a30c950a 20,46-50,53-57,107,110-112,119,123,129,137,185,221
+Sources/SiftApp/System/Notify.swift
+  s_ddb45590150710::t_cff0bdc2e098d9 12,15,17,19-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "37849dad83ce253fa1cfb5d20a8b0c042544e72d",
+  "prompts": {},
+  "sessions": {
+    "s_50bb9db2d956af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21c7c-8c0f-7bb3-8b96-b5d3e5cec95a",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    },
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
