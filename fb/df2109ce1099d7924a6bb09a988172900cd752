@@ -1,0 +1,29 @@
+Sources/SiftCore/AgentAPI.swift
+  s_ddb45590150710::t_812fa5e383a959 29-32,53-54,132-133,246-247,295,371-374,378,403-407
+Sources/SiftCore/Commands+Intelligence.swift
+  s_ddb45590150710::t_e22ed134276dac 92-93
+Sources/SiftCore/MCP.swift
+  s_ddb45590150710::t_566e5632003f08 209
+Sources/sift/main.swift
+  s_ddb45590150710::t_f2c34068dc642e 237
+Tests/SiftCoreTests/AgentTests.swift
+  s_ddb45590150710::t_392edc244206d0 105-135
+Tests/SiftCoreTests/Intelligence/IndexTests.swift
+  s_ddb45590150710::t_ce1d162a28e949 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "fbdf2109ce1099d7924a6bb09a988172900cd752",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
