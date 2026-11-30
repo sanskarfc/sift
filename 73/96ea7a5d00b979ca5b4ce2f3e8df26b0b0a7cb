@@ -1,0 +1,21 @@
+Sources/SiftApp/Theme.swift
+  s_ddb45590150710::t_2dc2f22327c4a7 122,145,149-150
+scripts/package-app
+  s_ddb45590150710::t_dd9011ab616d61 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "7396ea7a5d00b979ca5b4ce2f3e8df26b0b0a7cb",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
