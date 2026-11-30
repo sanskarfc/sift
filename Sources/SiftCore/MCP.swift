@@ -62,15 +62,29 @@ public final class MCPServer: @unchecked Sendable {
         case "ping":
             return [String: Any]()
         case "tools/list":
-            return ["tools": tools.map { t in
+            let registry: [[String: Any]] = AgentCommands.all.map { c in
+                ["name": c.toolName, "description": c.summary, "inputSchema": c.schema,
+                 "annotations": ["readOnlyHint": !c.mutates, "destructiveHint": false, "idempotentHint": !c.mutates, "openWorldHint": false]]
+            }
+            return ["tools": registry + tools.map { t in
                 ["name": t.name, "description": t.description, "inputSchema": t.schema,
                  "annotations": ["readOnlyHint": t.readOnly, "destructiveHint": false, "idempotentHint": t.readOnly, "openWorldHint": false]] as [String: Any]
             }]
         case "tools/call":
-            guard let name = params["name"] as? String, let tool = tools.first(where: { $0.name == name }) else {
-                throw RPCError(code: -32602, message: "Unknown tool")
-            }
+            guard let name = params["name"] as? String else { throw RPCError(code: -32602, message: "Unknown tool") }
             let args = params["arguments"] as? [String: Any] ?? [:]
+            if let c = AgentCommands.tool(name) {
+                do {
+                    let value = try await c.run(args)
+                    let json = Self.json(AnyEncodable(value))
+                    var result: [String: Any] = ["content": [["type": "text", "text": json]], "isError": false]
+                    if let obj = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] { result["structuredContent"] = obj }
+                    return result
+                } catch let e as AgentError {
+                    return ["content": [["type": "text", "text": Self.json(e)]], "isError": true]
+                }
+            }
+            guard let tool = tools.first(where: { $0.name == name }) else { throw RPCError(code: -32602, message: "Unknown tool") }
             do {
                 let value = try await tool.run(args)
                 let json = Self.json(value)
@@ -251,8 +265,8 @@ public final class MCPServer: @unchecked Sendable {
     }
 }
 
-struct AnyEncodable: Encodable {
-    let value: Encodable
-    init(_ v: Encodable) { value = v }
-    func encode(to encoder: Encoder) throws { try value.encode(to: encoder) }
+public struct AnyEncodable: Encodable {
+    public let value: Encodable
+    public init(_ v: Encodable) { value = v }
+    public func encode(to encoder: Encoder) throws { try value.encode(to: encoder) }
 }

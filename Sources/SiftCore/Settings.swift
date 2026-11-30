@@ -34,6 +34,11 @@ public struct Settings: Codable, Hashable, Sendable {
     /// Ask a local Kev decision model (github.com/jaredpalmer/kev) for a second opinion on folders.
     public var useKev = false
     public var kevEndpoint = "http://127.0.0.1:8009"
+    /// Grouped settings, one per workstream (Settings+*.swift).
+    public var intelligence = IntelligenceSettings()
+    public var sorting = SortingSettings()
+    public var system = SystemSettings()
+    public var appearance = AppearanceSettings()
 
     public init() {}
 
@@ -50,6 +55,8 @@ public struct Settings: Codable, Hashable, Sendable {
         addFinderTags = get(.addFinderTags, addFinderTags); autoSortFolders = get(.autoSortFolders, autoSortFolders)
         showNotchToast = get(.showNotchToast, showNotchToast); playSound = get(.playSound, playSound); engine = get(.engine, engine)
         useKev = get(.useKev, useKev); kevEndpoint = get(.kevEndpoint, kevEndpoint)
+        intelligence = get(.intelligence, intelligence); sorting = get(.sorting, sorting)
+        system = get(.system, system); appearance = get(.appearance, appearance)
         separator = get(.separator, separator); kindTemplates = get(.kindTemplates, kindTemplates); includeSubfolders = get(.includeSubfolders, includeSubfolders)
     }
 

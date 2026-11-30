@@ -13,12 +13,23 @@ public struct Move: Codable, Hashable, Identifiable, Sendable {
     /// Set when the last restore hit a problem ("Missing", "In Trash").
     public var problem: String?
     public var toTrash = false
+    /// What the change was. Nil means a move (older history).
+    public var kind: MoveKind?
     /// When this move was put back; restored files are never auto-sorted again.
     public var undoneAt: Date?
 }
 
+public enum MoveKind: String, Codable, Sendable {
+    /// Moved/renamed (files or folders).
+    case move
+    /// Copied: undo removes the copy.
+    case copy
+    /// Created by Sift (e.g. a receipt ZIP): undo moves it to the Trash.
+    case create
+}
+
 public struct Batch: Codable, Hashable, Identifiable, Sendable {
-    public enum Origin: String, Codable, Sendable { case manual, auto, finder, cli, duplicates }
+    public enum Origin: String, Codable, Sendable { case manual, auto, finder, cli, duplicates, agent, shortcut, tidy, cleanup, bundle, cardImport }
     public var id = UUID()
     public var date = Date()
     public var origin: Origin

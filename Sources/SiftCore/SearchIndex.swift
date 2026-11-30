@@ -47,6 +47,9 @@ public actor SearchIndex {
 
     public var count: Int { files.count }
 
+    /// Called for every file Sift reads (scans included, not only sorted files). W1 fills this in.
+    public func observe(_ x: Extraction, _ a: Analysis, at url: URL) {}
+
     public func record(_ a: Analysis, text: String, at url: URL, originalName: String) {
         let doc = Self.describe(a, name: url.deletingPathExtension().lastPathComponent, text: text)
         let entry = IndexedFile(path: url.standardizedFileURL.path, originalName: originalName, analysis: a,

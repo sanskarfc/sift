@@ -74,6 +74,7 @@ public enum Scanner {
             a.reasons.append("Taken near \(place), from the photo's location.")
         }
         let name = Namer.name(for: a, original: url, settings: settings)
+        await SearchIndex.shared.observe(x, a, at: url)
         var p = Proposal(source: url, newName: name, category: a.category, analysis: a, included: a.band == .sure)
         if !p.renames {
             if a.kind == .code { p.leftAloneReason = .project }

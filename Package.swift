@@ -9,7 +9,7 @@ var products: [Product] = [
     .library(name: "SiftCore", targets: ["SiftCore"]),
 ]
 var targets: [Target] = [
-    .target(name: "SiftCore", resources: [.copy("Resources/cities.tsv")]),
+    .target(name: "SiftCore", resources: [.copy("Resources/cities.tsv")], linkerSettings: [.linkedLibrary("sqlite3")]),
     .executableTarget(name: "sift", dependencies: ["SiftCore"]),
     .testTarget(name: "SiftCoreTests", dependencies: ["SiftCore"]),
 ]
@@ -18,4 +18,4 @@ if !coreOnly {
     targets.append(.executableTarget(name: "SiftApp", dependencies: ["SiftCore"]))
 }
 
-let package = Package(name: "Sift", platforms: [.macOS(.v14)], products: products, targets: targets)
+let package = Package(name: "Sift", defaultLocalization: "en", platforms: [.macOS(.v14)], products: products, targets: targets)

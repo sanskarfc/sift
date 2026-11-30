@@ -21,6 +21,7 @@ USAGE
   sift status                      Version, engines available, settings
   sift samples <folder>            Make messy sample files to try it on
   sift mcp                         Run as an MCP server over stdio (for Claude Code, Codex, Cursor…)
+  sift commands                    More commands (ask, cleanup, tidy, …) from the command registry
 
 OPTIONS
   --json        Machine-readable JSON on stdout (errors as {"error","code"} on stderr)
@@ -269,8 +270,18 @@ do {
     case "mcp":
         await MCPServer().runStdio()
 
+    case "commands":
+        // Every registered command (core ones above plus the workstream registry).
+        struct C: Encodable { let name: String; let summary: String; let mutates: Bool }
+        let list = AgentCommands.all.map { C(name: $0.name, summary: $0.summary, mutates: $0.mutates) }
+        if json { emit(list) } else { list.forEach { print("  sift \($0.name.padding(toLength: 14, withPad: " ", startingAt: 0)) \($0.summary)") } }
+
     default:
-        usageError("unknown command \(cmd)")
+        guard let c = AgentCommands.named(cmd) else { usageError("unknown command \(cmd)") }
+        if c.mutates, !yes, isatty(STDIN_FILENO) == 0 { usageError("refusing to change files without --yes when not interactive") }
+        let result = try await c.run(AgentCommands.arguments(fromCLI: rest))
+        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        print(String(decoding: try e.encode(AnyEncodable(result)), as: UTF8.self))
     }
 } catch {
     fail(error)
