@@ -1,0 +1,25 @@
+Sources/SiftCore/Commands+Intelligence.swift
+  s_ddb45590150710::t_dd958cbbeea335 74-75
+Sources/SiftCore/MCP.swift
+  s_ddb45590150710::t_ed0e15f7ba85f0 165-166,178
+Sources/sift/main.swift
+  s_ddb45590150710::t_1d3625da686aa1 181,201
+Tests/SiftCoreTests/Intelligence/GenerateSummarizeVisualTests.swift
+  s_ddb45590150710::t_39bacc500fc453 189-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "f9cb62a4acb5018a50c12e91444da4eb4b00d664",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
