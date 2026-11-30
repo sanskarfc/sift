@@ -1,0 +1,21 @@
+site/lib/analytics.ts
+  s_ddb45590150710::t_7a3be7eb8c7627 10-11,37
+site/vercel.json
+  s_ddb45590150710::t_ce8a471ea8454f 10-21,26-45,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "8e6ee89eb90bab31f509e5eeb11a67349337ec24",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
