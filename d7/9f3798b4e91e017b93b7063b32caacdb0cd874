@@ -1,0 +1,33 @@
+CHANGELOG.md
+  s_ddb45590150710::t_5aadde539b8bf4 12-14
+Sources/SiftCore/Analyzer.swift
+  s_ddb45590150710::t_0e34a6f8407d6c 17,32-35,417,422-471,498
+Sources/SiftCore/Extraction.swift
+  s_ddb45590150710::t_71aa582f4f72af 67,178-179,274,276-280,283,285,289-300,302,307-318
+Sources/SiftCore/Parse.swift
+  s_ddb45590150710::t_7c106a8bced09c 17-20,25,30-119,150-151,155-157,166-168,203,207-219
+Sources/SiftCore/Readers/Languages.swift
+  s_ddb45590150710::t_c01dcfebf12b8e 132
+Tests/SiftCoreTests/AccuracyTests.swift
+  s_ddb45590150710::t_9465befdd77aa5 42-46
+Tests/SiftCoreTests/MoneyTests.swift
+  s_ddb45590150710::t_ee072fa4db35c8 1-125
+docs/accuracy/2026-12-01-money.md
+  s_ddb45590150710::t_c4005baa876bb3 1-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "d79f3798b4e91e017b93b7063b32caacdb0cd874",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
