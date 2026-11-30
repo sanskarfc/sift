@@ -1,0 +1,23 @@
+Sources/SiftCore/Ask/Ask.swift
+  s_ddb45590150710::t_169f867a68105c 44-45,132-141,223-246
+Sources/SiftCore/Ask/Question.swift
+  s_ddb45590150710::t_a0ebbaca9f0e94 37-38,166
+Tests/SiftCoreTests/Intelligence/AskTests.swift
+  s_ddb45590150710::t_ccfe0b92579488 39-41,126-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "9d32b14419fef4b1b3538a1030808ebb20b4c516",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
