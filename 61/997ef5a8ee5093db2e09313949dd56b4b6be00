@@ -1,0 +1,21 @@
+Sources/sift/main.swift
+  s_ddb45590150710::t_01e81a890735a6 283-284
+docs/agents.md
+  s_ddb45590150710::t_7fe1c55bf5888e 134-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "61997ef5a8ee5093db2e09313949dd56b4b6be00",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
