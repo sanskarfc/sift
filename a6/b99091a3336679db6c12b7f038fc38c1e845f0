@@ -1,0 +1,31 @@
+Sources/SiftCore/Bench/AccuracySet.swift
+  s_ddb45590150710::t_d0d3f27e71017a 1-368
+Sources/SiftCore/Bench/Bench.swift
+  s_ddb45590150710::t_7560d0d7a019fd 4,109-134
+Sources/SiftCore/Extraction.swift
+  s_ddb45590150710::t_e0ab5ecd5a0345 67,177-178,213,233,249-254
+Sources/SiftCore/OCRStrategy.swift
+  s_ddb45590150710::t_57cb515d179bc3 1-158
+Sources/SiftCore/Work.swift
+  s_ddb45590150710::t_3f1bdf1977749b 11-12
+Sources/sift/main.swift
+  s_ddb45590150710::t_9c129ab19c87c2 281-292
+Tests/SiftCoreTests/Intelligence/IndexTests.swift
+  s_ddb45590150710::t_8d1d5e1926426c 284-301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "a6b99091a3336679db6c12b7f038fc38c1e845f0",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
