@@ -1,0 +1,21 @@
+Sources/SiftApp/System/AgentMode.swift
+  s_ddb45590150710::t_00287b5bb42d92 14
+Sources/SiftApp/System/Notify.swift
+  s_ddb45590150710::t_6c6045f8c4e60c 29-32,47,49-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "3f14d25cf14bc819af5a8f8778b322c3be9f6b23",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
