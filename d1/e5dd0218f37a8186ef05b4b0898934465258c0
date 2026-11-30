@@ -1,0 +1,61 @@
+site/app/globals.css
+  s_664572bd77245f::t_f1e1fe5f70864b 3047-3529
+site/app/page.tsx
+  s_664572bd77245f::t_3173bdc8577d11 2-3,24-25
+site/components/demos/AskDemo.tsx
+  s_664572bd77245f::t_bc8d5d619e61b5 1-56
+site/components/demos/AskView.tsx
+  s_664572bd77245f::t_15309f0e37afe2 1-117
+site/components/demos/Lazy.tsx
+  s_664572bd77245f::t_2865c1452ce29c 14
+site/components/demos/SearchView.tsx
+  s_664572bd77245f::t_d05ed3845f1d85 144-145,147
+site/components/sections/AppShots.tsx
+  s_664572bd77245f::t_0bdaa589c82a91 119-126
+site/components/sections/Clean.tsx
+  s_664572bd77245f::t_674538c5ec2164 1-121
+site/components/sections/Demos.tsx
+  s_664572bd77245f::t_38fb8acb539977 1,8,92-106
+site/components/ui/Icon.tsx
+  s_664572bd77245f::t_c9fee3090bca2f 104-118
+site/content/ask.ts
+  s_664572bd77245f::t_78ac32864b102f 1-56
+site/content/copy.ts
+  s_664572bd77245f::t_5d160409525541 6,12,103,109-189,196-230,236-239,242,262,264,271-275,297,301-305
+site/DESIGN.md
+  s_ddb45590150710::t_bc25945cae00a5 180,189,193,411,451-495,509-510,520-521,527-540,583-584,601,603,615,621-622,667-672,719-720,789
+site/content/compare.ts
+  s_ddb45590150710::t_105be047a89ac2 19-32
+site/content/faq.ts
+  s_ddb45590150710::t_2f555e5abdbbb3 5-13,25,33-41
+site/content/llms.txt
+  s_ddb45590150710::t_aae3049e55bf88 3,5,9-10,15,17-24
+site/content/terminal.ts
+  s_ddb45590150710::t_9d9032c3103906 49-50
+site/scripts/postbuild.mjs
+  s_ddb45590150710::t_4923b6c8fb8344 35,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "d1e5dd0218f37a8186ef05b4b0898934465258c0",
+  "prompts": {},
+  "sessions": {
+    "s_664572bd77245f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22d5b-0cb3-7d01-ad09-91f6e8f20955",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    },
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
