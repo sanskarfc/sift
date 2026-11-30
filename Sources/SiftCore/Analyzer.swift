@@ -1,0 +1,539 @@
+import Foundation
+import NaturalLanguage
+import UniformTypeIdentifiers
+
+/// Turns raw extraction into who / what / when / how much, with evidence, alternatives and doubts.
+public enum Analyzer {
+
+    // MARK: Kind signals
+
+    struct Signal { let kind: DocKind; let phrases: [String]; let weight: Double }
+
+    static let signals: [Signal] = [
+        Signal(kind: .invoice, phrases: ["invoice no", "invoice number", "invoice #", "invoice date", "bill to", "billed to", "amount due", "tax invoice", "due date", "invoice"], weight: 1),
+        Signal(kind: .receipt, phrases: ["receipt", "thank you for your purchase", "thank you for shopping", "cash", "change due", "subtotal", "sub total", "payment method", "order total", "you paid", "visa ****", "transaction id", "your order", "visit again", "cgst", "sgst", "qty"], weight: 0.8),
+        Signal(kind: .bill, phrases: ["billing period", "bill date", "bill no", "consumer no", "electricity", "water bill", "gas bill", "broadband", "mobile bill", "previous balance", "units consumed", "bill amount", "total amount payable", "pay before"], weight: 1),
+        Signal(kind: .statement, phrases: ["account statement", "bank statement", "statement period", "opening balance", "closing balance", "available balance", "credit card statement", "minimum amount due"], weight: 1.2),
+        Signal(kind: .payslip, phrases: ["payslip", "pay slip", "salary slip", "net pay", "gross pay", "earnings", "deductions", "basic salary", "pay period", "employee id", "net salary"], weight: 1.2),
+        Signal(kind: .tax, phrases: ["tax return", "form 16", "form w-2", "w-2", "1099", "acknowledgement number", "assessment year", "income tax return", "itr-", "form 1040"], weight: 1.3),
+        Signal(kind: .boardingPass, phrases: ["boarding pass", "boarding time", "gate", "seat", "zone", "sequence", "boarding"], weight: 1),
+        Signal(kind: .ticket, phrases: ["ticket", "e-ticket", "admit one", "admit", "pnr", "booking id", "venue", "show time", "passenger", "coach", "berth", "gates open", "block"], weight: 0.9),
+        Signal(kind: .booking, phrases: ["booking confirmation", "reservation", "check-in", "check in", "check-out", "check out", "your stay", "hotel", "guests", "confirmation number", "room type", "nights"], weight: 1),
+        Signal(kind: .itinerary, phrases: ["itinerary", "trip details", "departure", "arrival", "layover", "terminal", "flight status", "on time", "delayed", "scheduled"], weight: 0.8),
+        Signal(kind: .contract, phrases: ["agreement", "contract", "hereby", "the parties", "terms and conditions", "witness whereof", "effective date", "governing law", "non-disclosure"], weight: 1),
+        Signal(kind: .resume, phrases: ["curriculum vitae", "resume", "work experience", "education", "skills", "linkedin.com/in", "professional summary"], weight: 0.9),
+        Signal(kind: .letter, phrases: ["dear ", "sincerely", "yours faithfully", "kind regards", "best regards", "to whom it may concern", "we are delighted", "we are pleased"], weight: 0.8),
+        Signal(kind: .report, phrases: ["abstract", "introduction", "conclusion", "executive summary", "table of contents", "references", "methodology"], weight: 0.6),
+    ]
+
+    static let titleWords: [DocKind: [String]] = [
+        .invoice: ["invoice", "tax invoice"], .receipt: ["receipt", "cash memo"], .bill: ["bill", "electricity bill"],
+        .statement: ["statement"], .payslip: ["payslip", "pay slip", "salary slip"], .boardingPass: ["boarding pass"],
+        .ticket: ["ticket", "e-ticket"], .booking: ["booking confirmation", "reservation"], .itinerary: ["itinerary"],
+        .contract: ["agreement", "contract"], .resume: ["resume", "curriculum vitae"], .letter: ["letter", "offer letter"],
+    ]
+
+    /// Kinds that a screenshot really is (a boarding pass screenshot belongs in Travel). Weaker kinds stay screenshots.
+    static let strongKinds: Set<DocKind> = [.invoice, .receipt, .bill, .statement, .payslip, .tax, .ticket, .boardingPass, .booking]
+
+    // MARK: Entry
+
+    public static func analyze(_ x: Extraction, settings: Settings = .init()) -> Analysis {
+        var a = Analysis()
+        let ext = x.url.pathExtension.lowercased()
+        let stem = x.url.deletingPathExtension().lastPathComponent
+        let type = x.type
+        let lower = x.text.lowercased()
+        a.excerpt = String(x.text.prefix(4000))
+        a.pageCount = x.pageCount
+        a.regions = x.lines.map { Evidence(field: .what, text: $0.text, page: $0.page, box: $0.box) }
+
+        // 1. Kinds decided by type alone.
+        if let t = type {
+            if t.conforms(to: .diskImage) || ["dmg", "pkg", "mpkg"].contains(ext) { a.kind = .installer }
+            else if t.conforms(to: .archive) || ["zip", "rar", "7z", "tar", "gz", "tgz", "xz"].contains(ext) { a.kind = .archive }
+            else if ["epub", "mobi", "azw3"].contains(ext) { a.kind = .ebook }
+            else if t.conforms(to: .sourceCode) || ["swift", "py", "js", "ts", "go", "rs", "rb", "java", "kt", "sh", "ipynb", "c", "cpp", "h"].contains(ext) { a.kind = .code }
+            else if t.conforms(to: .spreadsheet) || ["xlsx", "xls", "numbers", "csv"].contains(ext) { a.kind = .spreadsheet }
+            else if t.conforms(to: .presentation) || ["pptx", "ppt", "key"].contains(ext) { a.kind = .presentation }
+            else if t.conforms(to: .audio) { a.kind = .audio }
+            else if t.conforms(to: .movie) || t.conforms(to: .video) { a.kind = .video }
+        }
+
+        // 2. Documents and images: score kinds from the words on the page.
+        let isImage = type?.conforms(to: .image) ?? false
+        let looksLikeScreenshot = isImage && (x.isScreenCapture || screenshotName(stem) || looksLikeScreen(x))
+        var kindHit: String?
+        if [.other, .spreadsheet, .presentation].contains(a.kind), x.hasText, let (kind, hit) = scoreKind(x, lower: lower) {
+            if !looksLikeScreenshot || strongKinds.contains(kind) {
+                a.kind = kind; kindHit = hit
+            }
+        }
+
+        if a.kind == .other {
+            let pageLike = x.imageLabels.contains { ["document", "printed page", "receipt", "paper"].contains($0) } || textDensity(x) > 0.06
+            if isImage {
+                if looksLikeScreenshot { a.kind = .screenshot }
+                else if x.hasText && pageLike { a.kind = x.cameraMake != nil ? .scan : .document }
+                else { a.kind = .photo }
+            } else if type?.conforms(to: .pdf) ?? false {
+                a.kind = x.hasText ? .document : .scan
+            } else if x.hasText {
+                a.kind = .document
+            }
+        }
+
+        // 3. Fields.
+        switch a.kind {
+        case .audio:
+            a.who = x.mediaArtist
+            a.what = x.mediaTitle ?? x.transcript.map { summarize($0) }
+            a.date = x.captureDate ?? fileDate(x.url)
+            a.fieldConfidence = ["what": x.transcript != nil || x.mediaTitle != nil ? 0.8 : 0.3, "date": 0.9]
+            if let t = x.transcript {
+                a.evidence.append(Evidence(field: .what, text: String(t.prefix(160))))
+                a.reasons.append("Listened to the recording and used its first words.")
+            }
+        case .video:
+            a.what = x.mediaTitle
+            a.date = x.captureDate ?? fileDate(x.url)
+            a.fieldConfidence = ["date": 0.9]
+        case .photo:
+            a.what = sceneTitle(x.imageLabels)
+            a.date = x.captureDate ?? fileDate(x.url)
+            a.fieldConfidence = ["what": a.what == nil ? 0 : 0.7, "date": x.captureDate != nil ? 1 : 0.6]
+            if !x.imageLabels.isEmpty { a.reasons.append("Saw " + x.imageLabels.prefix(3).joined(separator: ", ") + ".") }
+        case .installer, .archive, .code, .ebook:
+            break
+        default:
+            fillDocumentFields(x, kindHit: kindHit, into: &a)
+            if a.kind == .screenshot {
+                a.time = x.captureDate ?? dateFromName(stem) ?? fileDate(x.url)
+                a.date = a.time
+                a.reasons.insert(x.isScreenCapture ? "macOS marked this image as a screen capture." : "It has the shape and name of a screenshot.", at: 0)
+            }
+        }
+        if looksLikeScreenshot && strongKinds.contains(a.kind) {
+            a.reasons.append("It's a screenshot, but what's on it is a \(a.kind.label.lowercased()), so it goes with \(a.kind.defaultCategory).")
+        }
+
+        a.category = settings.category(for: a, extension: ext, text: lower)
+        a.confidence = confidence(&a)
+        return a
+    }
+
+    // MARK: Kind scoring
+
+    static func scoreKind(_ x: Extraction, lower: String) -> (DocKind, String)? {
+        let topLines = x.lines.prefix(12).map { $0.text.lowercased() }
+        let big = largestLines(x, count: 4).map { $0.text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) }
+        var best: (DocKind, Double, String)?
+        for s in signals {
+            var score = 0.0
+            var hit = ""
+            for p in s.phrases where lower.contains(p) {
+                score += s.weight
+                if hit.isEmpty { hit = p }
+            }
+            for w in titleWords[s.kind] ?? [] {
+                if big.contains(where: { $0 == w || $0.hasPrefix(w + " ") || $0.hasSuffix(" " + w) }) { score += 4; hit = w }
+                else if topLines.contains(where: { $0.contains(w) }) { score += 1.2 }
+            }
+            if score > (best?.1 ?? 1.5) { best = (s.kind, score, hit) }
+        }
+        guard let b = best else { return nil }
+        return (b.0, b.2)
+    }
+
+    static func largestLines(_ x: Extraction, count: Int) -> [TextLine] {
+        x.lines.filter { $0.page == 0 && $0.text.count > 1 }
+            .sorted { $0.box.height > $1.box.height }
+            .prefix(count).map { $0 }
+    }
+
+    static func screenshotName(_ name: String) -> Bool {
+        let n = name.lowercased()
+        return n.hasPrefix("screenshot") || n.hasPrefix("screen shot") || n.hasPrefix("cleanshot") || n.hasPrefix("scr-") || n.hasPrefix("simulator screen")
+    }
+
+    static func looksLikeScreen(_ x: Extraction) -> Bool {
+        guard x.cameraMake == nil, x.captureDate == nil, let s = x.pixelSize, s.width > 0 else { return false }
+        guard x.url.pathExtension.lowercased() == "png" else { return false }
+        return !x.imageLabels.contains("printed page")
+    }
+
+    static func textDensity(_ x: Extraction) -> Double {
+        x.lines.reduce(0) { $0 + Double($1.box.width * $1.box.height) }
+    }
+
+    // MARK: Fields for documents
+
+    static func fillDocumentFields(_ x: Extraction, kindHit: String?, into a: inout Analysis) {
+        let kind = a.kind
+        let whoCands = whoCandidates(x, kind: kind)
+        if let w = whoCands.first, kind != .screenshot || w.score >= 4 {
+            a.who = w.text
+            a.evidence.append(Evidence(field: .who, text: w.raw, page: w.line.page, box: w.line.box))
+            a.fieldConfidence["who"] = min(1, w.score / 6)
+            a.reasons.append(whoReason(w))
+        }
+        a.alternatives += whoCands.dropFirst().prefix(3).map { Evidence(field: .who, text: $0.text, page: $0.line.page, box: $0.line.box) }
+
+        if let hit = kindHit, let l = x.lines.first(where: { $0.text.lowercased().contains(hit) }) {
+            a.evidence.append(Evidence(field: .kind, text: l.text, page: l.page, box: l.box))
+            let isTitle = largestLines(x, count: 4).contains(l)
+            a.reasons.append(isTitle ? "The word \(l.text.trimmingCharacters(in: .whitespaces).uppercased()) is a heading on the page." : "It mentions \u{201C}\(hit)\u{201D}.")
+        }
+
+        let needsTitle: Set<DocKind> = [.document, .scan, .screenshot, .report, .letter, .contract, .itinerary, .resume, .spreadsheet, .presentation]
+        if needsTitle.contains(kind) {
+            let titles = titleCandidates(x, excluding: a.who, kind: kind)
+            if let t = titles.first {
+                a.what = t.text
+                a.evidence.append(Evidence(field: .what, text: t.line.text, page: t.line.page, box: t.line.box))
+                a.fieldConfidence["what"] = 0.7
+            }
+            a.alternatives += titles.dropFirst().prefix(3).map { Evidence(field: .what, text: $0.text, page: $0.line.page, box: $0.line.box) }
+        }
+
+        let moneyKinds: Set<DocKind> = [.invoice, .receipt, .bill, .statement, .payslip, .ticket, .boardingPass, .booking]
+        if moneyKinds.contains(kind) {
+            let amounts = amountCandidates(x, kind: kind)
+            if let m = amounts.first {
+                a.amount = m.money.display
+                a.evidence.append(Evidence(field: .amount, text: m.line.text, page: m.line.page, box: m.line.box))
+                a.fieldConfidence["amount"] = min(1, m.score / 9)
+                a.reasons.append(m.label.map { "The amount is next to \u{201C}\($0)\u{201D}." } ?? "It's the largest amount on the page.")
+                if let second = amounts.dropFirst().first(where: { $0.money.number != m.money.number && $0.score > m.score - 1.5 && $0.money.number > 0 }) {
+                    a.doubts.append("Two totals found")
+                    _ = second
+                }
+                let raw = m.line.text
+                if Parse.documentCurrency(x.text) == "₹", !x.text.contains("₹"), !raw.lowercased().contains("rs"), !raw.uppercased().contains("INR"),
+                   let first = m.money.display.dropFirst().first, first == "2" || first == "7", !m.corrected {
+                    a.doubts.append("Amount may be misread")
+                    if let alt = Parse.dropLeadingDigit(m.money, symbol: "₹") { a.alternatives.append(Evidence(field: .amount, text: alt.display, page: m.line.page, box: m.line.box)) }
+                }
+                if m.corrected { a.reasons.append("The currency sign was misread; the total matches the subtotal plus tax.") }
+                if let zero = amounts.first(where: { $0.money.number == 0 && $0.label != nil }), zero.label != m.label {
+                    a.reasons.append("\u{201C}\(zero.label!.capitalizedFirst)\u{201D} is \(zero.money.display) because it was paid, so Sift used the total.")
+                    a.alternatives.append(Evidence(field: .amount, text: zero.money.display, page: zero.line.page, box: zero.line.box))
+                }
+            } else if [.invoice, .receipt, .bill, .payslip].contains(kind) {
+                a.doubts.append("No total found")
+            }
+            a.alternatives += amounts.dropFirst().filter { $0.money.number > 0 }.prefix(3).map { Evidence(field: .amount, text: $0.money.display, page: $0.line.page, box: $0.line.box) }
+        }
+
+        if kind != .screenshot {
+            let dates = dateCandidates(x)
+            if let d = dates.first {
+                a.date = d.date
+                a.evidence.append(Evidence(field: .date, text: d.line.text, page: d.line.page, box: d.line.box))
+                a.fieldConfidence["date"] = d.label != nil ? 0.95 : 0.6
+                if let l = d.label { a.reasons.append("The date is the one labelled \u{201C}\(l.capitalizedFirst)\u{201D}.") }
+                let distinct = Set(dates.prefix(3).map { Calendar.current.startOfDay(for: $0.date) })
+                if d.label == nil && distinct.count > 1 { a.doubts.append("Several dates, none labelled") }
+            }
+            a.alternatives += dates.dropFirst().prefix(3).map { Evidence(field: .date, text: Format.date($0.date), page: $0.line.page, box: $0.line.box) }
+        }
+
+        if [.ticket, .boardingPass, .booking, .itinerary].contains(kind), let p = findRoute(x) {
+            a.place = p.text
+            a.evidence.append(Evidence(field: .place, text: p.line.text, page: p.line.page, box: p.line.box))
+            a.fieldConfidence["place"] = 0.85
+        }
+    }
+
+    // MARK: Who
+
+    static let legalSuffixes = ["inc", "llc", "ltd", "limited", "llp", "gmbh", "pvt", "private", "corp", "co", "plc", "s.a", "sa", "ag", "bv", "pte"]
+    static let orgWords = ["airways", "airlines", "air", "bank", "telecom", "hotels", "hotel", "resorts", "railways", "rail", "services", "technologies", "store", "mart", "market", "foods", "cafe", "restaurant", "pharmacy", "insurance", "energy", "power", "broadband", "studio", "labs", "university", "school", "college", "hospital", "clinic", "basket"]
+    static let notWho = ["invoice", "receipt", "bill to", "billed to", "ship to", "date", "total", "amount", "tax", "statement", "page", "description", "qty", "quantity", "rate", "price", "payment", "due", "paid", "subtotal", "sub total", "number", "no.", "address", "phone", "email", "www", "http", "attn", "dear", "boarding", "ticket", "booking", "flight", "seat", "gate", "order", "thank", "customer", "account", "summary", "details", "welcome", "hello", "home", "search", "menu", "sign in", "log in", "settings", "passenger", "e-ticket", "admit", "fresh", "on time", "departure", "arrival", "offer letter", "letter"]
+
+    struct WhoHit { let text: String; let raw: String; let line: TextLine; let score: Double; let why: String }
+
+    static func whoCandidates(_ x: Extraction, kind: DocKind) -> [WhoHit] {
+        let lines = x.lines.filter { $0.page == 0 }
+        guard !lines.isEmpty else { return [] }
+        let heights = lines.map(\.box.height).sorted()
+        let median = heights[heights.count / 2]
+        let orgs = organizationNames(in: lines.prefix(40).map(\.text).joined(separator: "\n"))
+        let billTo = lines.firstIndex { $0.text.lowercased().hasPrefix("bill to") || $0.text.lowercased().hasPrefix("billed to") || $0.text.lowercased().hasPrefix("ship to") }
+        var hits: [WhoHit] = []
+
+        for (i, line) in lines.prefix(40).enumerated() {
+            // The recipient sits right under "Bill to"; never pick it.
+            if let b = billTo, i == b + 1 || i == b + 2 { continue }
+            for raw in fragments(line.text) {
+                let t = cleanWho(raw)
+                let l = t.lowercased()
+                guard t.count >= 3, t.count <= 48, t.rangeOfCharacter(from: .letters) != nil else { continue }
+                let digits = t.filter(\.isNumber).count
+                if Double(digits) / Double(t.count) > 0.2 { continue }
+                if notWho.contains(where: { l == $0 || l.hasPrefix($0 + " ") || l.hasPrefix($0 + ":") || ($0.count > 4 && l.hasPrefix($0)) }) { continue }
+                if Parse.amount(in: t) != nil || !Parse.dates(in: t).isEmpty || t.contains("@") || t.contains("→") { continue }
+                let words = l.split(separator: " ").map { String($0).trimmingCharacters(in: .punctuationCharacters) }
+                var s = 0.0
+                var why = "position"
+                if words.contains(where: { legalSuffixes.contains($0) }) { s += 3.5; why = "legal" }
+                else if words.contains(where: { orgWords.contains($0) }) { s += 2.5; why = "org" }
+                if orgs.contains(where: { t.localizedCaseInsensitiveContains($0) && $0.count > 2 }) { s += 2; if why == "position" { why = "ner" } }
+                if i < 3 { s += 2 - Double(i) * 0.5 }
+                if line.box.minY < 0.2 { s += 1 }
+                if line.box.height > median * 1.35 { s += 1.5; if why == "position" { why = "heading" } }
+                if t == t.uppercased() && words.count <= 4 { s += 0.5 }
+                if words.count > 5 { s -= 2.5 }
+                if t.hasSuffix(":") { s -= 3 }
+                if ["street", "st,", "road", "suite", "floor", "avenue", "lane", "nagar", "sector"].contains(where: { l.contains($0) }) { s -= 4 }
+                guard s > 1.5 else { continue }
+                hits.append(WhoHit(text: Format.cleanName(t), raw: line.text, line: line, score: s, why: why))
+            }
+            // Org names inside a sentence ("…at Lumen Studio LLP.").
+            for org in embeddedOrgs(line.text) where !hits.contains(where: { $0.text == Format.cleanName(org) }) {
+                hits.append(WhoHit(text: Format.cleanName(org), raw: line.text, line: line, score: 3.2, why: "legal"))
+            }
+        }
+        // Fallback: a billing email's domain ("billing@nimbus.example" → "Nimbus").
+        if hits.isEmpty {
+            for line in lines {
+                guard let r = line.text.range(of: #"@([A-Za-z0-9-]+)\."#, options: .regularExpression) else { continue }
+                let domain = line.text[r].dropFirst().dropLast()
+                if ["gmail", "yahoo", "outlook", "hotmail", "icloud", "proton"].contains(domain.lowercased()) { continue }
+                hits.append(WhoHit(text: String(domain).capitalizedFirst, raw: line.text, line: line, score: 2, why: "email"))
+            }
+        }
+        var seen = Set<String>()
+        return hits.sorted { $0.score > $1.score }.filter { seen.insert($0.text.lowercased()).inserted }
+    }
+
+    static let embeddedOrgRegex = try! NSRegularExpression(pattern: #"((?:[A-Z][A-Za-z&'.-]+\s){1,4}(?:Inc|LLC|LLP|Ltd|Limited|GmbH|Pvt\.? Ltd|Corp|PLC)\b\.?)"#)
+
+    static func embeddedOrgs(_ s: String) -> [String] {
+        let ns = s as NSString
+        return embeddedOrgRegex.matches(in: s, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
+            .map { $0.replacingOccurrences(of: #"^(?:At|With|From|By|To|Of|The)\s"#, with: "", options: .regularExpression) }
+    }
+
+    static func whoReason(_ w: WhoHit) -> String {
+        switch w.why {
+        case "legal": "\u{201C}\(w.text)\u{201D} is a company name on the page."
+        case "org": "\u{201C}\(w.text)\u{201D} reads like the business that issued it."
+        case "ner": "\u{201C}\(w.text)\u{201D} is an organisation named at the top."
+        case "heading": "\u{201C}\(w.text)\u{201D} is the biggest name at the top of the page."
+        case "email": "The sender's email address is at \(w.text)."
+        default: "\u{201C}\(w.text)\u{201D} is printed at the top of the page."
+        }
+    }
+
+    static func fragments(_ s: String) -> [String] {
+        s.components(separatedBy: "   ").flatMap { $0.components(separatedBy: " • ") }.flatMap { $0.components(separatedBy: " · ") }
+    }
+
+    static func cleanWho(_ s: String) -> String {
+        var t = s.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "|•·-–—:,")))
+        for p in ["from ", "billed by ", "sold by ", "issued by ", "merchant: ", "seller: "] where t.lowercased().hasPrefix(p) {
+            t = String(t.dropFirst(p.count))
+        }
+        return t
+    }
+
+    static func organizationNames(in text: String) -> [String] {
+        let tagger = NLTagger(tagSchemes: [.nameType])
+        tagger.string = text
+        var out: [String] = []
+        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .nameType,
+                             options: [.omitWhitespace, .omitPunctuation, .joinNames]) { tag, range in
+            if tag == .organizationName { out.append(String(text[range])) }
+            return true
+        }
+        return out
+    }
+
+    // MARK: What (title)
+
+    struct TitleHit { let text: String; let line: TextLine; let score: Double }
+
+    static func titleCandidates(_ x: Extraction, excluding who: String?, kind: DocKind) -> [TitleHit] {
+        let lines = x.lines.filter { $0.page == 0 }
+        let kindWord = kind.nameWord.lowercased()
+        var out: [TitleHit] = []
+        for (i, l) in lines.prefix(30).enumerated() {
+            for frag in fragments(l.text) {
+                var t = Format.titleTrim(frag, maxWords: 6)
+                let low = t.lowercased()
+                guard t.count >= 3, t.count <= 60, t.rangeOfCharacter(from: .letters) != nil else { continue }
+                if let w = who, low.contains(w.lowercased()) || w.lowercased().contains(low) { continue }
+                if Parse.amount(in: t) != nil || !Parse.dates(in: t).isEmpty { continue }
+                if t.filter(\.isNumber).count > t.count / 3 { continue }
+                if low.hasPrefix("http") || t.contains("@") || low.hasPrefix("dear") { continue }
+                if ["invoice", "receipt", "tax invoice", "bill", "statement", "e-ticket", "ticket", "boarding pass"].contains(low) { continue }
+                if !kindWord.isEmpty, low == kindWord { continue }
+                t = Format.cleanName(t)
+                let words = t.split(separator: " ").count
+                var s = Double(l.box.height) * 60 - Double(i) * 0.2
+                if words >= 2 && words <= 6 { s += 1 }
+                if words == 1 { s -= 0.8 }
+                if l.box.minY < 0.3 { s += 0.6 }
+                if frag.count < l.text.count { s -= 0.3 }
+                out.append(TitleHit(text: t, line: l, score: s))
+            }
+        }
+        var seen = Set<String>()
+        return out.sorted { $0.score > $1.score }.filter { seen.insert($0.text.lowercased()).inserted }
+    }
+
+    // MARK: Amount
+
+    static let totalLabels: [(String, Double)] = [
+        ("grand total", 10), ("total amount payable", 10), ("total amount", 9), ("amount paid", 8.5), ("total paid", 8.5), ("you paid", 8.5),
+        ("net pay", 9), ("net salary", 9), ("total due", 8), ("balance due", 7.5), ("amount due", 7), ("amount payable", 8), ("total", 7.5),
+        ("fare", 5), ("ticket price", 6), ("amount", 4), ("price", 3), ("paid", 3),
+    ]
+
+    struct AmountHit { let money: Money; let line: TextLine; let score: Double; let label: String?; let corrected: Bool }
+
+    static func amountCandidates(_ x: Extraction, kind: DocKind) -> [AmountHit] {
+        var hits: [AmountHit] = []
+        let lines = x.lines
+        let currency = Parse.documentCurrency(x.text)
+        var subtotal: Double?
+        var taxes = 0.0
+        for l in lines {
+            let low = l.text.lowercased()
+            if low.contains("subtotal") || low.contains("sub total"), let m = Parse.amount(in: l.text, defaultSymbol: currency) { subtotal = m.number }
+            if (low.contains("gst") || low.contains("tax") || low.contains("vat")) && !low.contains("total"), let m = Parse.amount(in: l.text, defaultSymbol: currency) { taxes += m.number }
+        }
+        for (i, line) in lines.enumerated() {
+            let low = line.text.lowercased()
+            var label = totalLabels.first { low.contains($0.0) && !($0.0 == "total" && (low.contains("subtotal") || low.contains("sub total"))) }
+            var labelBonus = label?.1 ?? 0
+            if label == nil, i > 0 {
+                let prev = lines[i - 1].text.lowercased().trimmingCharacters(in: .whitespaces)
+                if let l = totalLabels.first(where: { prev.hasSuffix($0.0) || prev == $0.0 }) { label = l; labelBonus = l.1 - 1 }
+            }
+            // Bare numbers only count on labelled lines.
+            guard var money = Parse.amount(in: line.text, defaultSymbol: label != nil ? currency : nil) else { continue }
+            var corrected = false
+            // OCR often reads ₹ as 2 or 7: check against subtotal + tax.
+            if let sub = subtotal, money.number > (sub + taxes) * 1.5, let fixed = Parse.dropLeadingDigit(money, symbol: currency),
+               abs(fixed.number - (sub + taxes)) <= max(2, (sub + taxes) * 0.02) {
+                money = fixed; corrected = true
+            }
+            var score = 1.0 + labelBonus
+            if low.contains("subtotal") || low.contains("sub total") { score -= 3 }
+            if (low.contains("tax") || low.contains("gst") || low.contains("vat")) && !low.contains("total") { score -= 3 }
+            if money.number == 0 { score -= 6 }
+            if label == nil && money.number > 0 { score += min(money.number / 10_000, 1) }
+            if let sub = subtotal, abs(money.number - (sub + taxes)) < max(1, sub * 0.02), taxes > 0 { score += 1.5 }
+            hits.append(AmountHit(money: money, line: line, score: score, label: label?.0, corrected: corrected))
+        }
+        if !hits.contains(where: { $0.label != nil && $0.money.number > 0 }), ![.invoice, .receipt, .bill, .payslip].contains(kind) {
+            hits.removeAll { $0.label == nil }
+        }
+        var seen = Set<Double>()
+        return hits.sorted { $0.score > $1.score }.filter { seen.insert($0.money.number).inserted || $0.money.number == 0 }
+    }
+
+    // MARK: Date
+
+    static let dateLabels: [(String, Double)] = [
+        ("invoice date", 6), ("issued", 6), ("date of issue", 6), ("bill date", 6), ("statement date", 6), ("pay date", 5), ("dated", 5),
+        ("travel date", 7), ("date of journey", 7), ("departure", 6), ("departs", 6), ("check-in", 6), ("check in", 6), ("show date", 7), ("event date", 7),
+        ("start date", 4), ("date", 4), ("due", -2), ("pay before", -3), ("valid until", -3), ("expires", -3), ("generated", -1), ("printed", -1), ("billing period", -1),
+    ]
+
+    struct DateHit { let date: Date; let line: TextLine; let score: Double; let label: String? }
+
+    static func dateCandidates(_ x: Extraction) -> [DateHit] {
+        var hits: [DateHit] = []
+        let now = Date()
+        for (i, line) in x.lines.enumerated() {
+            let low = line.text.lowercased()
+            for (d, _) in Parse.dates(in: line.text) {
+                guard d.timeIntervalSince(now) < 3 * 365 * 86400, d > Date(timeIntervalSince1970: 631_152_000) else { continue }
+                var s = 1.0 - Double(i) * 0.02
+                var label = dateLabels.first { low.contains($0.0) }
+                if label == nil, i > 0 { label = dateLabels.first { x.lines[i - 1].text.lowercased().hasSuffix($0.0) } }
+                s += label?.1 ?? 0
+                hits.append(DateHit(date: d, line: line, score: s, label: (label?.1 ?? 0) > 0 ? label?.0 : nil))
+            }
+        }
+        var seen = Set<Date>()
+        return hits.sorted { $0.score > $1.score }.filter { seen.insert(Calendar.current.startOfDay(for: $0.date)).inserted }
+    }
+
+    static func dateFromName(_ name: String) -> Date? {
+        // "Screenshot 2026-11-13 at 09.41.22"
+        if let r = name.range(of: #"(\d{4}-\d{2}-\d{2})(?: at |[ _T-])(\d{1,2})[.:](\d{2})(?:[.:](\d{2}))?"#, options: .regularExpression) {
+            let s = String(name[r])
+            let digits = s.split { !$0.isNumber }.compactMap { Int($0) }
+            if digits.count >= 5 {
+                var c = DateComponents(); c.year = digits[0]; c.month = digits[1]; c.day = digits[2]; c.hour = digits[3]; c.minute = digits[4]
+                if let d = Calendar.current.date(from: c) { return d }
+            }
+        }
+        return Parse.dates(in: name).first?.0
+    }
+
+    static func fileDate(_ url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate
+    }
+
+    // MARK: Route
+
+    struct RouteHit { let text: String; let line: TextLine }
+
+    static func findRoute(_ x: Extraction) -> RouteHit? {
+        for line in x.lines {
+            if let r = line.text.range(of: #"\b([A-Z]{3})\s*(?:→|->|–|—|-|to|✈)\s*([A-Z]{3})\b"#, options: .regularExpression) {
+                let codes = String(line.text[r]).components(separatedBy: CharacterSet.uppercaseLetters.inverted).filter { $0.count == 3 }
+                if codes.count == 2 { return RouteHit(text: "\(codes[0])-\(codes[1])", line: line) }
+            }
+            if let r = line.text.range(of: #"\b([A-Z][a-z]+(?: [A-Z][a-z]+)?) to ([A-Z][a-z]+(?: [A-Z][a-z]+)?)\b"#, options: .regularExpression) {
+                return RouteHit(text: String(line.text[r]), line: line)
+            }
+        }
+        return nil
+    }
+
+    // MARK: Photos & audio
+
+    static let boringLabels: Set<String> = ["structure", "material", "textile", "document", "paper", "text", "screenshot", "consumer electronics", "machine", "indoor", "outdoor", "wood processed", "liquid", "water body", "printed page", "sky", "blue sky"]
+
+    static func sceneTitle(_ labels: [String]) -> String? {
+        let useful = labels.filter { !boringLabels.contains($0) }.prefix(2).map { $0.capitalized }
+        guard !useful.isEmpty else { return nil }
+        return useful.joined(separator: " ")
+    }
+
+    static func summarize(_ transcript: String) -> String {
+        Format.titleTrim(transcript.split(separator: " ").prefix(5).joined(separator: " ")).capitalized
+    }
+
+    // MARK: Confidence
+
+    static func confidence(_ a: inout Analysis) -> Double {
+        switch a.kind {
+        case .installer, .archive, .ebook, .video: return 0.95
+        case .code, .other: return 0
+        case .audio: return a.what != nil ? 0.88 : 0.7
+        case .photo: return a.what != nil ? 0.86 : 0.7
+        case .screenshot: return 0.9
+        default: break
+        }
+        var c = 0.0
+        let strong: Set<DocKind> = [.invoice, .receipt, .bill, .statement, .payslip, .tax, .ticket, .boardingPass, .booking]
+        c += strong.contains(a.kind) ? 0.4 : (a.kind == .document || a.kind == .scan ? 0.2 : 0.3)
+        if a.who != nil { c += 0.15 + 0.15 * a.confidence(for: .who) }
+        if a.date != nil { c += 0.1 + 0.1 * a.confidence(for: .date) }
+        if a.amount != nil { c += 0.1 }
+        if a.what != nil { c += 0.1 }
+        if a.who == nil && strong.contains(a.kind) { a.doubts.append("Couldn't tell who it's from") }
+        return min(1, c)
+    }
+}
+
+extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}

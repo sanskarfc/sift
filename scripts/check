@@ -1,0 +1,6 @@
+#!/bin/bash
+# Build everything and run the test suite.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scripts/toolchain swift build
+scripts/toolchain swift test --skip DumpTests

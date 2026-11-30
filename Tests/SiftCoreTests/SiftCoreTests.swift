@@ -1,0 +1,221 @@
+import XCTest
+@testable import SiftCore
+
+final class ParseTests: XCTestCase {
+    func testAmounts() {
+        XCTAssertEqual(Parse.amount(in: "Total   $138.80")?.display, "$138.80")
+        XCTAssertEqual(Parse.amount(in: "TOTAL ₹1,486.00")?.display, "₹1,486")
+        XCTAssertEqual(Parse.amount(in: "Amount 1,250.00 EUR")?.display, "€1,250")
+        XCTAssertEqual(Parse.amount(in: "Rs. 2304")?.display, "₹2,304")
+        XCTAssertNil(Parse.amount(in: "Seat 14C Gate B7"))
+        XCTAssertEqual(Parse.amount(in: "Sub total 1,415.00", defaultSymbol: "₹")?.number, 1415)
+        XCTAssertNil(Parse.amount(in: "CGST 2.5%", defaultSymbol: "₹"))
+    }
+
+    func testDates() {
+        let f = { (s: String) in Parse.dates(in: s).first.map { Format.date($0.0) } }
+        XCTAssertEqual(f("Issued 02 Oct 2026"), "2026-10-02")
+        XCTAssertEqual(f("Screenshot 2026-11-13 at 09.41.22"), "2026-11-13")
+        XCTAssertEqual(f("Sat, 06 Dec 2026 • Gates open"), "2026-12-06")
+        XCTAssertNil(f("Boarding time 06:10"))
+    }
+
+    func testNames() {
+        XCTAssertEqual(Format.cleanName("Nimbus Cloud Services, Inc."), "Nimbus Cloud Services")
+        XCTAssertEqual(Format.cleanName("DAILY BASKET"), "Daily Basket")
+        XCTAssertEqual(Format.cleanName("HDFC Bank Ltd"), "HDFC Bank")
+        XCTAssertEqual(Format.cleanName("Lumen Studio LLP"), "Lumen Studio")
+        XCTAssertEqual(Format.headline("flight status of iPhone"), "Flight Status of iPhone")
+        XCTAssertEqual(Format.sanitize("a/b: c  d."), "a-b- c d")
+    }
+
+    func testPersonChosenNames() {
+        XCTAssertTrue(Namer.looksChosenByPerson("Q3 roadmap draft"))
+        XCTAssertTrue(Namer.looksChosenByPerson("Wedding guest list"))
+        XCTAssertFalse(Namer.looksChosenByPerson("IMG_5019"))
+        XCTAssertFalse(Namer.looksChosenByPerson("Budget_2026 (1)"))
+        XCTAssertFalse(Namer.looksChosenByPerson("download (28)"))
+        XCTAssertFalse(Namer.looksChosenByPerson("166623"))
+        XCTAssertFalse(Namer.looksChosenByPerson("Screenshot 2026-11-13 at 09.41.22"))
+    }
+}
+
+final class NamerTests: XCTestCase {
+    func analysis(_ kind: DocKind, who: String? = nil, what: String? = nil, amount: String? = nil, date: String? = nil) -> Analysis {
+        var a = Analysis(kind: kind, who: who, what: what, amount: amount, date: date.flatMap { Parse.dates(in: $0).first?.0 }, category: kind.defaultCategory, confidence: 0.95)
+        a.fieldConfidence = ["who": 1, "date": 1]
+        return a
+    }
+
+    func testTemplateOrderAndTokens() {
+        let a = analysis(.invoice, who: "Nimbus Cloud Services", amount: "$138.80", date: "2026-10-02")
+        let url = URL(fileURLWithPath: "/tmp/invoice (3).pdf")
+        XCTAssertEqual(Namer.name(for: a, original: url, settings: Settings()), "Nimbus Cloud Services Invoice 2026-10-02 $138.80.pdf")
+        var s = Settings(); s.template = "{date} {who} {what} {amount}"
+        XCTAssertEqual(Namer.name(for: a, original: url, settings: s), "2026-10-02 Nimbus Cloud Services Invoice $138.80.pdf")
+        let tokens = Namer.tokens(for: a, original: url, settings: Settings())!
+        XCTAssertEqual(tokens.map(\.field), [.who, .what, .date, .amount])
+    }
+
+    func testPeriodDates() {
+        let a = analysis(.statement, who: "HDFC Bank", date: "2026-10-31")
+        XCTAssertEqual(Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/stmt.pdf"), settings: Settings()), "HDFC Bank Statement 2026-10.pdf")
+    }
+
+    func testLeavesAloneWhenUnsureOrPersonNamed() {
+        var a = analysis(.invoice, who: "Nimbus")
+        a.confidence = 0.4
+        XCTAssertEqual(Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/x.pdf"), settings: Settings()), "x.pdf")
+        let b = analysis(.invoice, who: "Nimbus", date: "2026-10-02")
+        XCTAssertEqual(Namer.name(for: b, original: URL(fileURLWithPath: "/tmp/Nimbus october invoice.pdf"), settings: Settings()), "Nimbus october invoice.pdf")
+        XCTAssertEqual(Namer.name(for: analysis(.archive), original: URL(fileURLWithPath: "/tmp/a.zip"), settings: Settings()), "a.zip")
+    }
+
+    func testLengthCap() {
+        let a = analysis(.document, who: "An Extraordinarily Long Organisation Name For Testing Purposes", what: "A very long title that goes on and on about many many things indeed", date: "2026-01-01")
+        let n = Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/document.pdf"), settings: Settings())
+        XCTAssertLessThanOrEqual((n as NSString).deletingPathExtension.count, 80, n)
+        XCTAssertTrue(n.contains("2026-01-01"))
+    }
+}
+
+final class PipelineTests: XCTestCase {
+    var dir: URL!
+
+    override func setUp() async throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("sift-tests-\(UUID().uuidString)")
+        _ = try Samples.make(in: dir)
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: dir) }
+
+    func testSamplesAreNamedAndSorted() async throws {
+        let ps = await Scanner.scan([dir], settings: Settings())
+        let by = Dictionary(uniqueKeysWithValues: ps.map { ($0.originalName, $0) })
+        XCTAssertEqual(by["invoice.pdf"]?.newName, "Nimbus Cloud Services Invoice 2026-10-02 $138.80.pdf")
+        XCTAssertEqual(by["invoice.pdf"]?.category, "Finance")
+        XCTAssertEqual(by["document.pdf"]?.newName, "Brightwave Energy Bill 2026-11-04 ₹2,304.pdf")
+        XCTAssertEqual(by["IMG_4100.JPG"]?.newName, "Daily Basket Receipt 2026-11-09 ₹1,486.JPG")
+        XCTAssertEqual(by["IMG_5019.PNG"]?.newName, "Indus Airways Boarding Pass BOM-DEL 2026-11-16.PNG")
+        XCTAssertEqual(by["IMG_5019.PNG"]?.category, "Travel")
+        XCTAssertEqual(by["untitled.txt"]?.newName, "Lumen Studio Offer Letter 2027-01-05.txt")
+        XCTAssertEqual(by["brand-assets-final.zip"]?.newName, "brand-assets-final.zip")
+        XCTAssertTrue(by["Screenshot 2026-11-13 at 09.41.22.png"]?.newName.hasPrefix("Screenshot Flight Status 2026-11-13") ?? false)
+        XCTAssertEqual(by["download (28).png"]?.analysis.kind, .ticket)
+        // Evidence boxes exist for the invoice fields.
+        let fields = Set(by["invoice.pdf"]!.analysis.evidence.filter { $0.box != nil }.map(\.field))
+        XCTAssertTrue(fields.isSuperset(of: [.who, .amount, .date]))
+        XCTAssertEqual(by["invoice.pdf"]?.analysis.band, .sure)
+    }
+
+    func testApplyAndUndoRoundTrip() async throws {
+        let lib = Library(directory: dir.appendingPathComponent(".state"))
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent(".state"), withIntermediateDirectories: true)
+        let before = Set(try FileManager.default.contentsOfDirectory(atPath: dir.path))
+        var ps = await Scanner.scan([dir], settings: Settings())
+        for i in ps.indices { ps[i].included = true }
+        var s = Settings(); s.addFinderTags = false
+        let (batch, failures) = await lib.apply(ps, settings: s, origin: .manual)
+        XCTAssertTrue(failures.isEmpty)
+        let moved = try XCTUnwrap(batch)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Finance/Nimbus Cloud Services Invoice 2026-10-02 $138.80.pdf").path))
+        let errors = await lib.undo(batch: moved.id)
+        XCTAssertTrue(errors.isEmpty, "\(errors)")
+        let after = Set(try FileManager.default.contentsOfDirectory(atPath: dir.path))
+        XCTAssertEqual(before, after, "undo must restore every file under its old name and remove empty folders")
+    }
+
+    func testCollisionGetsNumber() throws {
+        try "".write(to: dir.appendingPathComponent("x.txt"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(Namer.uniqueURL(for: "x.txt", in: dir).lastPathComponent, "x 2.txt")
+        XCTAssertEqual(Namer.uniqueURL(for: "x.txt", in: dir, reserved: [dir.appendingPathComponent("x 2.txt").path.lowercased()]).lastPathComponent, "x 3.txt")
+    }
+
+    func testSearchByMeaning() async throws {
+        let index = SearchIndex(directory: dir)
+        for p in await Scanner.scan([dir], settings: Settings()) {
+            await index.record(p.analysis, text: p.analysis.excerpt, at: p.source, originalName: p.originalName)
+        }
+        let flight = await index.search("flight to delhi")
+        XCTAssertTrue(["IMG_5019.PNG", "Screenshot 2026-11-13 at 09.41.22.png"].contains(flight.first?.file.url.lastPathComponent ?? ""), "\(flight.map(\.file.url.lastPathComponent))")
+        let groceries = await index.search("groceries")
+        XCTAssertEqual(groceries.first?.file.url.lastPathComponent, "IMG_4100.JPG")
+    }
+
+    func testDuplicates() throws {
+        let a = dir.appendingPathComponent("invoice.pdf"), b = dir.appendingPathComponent("invoice copy.pdf")
+        try FileManager.default.copyItem(at: a, to: b)
+        let groups = Duplicates.groups(Scanner.candidates(in: dir, settings: Settings()))
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(Set(groups[0].map(\.lastPathComponent)), ["invoice.pdf", "invoice copy.pdf"])
+    }
+}
+
+final class RulesAndHistoryTests: XCTestCase {
+    var dir: URL!
+    override func setUp() async throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("sift-rules-\(UUID().uuidString)")
+        _ = try Samples.make(in: dir)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent(".state"), withIntermediateDirectories: true)
+    }
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: dir) }
+
+    func testAliasRouteAndIgnoreRules() async throws {
+        var s = Settings()
+        s.rules = [
+            .alias("Nimbus Cloud Services", to: "Nimbus"),
+            .route(.from, "Lumen Studio", to: "Work/Clients/Lumen"),
+            .ignore(.nameContains, "brand-assets"),
+        ]
+        let ps = await Scanner.scan([dir], settings: s)
+        let by = Dictionary(uniqueKeysWithValues: ps.map { ($0.originalName, $0) })
+        XCTAssertEqual(by["invoice.pdf"]?.newName, "Nimbus Invoice 2026-10-02 $138.80.pdf")
+        XCTAssertEqual(by["untitled.txt"]?.category, "Work/Clients/Lumen")
+        XCTAssertEqual(by["brand-assets-final.zip"]?.included, false)
+        XCTAssertEqual(by["brand-assets-final.zip"]?.category, "")
+    }
+
+    func testRestoreConflictAndRedo() async throws {
+        let lib = Library(directory: dir.appendingPathComponent(".state"))
+        var s = Settings(); s.addFinderTags = false
+        let ps = await Scanner.scan(files: [dir.appendingPathComponent("invoice.pdf")], settings: s)
+        let applied = await lib.apply(ps, settings: s, origin: .manual)
+        let batch = try XCTUnwrap(applied.batch)
+        // Something new takes the old name before undo.
+        try "x".write(to: dir.appendingPathComponent("invoice.pdf"), atomically: true, encoding: .utf8)
+        _ = await lib.undo(batch: batch.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("invoice (restored).pdf").path))
+        let hist = await lib.history()
+        XCTAssertEqual(hist.first?.moves.first?.problem, "Restored as invoice (restored).pdf")
+        let errs = await lib.redo(batch: batch.id)
+        XCTAssertTrue(errs.isEmpty, "\(errs)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Finance/Nimbus Cloud Services Invoice 2026-10-02 $138.80.pdf").path))
+    }
+
+    func testUndoFindsFileUserMoved() async throws {
+        let lib = Library(directory: dir.appendingPathComponent(".state"))
+        var s = Settings(); s.addFinderTags = false
+        let ps = await Scanner.scan(files: [dir.appendingPathComponent("document.pdf")], settings: s)
+        let applied = await lib.apply(ps, settings: s, origin: .manual)
+        let batch = try XCTUnwrap(applied.batch)
+        let moved = batch.moves[0].to
+        let elsewhere = dir.appendingPathComponent("elsewhere.pdf")
+        try FileManager.default.moveItem(at: moved, to: elsewhere)
+        let errs = await lib.undo(batch: batch.id)
+        XCTAssertTrue(errs.isEmpty, "\(errs)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("document.pdf").path))
+    }
+
+    func testLearningSuggestsAfterThree() async {
+        let l = Learning(directory: dir.appendingPathComponent(".state"))
+        for _ in 0..<2 { await l.corrected(.who, from: "HDFC Bank Limited", to: "HDFC") }
+        let none = await l.suggestions()
+        XCTAssertTrue(none.isEmpty)
+        await l.corrected(.who, from: "HDFC Bank Limited", to: "HDFC")
+        let s = await l.suggestions()
+        XCTAssertEqual(s.first?.rule.action, .callAs("HDFC"))
+        await l.dismiss(s[0])
+        let after = await l.suggestions()
+        XCTAssertTrue(after.isEmpty)
+    }
+}
