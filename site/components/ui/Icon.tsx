@@ -101,6 +101,21 @@ const glyphs: Record<string, React.ReactNode> = {
       <path d="M12 8v8M8 12h8" />
     </g>
   ),
+  ask: (
+    <g {...S}>
+      <path d="M5.3 4.5h13.4c1 0 1.8.8 1.8 1.8v8.4c0 1-.8 1.8-1.8 1.8H12l-4.5 3.5v-3.5H5.3c-1 0-1.8-.8-1.8-1.8V6.3c0-1 .8-1.8 1.8-1.8Z" />
+      <path d="M10 8.9a2.1 2.1 0 1 1 3 1.9c-.6.3-1 .7-1 1.3" />
+      <path d="M12 13.9v.1" strokeWidth={2.2} />
+    </g>
+  ),
+  branch: (
+    <g {...S}>
+      <circle cx="7" cy="5.5" r="2" />
+      <circle cx="17" cy="5.5" r="2" />
+      <circle cx="12" cy="18.5" r="2" />
+      <path d="M7 7.5c0 4 5 3.5 5 9M17 7.5c0 4-5 3.5-5 9" />
+    </g>
+  ),
   undo: <path {...S} d="M9 14 4.5 9.5 9 5M4.5 9.5h10a5 5 0 0 1 0 10H11" />,
   share: (
     <g {...S}>

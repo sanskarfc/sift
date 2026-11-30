@@ -177,7 +177,7 @@ Each file also carries `tokens: {text, field}[]` (so names render as linked toke
 
 ## 5. Sections
 
-Order: Nav · Hero · Sort · Sure or silent · Auto-sort · Search · The app · Agents · On this Mac · Compare · Free · FAQ · Footer.
+Order: Nav · Hero · Sort · Sure or silent · Auto-sort · Search · Ask · Clean up · The app · Agents · On this Mac · Compare · Free · FAQ · Footer.
 
 Every section: `eyebrow`, one serif `h2`, one `lede`, then the demo. Heading blocks are left-aligned on a 7-column measure, except Hero and Free, which are centred.
 
@@ -186,11 +186,11 @@ Every section: `eyebrow`, one serif `h2`, one `lede`, then the demo. Heading blo
 Sticky, 56 px, `--bg` at 80% with `backdrop-filter: blur(20px)`, hairline bottom border that appears after 8 px of scroll.
 
 ```
-[glyph] Sift          How it works   Agents   Compare   FAQ        ★ 1,204   [ Download ]
+[glyph] Sift          How it works   Ask   Agents   Compare   FAQ        ★ 1,204   [ Download ]
 ```
 
 - Glyph: the menu bar glyph (`../DESIGN.md` §7) as inline SVG, 18 px, `currentColor`.
-- Links (14 px, `--text-2`, hover `--text`): `#sort`, `#agents`, `#compare`, `#faq`.
+- Links (14 px, `--text-2`, hover `--text`): `#sort`, `#ask`, `#agents`, `#compare`, `#faq`.
 - Star pill: GitHub mark + count, links to `https://github.com/sanskarfc/sift`. Count is fetched server-side from the GitHub API with `revalidate: 3600`; if the fetch fails or the count is under 50, show `Star` with no number.
 - `Download`: small primary button, 32 px high. Hidden while the hero CTA is on screen.
 - Under 768 px: glyph, wordmark, `Download` only.
@@ -408,7 +408,7 @@ The toast is not drawn inside a laptop frame. **It drops from the top of the vis
 
 - Eyebrow: `SEARCH`
 - H2: `Find it by what it is.`
-- Lede: `Search by meaning or by words, across everything Sift has read. Amounts add themselves up.`
+- Lede: `Search by words, by meaning, or by what a photo shows, across every file Sift has read, sorted or not. Amounts add themselves up.`
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
@@ -448,7 +448,51 @@ Required results for the four presets:
 - Empty field: `Recent` (rows 1, 11, 15) and the four presets inside the panel under `Try`.
 - No results: `Nothing matches "…".`
 - When the section enters view for the first time, the first preset types itself once. This is the only self-starting demo below the hero, and it stops for good on any keystroke.
-- Caption under the panel: `From any app, press ⌃⌥S.` with the three keys drawn as keycaps.
+- Caption under the panel: `One bar for files, commands and questions. ⌘K in Sift, ⌃⌥S from any app.` with the keys drawn as keycaps.
+
+### 5.5b Ask — `#ask` (0.2.0)
+
+- Eyebrow: `ASK`
+- H2: `Ask your files. Check the answer.`
+- Lede: `Ask in plain words. Sift adds up the amounts or quotes the line, and every answer points to the exact line it came from. When your files do not say, Sift tells you so.`
+
+One panel, `--card`, radius 20, `lifted` shadow, 960 wide, 468 high, two columns (answer · 340 px source). It is the app's Ask screen (`../DESIGN.md` 4.16) reduced to what proves the claim: an answer, how it was made, and the line it came from.
+
+- **Field row**, 64 px: the `questionmark.bubble` glyph and the question at 20 px. It is not an input; the visitor picks one of three questions below the panel. A page that cannot really answer must not offer a free field.
+- **Answer.** The number or date in `--rounded` 52 px, a route chip at the trailing edge (neutral capsule, words only), one `--text` sentence, one `caption` saying how it was made.
+- **Rows** (computed answers only): Date · From · What · Amount, tabular digits, a total line, and a numbered citation button per row. Pressing one selects that row's source. The selected row takes `--accent-soft`.
+- **Source column**, `WHERE THIS CAME FROM`: a paper page (`--paper`, radius 4, `page` shadow) with four lines of the document at 60%, the cited line at full strength in an accent ring with the tag `CITED`; under it the quote in quotation marks and `Page 1 · file name`.
+- Presets under the panel, as in Search, with `aria-pressed` on the current one. Picking one types the question at 22 ms per character while the old answer dims to 35%, then the answer and source fade in together. Reduce Motion: no typing.
+- Resting state, server-rendered: the first answer, complete. Nothing self-starts.
+
+| Question | Answer | Chip · caption | Source |
+|---|---|---|---|
+| `How much did I pay Nimbus in October?` | `$416.40` · `Three files from Nimbus Cloud Services dated October 2026.` · rows 1, 2, 3 | `Computed` · `Added up by Sift from the rows below.` | `"Total $138.80"`, one per invoice |
+| `When is the electricity bill due?` | `18 Nov 2026` · `Brightwave Energy bill, ₹2,304.` | `Computed` · `Read from the line on the right.` | `"Pay before 18 Nov 2026 to avoid late fee."` |
+| `What is my passport number?` | `Sift could not find that in your files.` · `Sift only answers from files it has read. Try other words, or read more folders.` | `Not found` | `No sources, no guess.` |
+
+Caption under the presets, centred: `Longer answers can be written by Apple Intelligence or the Sift Model, on this Mac, and are checked against the passages they came from. If a number, date or name is not in your files, you get the passages instead.`
+
+A live region reads the answer, the chip and the first source when an answer arrives.
+
+### 5.5c Clean up — `#cleanup` (0.2.0)
+
+- Eyebrow: `CLEAN UP`
+- H2: `Clutter found. Nothing thrown away.`
+- Lede: `Cleanup finds installers you have already installed, old screenshots, files not opened in months, the largest files, and near-identical photos. You choose what goes, to the Trash or into a Cleanup folder to hold. One Undo brings it all back.`
+
+Two cards side by side (stacked under 900 px), `--card`, radius 20, drawn at rest with no script: both are review screens, and the point is that nothing has moved yet. Each is one `role="img"` with a full text alternative.
+
+- **Cleanup** (`../DESIGN.md` 4.17): the five finder chips with `Similar photos` selected; one set, `3 shots`: `IMG_4471.jpg` with the accent `Best shot` tag, `Sharpest, highest resolution` and `Keep`; `IMG_4472.jpg` `Slightly blurred` 196 KB and `IMG_4473.jpg` `Smaller copy` 88 KB, both checked. Footer: `2 selected · 284 KB · nothing has moved yet` and a `Trash | Hold` control with Hold selected.
+- **Tidy** (`../DESIGN.md` 4.18): a checked shelf `paper-era/` · `3 folders` with tiles `paper-era-api` and `paper-era-web` (branch glyph) and `paper-era-docs`, reason `They all start with “paper-era”.`; an unchecked shelf `Lumen/` with the amber `Suggested` chip, `brand refresh lumen` and `invoices-lumen`, reason `These look related, but their names do not match.`; `LEFT AS THEY ARE`: `Archive`, `Finance`, `notes`. Footer: `3 folders into 1 group · nothing has moved yet` and the key `Git repository. It moves as one.`
+
+Under the cards, three notes in a row (hairline above each, `h3` + body):
+
+| Title | Body |
+|---|---|
+| `Tidy a Desktop of project folders.` | `Folders that start the same way are gathered into one. They move whole. A git repository moves as one, and nothing inside it is opened or changed.` |
+| `The best shot is kept.` | `From a burst of near-identical photos Sift keeps the sharpest, and says why it chose it.` |
+| `Duplicates get a folder.` | `Extra copies move to a Duplicates folder beside them, or to the Trash if you prefer. Sift never deletes.` |
 
 ### 5.6 The app — `#app`
 
@@ -462,8 +506,8 @@ One full-width window screenshot (S1), then a bento grid, 3 columns × 2 rows, g
 ┌───────────────────────── S1: review + inspector, full width ─────────────────┐
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌──────────────────────┬──────────────────────┬──────────────────────┐
-│ Right-click in       │ Rules read like      │ Copies, found by     │
-│ Finder.          S2  │ sentences.       S4  │ what's inside.   S5  │
+│ Right-click in       │ Rules in plain       │ Copies, found by     │
+│ Finder.          S2  │ English.         S4  │ what's inside.   S5  │
 ├──────────────────────┼──────────────────────┴──────────────────────┤
 │ Photos and voice     │ Undo, forever.                          S6  │
 │ memos too.     S7+S8 │                                             │
@@ -473,14 +517,27 @@ One full-width window screenshot (S1), then a bento grid, 3 columns × 2 rows, g
 | Tile | Title | Caption |
 |---|---|---|
 | S2 | `Right-click in Finder.` | `Smart Rename with Sift and Sort with Sift act at once when Sift is sure. Otherwise a small panel asks first.` |
-| S4 | `Rules read like sentences.` | `Correct the same thing three times and Sift offers to remember it.` |
-| S5 | `Copies, found by what's inside.` | `Identical files and re-exports. Extras go to the Trash as one batch you can undo.` |
+| S4 | `Rules in plain English.` | `Type “anything from Lumen over $500 goes in Work/Big invoices”. Sift shows what it understood before it saves.` |
+| S5 | `Copies, found by what's inside.` | `Identical files and re-exports. Extras move to a Duplicates folder, or the Trash, as one batch you can undo.` |
 | S7 + S8 | `Photos and voice memos too.` | `Photos are named by scene and place. Voice memos by what was said. Both on this Mac.` |
 | S6 | `Undo, forever.` | `Per file or per batch, with Redo. Sift finds a file even if you moved it since.` |
 
 Screenshots swap with the theme (`<picture>` with `media="(prefers-color-scheme: dark)"`, plus a class override when the visitor forces a theme). Hover on a tile: the screenshot moves up 4 px (`snap`). Nothing else.
 
-Under the grid, one line of `caption`, centred: `Also: your own naming template, ten categories, nested folders, full keyboard control, VoiceOver.`
+Under the grid (0.2.0), eight short notes in four columns (two under 1024 px, one under 600 px), each a hairline, an `h3` and a body line. No icons, no cards: these are true and useful but none of them is the headline.
+
+| Title | Body |
+|---|---|
+| `Folders by financial year.` | `Tax documents file under Finance/FY 2025‑26. The year starts in April for India, January for the US, or any month you set.` |
+| `Trips and photo days.` | `Tickets and bookings for one trip share a folder, like Travel/Tokyo 2026‑11. A busy day of photos gets one too.` |
+| `A month of receipts, zipped.` | `One ZIP with a summary.csv inside: date, sender, amount, file. Your originals stay where they are.` |
+| `Office and iWork.` | `Word, Excel, PowerPoint, Pages, Numbers and Keynote are read like any PDF.` |
+| `Seven languages.` | `English, Spanish, German, French and Japanese. Hindi and Marathi for digital documents.` |
+| `Sorts while Sift is closed.` | `Turn on background sorting and new files are filed even after you quit the app.` |
+| `Shortcuts.` | `Seven actions for the Shortcuts app, from Sort Downloads to Ask Sift.` |
+| `Quiet when you are.` | `With a Focus on, Sift skips the toast and the sound and leaves one notification for later.` |
+
+Then one line of `caption`, centred: `Also: your own naming template, ten categories, nested folders, adjustable text size, full keyboard control, VoiceOver.`
 
 ### 5.7 Agents — `#agents`
 
@@ -523,8 +580,9 @@ $ sift scan ~/Downloads --json > plan.json      # a plan to review. Nothing chan
 $ sift apply plan.json --yes --json             # one batch
 {"batch": {"id": …}, "moved": 14, "skipped": []}
 $ sift undo --json                              # puts the batch back
+$ sift ask "when is the electricity bill due"   # an answer, with the line it read
+$ sift cleanup ~/Downloads                      # clutter found. Nothing changes.
 $ sift search "electricity bill" --json
-$ sift why ~/Downloads/Finance/Nimbus*.pdf --json
 ```
 
 Tab 3, `Connect`. Four rows, each with a copy button:
@@ -540,9 +598,9 @@ Tab 3, `Connect`. Four rows, each with a copy button:
 
 | | Title | Body |
 |---|---|---|
-| `14` | `MCP tools.` | `Scan, apply, sort, undo, redo, history, search, why, read, inbox, duplicates, trash, rules, status.` |
+| `34` | `MCP tools.` | `Scan, apply, sort and undo, and now ask, summarize, search, cleanup, tidy, receipts and rules in plain English. Each one is a command too.` |
 | `0` | `Files moved blindly.` | `Scan returns a plan. Nothing moves until apply, and files that changed since the scan are skipped.` |
-| `1` | `History.` | `The app, the command line and your agent share it. Anything one does, another can undo.` |
+| `1` | `History, and one switch.` | `The app, the command line and your agent share one History, so anything one does another can undo. One switch in Settings keeps agents out of what Sift has read.` |
 
 Links beneath, accent, 14 px: `Agent guide` → `/docs/agents` (repo `docs/agents.md`) · `llms.txt` → `/llms.txt` · `Sift skill` → repo `skills/sift/SKILL.md`.
 
@@ -554,13 +612,14 @@ The site serves the repo's `llms.txt` at `/llms.txt`, copied at build time.
 - H2: `Nothing leaves your Mac. Read the code.`
 - Lede: `No account, no cloud, no tracking. Sift is open source, so none of this has to be taken on trust.`
 
-Left (5 columns): four claims. Each is an `h3`, a `body` line, and an **evidence link**: mono 12 px, `--text-3`, hover accent, with a `↗`, pointing to the file on GitHub that backs the claim. This is the linked-name idea applied to the page's own promises.
+Left (5 columns): five claims. Each is an `h3`, a `body` line, and an **evidence link**: mono 12 px, `--text-3`, hover accent, with a `↗`, pointing to the file on GitHub that backs the claim. This is the linked-name idea applied to the page's own promises.
 
 | Claim | Body | Evidence link |
 |---|---|---|
 | `Read with Apple's frameworks.` | `Vision, PDFKit, NaturalLanguage and on-device speech. Nothing to install.` | `Sources/SiftCore/Extraction.swift` |
 | `Models stay on this Mac.` | `The optional Sift Model answers on 127.0.0.1, an address that only this Mac can reach.` | `Sources/SiftCore/LocalEngine.swift` |
-| `Never deletes.` | `Extra copies go to the macOS Trash, as one batch you can undo.` | `Sources/SiftCore/Library.swift` |
+| `Never deletes.` | `Cleanup and extra copies go to a folder you can open or to the macOS Trash, as one batch you can undo.` | `Sources/SiftCore/Library.swift` |
+| `What Sift has read is yours to erase.` | `The search index is one file on this Mac. Forget a folder, exclude one, or erase it all in Settings → Privacy.` | `Sources/SiftCore/SearchIndex.swift` |
 | `Online for one thing.` | `Fetching the optional Sift Model (1.1 GB) and the runtime it needs, and only if you ask for it.` | `Sources/SiftCore/LocalEngine.swift` |
 
 Link base: `https://github.com/sanskarfc/sift/blob/main/`. Before launch, confirm each file still backs its sentence, and that the app makes no other outbound request (no update check, no telemetry). If it does, change the fourth claim to say so plainly.
@@ -605,10 +664,12 @@ A real `<table>`, `--bg-raised`, radius 20, hairline row rules, 3 columns (26% �
 | Unsure files | A general "not sure" | Held in your Inbox with the specific doubt: "Two totals" |
 | Undo | The whole batch | One file or the whole batch, forever, with Redo |
 | Folders | A fixed handful | Ten categories, your own rules, nested folders |
-| Duplicates | Set aside for you | Compared side by side, extras to the Trash, undoable |
-| Rules and templates | None | Rules written as sentences, a naming template, learned suggestions |
-| Search | By meaning | By meaning and by words, with filters and running totals |
-| Agents and scripts | None | MCP server and a JSON command line |
+| Duplicates | Set aside for you | Compared side by side. Extras to a Duplicates folder or the Trash, undoable |
+| Rules and templates | Rules in plain English, naming preferences | Rules in plain English with "and" conditions, shown back before saving. A naming template, learned suggestions |
+| Search | By meaning and by what a photo shows | By meaning, by words and by what a photo shows, with filters and running totals |
+| Questions | Answers checked against your documents | Every answer cited to the exact line, with the rows behind each total |
+| Cleanup | Installers, old screenshots, unused and large files, similar photos | The same five, plus Tidy for project folders. Hold or Trash, one Undo |
+| Agents and scripts | None | MCP server with 34 tools, a JSON command line, Shortcuts |
 | Online for | License checks and updates | Only the optional model, if you ask for it |
 
 Caption under the table: `Based on the paid Mac file organizers we tried in November 2026. If something has changed,` [`tell us`](https://github.com/sanskarfc/sift/issues/new)`.`
@@ -654,6 +715,8 @@ Eyebrow `QUESTIONS`. H2: `Fair questions.` Native `<details>` elements, hairline
 | `Where do my files go?` | `Into folders beside where they were, like Downloads/Finance. Sift has no library of its own and nothing is copied, so your files stay ordinary files in Finder.` |
 | `Can my agent use it?` | `Yes. Run sift mcp for Claude Code, Codex, Cursor or Claude Desktop, or use the command line with --json. Agents get a plan to review before anything moves.` |
 | `What does it need?` | `A Mac with macOS 14 or later. Apple Intelligence is used when your Mac has it, and is not required.` |
+
+0.2.0 adds four questions and widens three answers (`Do my files leave my Mac?`, `What can it read?`, `Can my agent use it?`); `content/faq.ts` is the source for the exact wording. Added: `Can I ask it questions?` · `What does Sift remember about my files?` · `Does it sort when the app is closed?` · `Does Cleanup delete anything?`
 
 Emit the same pairs as `FAQPage` JSON-LD.
 
@@ -723,7 +786,7 @@ Touch targets are at least 44 × 44. Nothing depends on hover: every hover behav
 | LCP | ≤ 1.8 s. The LCP element is the H1, which is text |
 | CLS | 0. Every stage has fixed dimensions or an `aspect-ratio` |
 | INP | ≤ 100 ms |
-| HTML + CSS, compressed | ≤ 40 KB |
+| HTML + CSS, compressed | ≤ 46 KB (was 40 before 0.2.0 added Ask and Clean up; both are server-rendered and add no first-load script) |
 | JavaScript on first load, compressed | ≤ 130 KB including the framework. Site code ≤ 35 KB of that |
 | Fonts | One file, ≤ 60 KB (Source Serif 4 variable, latin). Preloaded |
 | Images above the fold | 0 |

@@ -16,9 +16,19 @@ export const rows: { label: string; paid: string; sift: string }[] = [
   { label: "Unsure files", paid: "A general “not sure”", sift: "Held in your Inbox with the specific doubt: “Two totals”" },
   { label: "Undo", paid: "The whole batch", sift: "One file or the whole batch, forever, with Redo" },
   { label: "Folders", paid: "A fixed handful", sift: "Ten categories, your own rules, nested folders" },
-  { label: "Duplicates", paid: "Set aside for you", sift: "Compared side by side, extras to the Trash, undoable" },
-  { label: "Rules and templates", paid: "None", sift: "Rules written as sentences, a naming template, learned suggestions" },
-  { label: "Search", paid: "By meaning", sift: "By meaning and by words, with filters and running totals" },
-  { label: "Agents and scripts", paid: "None", sift: "MCP server and a JSON command line" },
+  { label: "Duplicates", paid: "Set aside for you", sift: "Compared side by side. Extras to a Duplicates folder or the Trash, undoable" },
+  {
+    label: "Rules and templates",
+    paid: "Rules in plain English, naming preferences",
+    sift: "Rules in plain English with “and” conditions, shown back before saving. A naming template, learned suggestions",
+  },
+  { label: "Search", paid: "By meaning and by what a photo shows", sift: "By meaning, by words and by what a photo shows, with filters and running totals" },
+  { label: "Questions", paid: "Answers checked against your documents", sift: "Every answer cited to the exact line, with the rows behind each total" },
+  {
+    label: "Cleanup",
+    paid: "Installers, old screenshots, unused and large files, similar photos",
+    sift: "The same five, plus Tidy for project folders. Hold or Trash, one Undo",
+  },
+  { label: "Agents and scripts", paid: "None", sift: "MCP server with 34 tools, a JSON command line, Shortcuts" },
   { label: "Online for", paid: "License checks and updates", sift: "Only the optional model, if you ask for it" },
 ];

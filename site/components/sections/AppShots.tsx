@@ -116,6 +116,14 @@ export function AppShots() {
             </div>
           </div>
         </div>
+        <ul className="more">
+          {copy.more.map((m) => (
+            <li key={m.title}>
+              <h3 className="h3">{m.title}</h3>
+              <p>{m.body}</p>
+            </li>
+          ))}
+        </ul>
         <p className="caption also">{copy.also}</p>
       </div>
     </section>

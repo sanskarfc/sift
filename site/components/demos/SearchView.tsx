@@ -141,9 +141,10 @@ export function SearchView({
       </div>
       <Presets h={h} />
       <p className="kbd-line caption">
-        {copy.captionPre} <kbd>⌃</kbd>
+        <span>{copy.captionPre}</span> <kbd>⌘</kbd>
+        <kbd>K</kbd> <span>{copy.captionIn}</span> <kbd>⌃</kbd>
         <kbd>⌥</kbd>
-        <kbd>S</kbd>.
+        <kbd>S</kbd> <span>{copy.captionOut}</span>
       </p>
       <p className="sr-only" aria-live="polite">
         {live}

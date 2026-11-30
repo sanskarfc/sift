@@ -3,12 +3,13 @@
 export const meta = {
   title: "Sift — Every file, named for what it is",
   pitch:
-    "Sift reads your downloads, screenshots, scans and voice memos on your Mac, names each one by what's inside, and files it away. Free and open source.",
+    "Sift reads your downloads, screenshots, scans and voice memos on your Mac, names each one by what's inside, files it away, and answers questions about them. Free and open source.",
 };
 
 export const nav = {
   links: [
     { href: "#sort", label: "How it works" },
+    { href: "#ask", label: "Ask" },
     { href: "#agents", label: "Agents" },
     { href: "#compare", label: "Compare" },
     { href: "#faq", label: "FAQ" },
@@ -99,29 +100,146 @@ export const auto = {
 export const search = {
   eyebrow: "SEARCH",
   h2: "Find it by what it is.",
-  lede: "Search by meaning or by words, across everything Sift has read. Amounts add themselves up.",
+  lede: "Search by words, by meaning, or by what a photo shows, across every file Sift has read, sorted or not. Amounts add themselves up.",
   placeholder: "Search by what it is",
   presets: ["nimbus invoices october", "flight to tokyo", "groceries", "what did I say at standup"],
   try: "Try",
   recent: "Recent",
   related: "Related",
-  captionPre: "From any app, press",
+  captionPre: "One bar for files, commands and questions.",
+  captionIn: "in Sift,",
+  captionOut: "from any app.",
+};
+
+export const ask = {
+  eyebrow: "ASK",
+  h2: "Ask your files. Check the answer.",
+  lede: "Ask in plain words. Sift adds up the amounts or quotes the line, and every answer points to the exact line it came from. When your files do not say, Sift tells you so.",
+  field: "Ask about your files",
+  try: "Try",
+  source: "WHERE THIS CAME FROM",
+  cited: "CITED",
+  rows: "ROWS",
+  cols: ["Date", "From", "What", "Amount"],
+  total: "Total",
+  routes: {
+    computed: { chip: "Computed", caption: "Added up by Sift from the rows below." },
+    found: { chip: "Computed", caption: "Read from the line on the right." },
+    none: { chip: "Not found", caption: "" },
+  },
+  noneTitle: "Sift could not find that in your files.",
+  noneBody: "Sift only answers from files it has read. Try other words, or read more folders.",
+  noneSource: "No sources, no guess.",
+  foot: "Longer answers can be written by Apple Intelligence or the Sift Model, on this Mac, and are checked against the passages they came from. If a number, date or name is not in your files, you get the passages instead.",
+};
+
+export const clean = {
+  eyebrow: "CLEAN UP",
+  h2: "Clutter found. Nothing thrown away.",
+  lede: "Cleanup finds installers you have already installed, old screenshots, files not opened in months, the largest files, and near-identical photos. You choose what goes, to the Trash or into a Cleanup folder to hold. One Undo brings it all back.",
+  cleanup: {
+    label: "CLEANUP",
+    finders: ["Installers", "Screenshots", "Not opened", "Largest", "Similar photos"],
+    set: "3 shots",
+    best: "Best shot",
+    keep: "Keep",
+    shots: [
+      { name: "IMG_4471.jpg", reason: "Sharpest, highest resolution", size: "", keep: true },
+      { name: "IMG_4472.jpg", reason: "Slightly blurred", size: "196 KB", keep: false },
+      { name: "IMG_4473.jpg", reason: "Smaller copy", size: "88 KB", keep: false },
+    ],
+    foot: "2 selected · 284 KB · nothing has moved yet",
+    actions: ["Trash", "Hold"],
+  },
+  tidy: {
+    label: "TIDY",
+    group: "paper-era/",
+    count: "3 folders",
+    members: [
+      { name: "paper-era-api", repo: true },
+      { name: "paper-era-docs", repo: false },
+      { name: "paper-era-web", repo: true },
+    ],
+    reason: "They all start with “paper-era”.",
+    suggested: {
+      group: "Lumen/",
+      chip: "Suggested",
+      count: "2 folders",
+      members: ["brand refresh lumen", "invoices-lumen"],
+      reason: "These look related, but their names do not match.",
+    },
+    left: "LEFT AS THEY ARE",
+    others: ["Archive", "Finance", "notes"],
+    foot: "3 folders into 1 group · nothing has moved yet",
+    repo: "Git repository. It moves as one.",
+  },
+  notes: [
+    {
+      title: "Tidy a Desktop of project folders.",
+      body: "Folders that start the same way are gathered into one. They move whole. A git repository moves as one, and nothing inside it is opened or changed.",
+    },
+    {
+      title: "The best shot is kept.",
+      body: "From a burst of near-identical photos Sift keeps the sharpest, and says why it chose it.",
+    },
+    {
+      title: "Duplicates get a folder.",
+      body: "Extra copies move to a Duplicates folder beside them, or to the Trash if you prefer. Sift never deletes.",
+    },
+  ],
 };
 
 export const appShots = {
   eyebrow: "THE APP",
   h2: "Part of your Mac, not another place to check.",
   lede: "Everything above is the real behaviour. These are the real windows.",
-  also: "Also: your own naming template, ten categories, nested folders, full keyboard control, VoiceOver.",
+  also: "Also: your own naming template, ten categories, nested folders, adjustable text size, full keyboard control, VoiceOver.",
+  more: [
+    {
+      title: "Folders by financial year.",
+      body: "Tax documents file under Finance/FY 2025‑26. The year starts in April for India, January for the US, or any month you set.",
+    },
+    {
+      title: "Trips and photo days.",
+      body: "Tickets and bookings for one trip share a folder, like Travel/Tokyo 2026‑11. A busy day of photos gets one too.",
+    },
+    {
+      title: "A month of receipts, zipped.",
+      body: "One ZIP with a summary.csv inside: date, sender, amount, file. Your originals stay where they are.",
+    },
+    {
+      title: "Office and iWork.",
+      body: "Word, Excel, PowerPoint, Pages, Numbers and Keynote are read like any PDF.",
+    },
+    {
+      title: "Seven languages.",
+      body: "English, Spanish, German, French and Japanese. Hindi and Marathi for digital documents.",
+    },
+    {
+      title: "Sorts while Sift is closed.",
+      body: "Turn on background sorting and new files are filed even after you quit the app.",
+    },
+    {
+      title: "Shortcuts.",
+      body: "Seven actions for the Shortcuts app, from Sort Downloads to Ask Sift.",
+    },
+    {
+      title: "Quiet when you are.",
+      body: "With a Focus on, Sift skips the toast and the sound and leaves one notification for later.",
+    },
+  ],
   tiles: {
     S2: {
       title: "Right-click in Finder.",
       caption: "Rename with Sift and Sort with Sift act at once when Sift is sure. Otherwise a small panel asks first.",
     },
-    S4: { title: "Rules read like sentences.", caption: "Correct the same thing three times and Sift offers to remember it." },
+    S4: {
+      title: "Rules in plain English.",
+      caption: "Type “anything from Lumen over $500 goes in Work/Big invoices”. Sift shows what it understood before it saves.",
+    },
     S5: {
       title: "Copies, found by what's inside.",
-      caption: "Identical files and re-exports. Extras go to the Trash as one batch you can undo.",
+      caption: "Identical files and re-exports. Extras move to a Duplicates folder, or the Trash, as one batch you can undo.",
     },
     S7: {
       title: "Photos and voice memos too.",
@@ -141,16 +259,20 @@ export const agents = {
   runLabel: "Play the terminal demo",
   facts: [
     {
-      n: "14",
+      n: "34",
       title: "MCP tools.",
-      body: "Scan, apply, sort, undo, redo, history, search, why, read, inbox, duplicates, trash, rules, status.",
+      body: "Scan, apply, sort and undo, and now ask, summarize, search, cleanup, tidy, receipts and rules in plain English. Each one is a command too.",
     },
     {
       n: "0",
       title: "Files moved blindly.",
       body: "Scan returns a plan. Nothing moves until apply, and files that changed since the scan are skipped.",
     },
-    { n: "1", title: "History.", body: "The app, the command line and your agent share it. Anything one does, another can undo." },
+    {
+      n: "1",
+      title: "History, and one switch.",
+      body: "The app, the command line and your agent share one History, so anything one does another can undo. One switch in Settings keeps agents out of what Sift has read.",
+    },
   ],
   links: { guide: "Agent guide", llms: "llms.txt", skill: "Sift skill" },
 };
@@ -172,8 +294,13 @@ export const privacy = {
     },
     {
       title: "Never deletes.",
-      body: "Extra copies go to the macOS Trash, as one batch you can undo.",
+      body: "Cleanup and extra copies go to a folder you can open or to the macOS Trash, as one batch you can undo.",
       file: "Sources/SiftCore/Library.swift",
+    },
+    {
+      title: "What Sift has read is yours to erase.",
+      body: "The search index is one file on this Mac. Forget a folder, exclude one, or erase it all in Settings → Privacy.",
+      file: "Sources/SiftCore/SearchIndex.swift",
     },
     {
       title: "Online for one thing.",

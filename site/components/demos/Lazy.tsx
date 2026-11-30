@@ -11,6 +11,7 @@ const loaders: Record<string, () => Promise<{ default: ComponentType }>> = {
   inbox: () => import("./InboxDemo"),
   auto: () => import("./AutoSortDemo"),
   search: () => import("./SearchDemo"),
+  ask: () => import("./AskDemo"),
   term: () => import("./Terminal"),
 };
 

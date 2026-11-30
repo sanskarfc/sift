@@ -1,16 +1,25 @@
 # Sift
 
-> Open-source, on-device file sorter for macOS. Reads downloads, screenshots, scans and voice memos, renames each by what's inside ("Nimbus Cloud Services Invoice 2026-10-02 $138.80.pdf") and files it into a category folder beside where it was (Downloads/Finance). Undo is forever. Nothing leaves the Mac.
+> Open-source, on-device file organiser for macOS. Reads downloads, screenshots, scans, office documents and voice memos, renames each by what's inside ("Nimbus Cloud Services Invoice 2026-10-02 $138.80.pdf") and files it into a category folder beside where it was (Downloads/Finance). Answers questions about the files with citations, searches everything it has read, and finds clutter. Undo is forever. Nothing leaves the Mac.
 
-Agents: run `sift mcp` (MCP over stdio) or use `sift <command> --json`. Safe flow: sift_scan → review → sift_apply(plan_id, changes) → sift_undo(batch_id) if needed.
+Agents: run `sift mcp` (MCP over stdio, 34 tools) or use `sift <command> --json`. Safe flow: sift_scan → review → sift_apply(plan_id, changes) → sift_undo(batch_id) if needed. Same shape for sift_cleanup → sift_cleanup_apply and sift_tidy → sift_tidy_apply. Questions: sift_ask (if `answered` is false, the files don't say).
 
 ## Docs
 - [Using Sift from an agent](docs/agents.md): MCP tools, CLI JSON, exit codes, plan format, safety
+- [Sift skill](skills/sift/SKILL.md): step-by-step recipes for agents
+- [Changelog](CHANGELOG.md): what each version added
 - [Design spec](DESIGN.md): naming rules, confidence bands, categories
 - [README](README.md): install and build
 
 ## Key facts
-- Names: `{who} {what} {date} {amount}`; ISO dates; legal suffixes dropped; 80-char cap; template configurable
+- Names: `{who} {what} {date} {amount}`; ISO dates; legal suffixes dropped; 80-char cap; template configurable (`{fy}` for financial year)
 - Bands: sure (≥0.85, filed automatically), check (0.60–0.85, needs a look, has a stated doubt), left_alone
-- Categories: Finance, Travel, Work, Personal, Screenshots, Photos, Audio, Video, Books, Installers (+ rule folders)
+- Categories: Finance, Travel, Work, Personal, Screenshots, Photos, Audio, Video, Books, Installers (+ rule folders); tax documents under `Finance/FY 2025-26`, trips under `Travel/Tokyo 2026-11`, busy photo days under `Photos/2026-01-04 Goa`
+- Ask: answers are computed (totals, due dates, with rows), quoted, or written on-device and verified; each has citations {path, page, quote, box}
+- Search: full text (SQLite FTS5), meaning and visual labels over every file Sift has read; the index is one local file the user can inspect, exclude folders from, or erase
+- Cleanup finders: installers, old_screenshots, unopened, largest, similar_photos (best shot kept). Trash or hold in `Cleanup/`; always one undoable batch
+- Tidy groups sibling folders by name prefix; git repositories move whole and are never read or changed inside
+- Reads: PDF, images, text, docx/xlsx/pptx, Pages/Numbers/Keynote, ebooks, audio. Languages: en, es, de, fr, ja; hi and mr for documents with a text layer
+- Commands: scan apply sort undo redo history watch inbox why read status search ask summarize similar index index-crawl forget index-exclude index-erase cleanup cleanup-apply tidy tidy-apply duplicates duplicates-collect trash rules rule-parse rule-add bundle-receipts folder-presets ocr-languages agent version mcp commands samples
+- Agent access to the index can be turned off by the user (error code `index_access_off`)
 - Engines: Apple Vision/PDFKit/NaturalLanguage (built in); Apple Intelligence on macOS 26; optional local Qwen via llama.cpp; optional Kev second opinion

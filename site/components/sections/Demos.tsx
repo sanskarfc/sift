@@ -1,10 +1,11 @@
-import { sort, sure, auto, search } from "@/content/copy";
+import { sort, sure, auto, search, ask } from "@/content/copy";
 import { Head } from "./Head";
 import Lazy from "@/components/demos/Lazy";
 import { SortView, initialSort } from "@/components/demos/SortView";
 import { InboxView, initialInbox } from "@/components/demos/InboxView";
 import { AutoView, initialAuto } from "@/components/demos/AutoView";
 import { SearchView } from "@/components/demos/SearchView";
+import { AskView, initialAsk } from "@/components/demos/AskView";
 import { Thumb } from "@/components/ui/Thumb";
 
 export function Sort() {
@@ -82,6 +83,21 @@ export function Search() {
         <Lazy name="search">
           <div>
             <SearchView q="" res={null} sig="" />
+          </div>
+        </Lazy>
+      </div>
+    </section>
+  );
+}
+
+export function Ask() {
+  return (
+    <section className="sec" id="ask" aria-labelledby="ask-h">
+      <div className="wrap">
+        <Head id="ask-h" eyebrow={ask.eyebrow} h2={ask.h2} lede={ask.lede} />
+        <Lazy name="ask">
+          <div>
+            <AskView st={initialAsk} />
           </div>
         </Lazy>
       </div>

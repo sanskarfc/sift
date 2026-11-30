@@ -46,8 +46,9 @@ export const commands: { cmd: string; note?: string; out?: boolean }[] = [
   { cmd: "sift apply plan.json --yes --json", note: "# one batch" },
   { cmd: '{"batch": {"id": …}, "moved": 14, "skipped": []}', out: true },
   { cmd: "sift undo --json", note: "# puts the batch back" },
+  { cmd: 'sift ask "when is the electricity bill due"', note: "# an answer, with the line it read" },
+  { cmd: "sift cleanup ~/Downloads", note: "# clutter found. Nothing changes." },
   { cmd: 'sift search "electricity bill" --json' },
-  { cmd: "sift why ~/Downloads/Finance/Nimbus*.pdf --json" },
 ];
 
 export const connect: { who: string; lines: string[] }[] = [

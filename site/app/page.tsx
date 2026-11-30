@@ -1,5 +1,6 @@
 import { Hero } from "@/components/sections/Hero";
-import { Sort, Sure, Auto, Search } from "@/components/sections/Demos";
+import { Sort, Sure, Auto, Search, Ask } from "@/components/sections/Demos";
+import { Clean } from "@/components/sections/Clean";
 import { AppShots } from "@/components/sections/AppShots";
 import { Agents } from "@/components/sections/Agents";
 import { Private } from "@/components/sections/Private";
@@ -20,6 +21,8 @@ export default async function Page() {
         <Sure />
         <Auto />
         <Search />
+        <Ask />
+        <Clean />
         <AppShots />
         <Agents />
         <Private />
