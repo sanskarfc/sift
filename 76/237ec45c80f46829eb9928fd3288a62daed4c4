@@ -1,0 +1,33 @@
+Sources/SiftCore/Ask/Answer.swift
+  s_ddb45590150710::t_33221b3b1db431 1-69
+Sources/SiftCore/Ask/Ask.swift
+  s_ddb45590150710::t_5cee8efb6aad90 1-298
+Sources/SiftCore/Ask/Generated.swift
+  s_ddb45590150710::t_0a91f3bdc30fe2 1-145
+Sources/SiftCore/Ask/Question.swift
+  s_ddb45590150710::t_d153afc470b946 1-166
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_205723ff17846e 251,413-415,433-454,607-609
+Sources/SiftCore/Settings+Intelligence.swift
+  s_ddb45590150710::t_1673e085cda7b6 5-13,15-17,20-24
+Tests/SiftCoreTests/Intelligence/AskFixtures.swift
+  s_ddb45590150710::t_be357b3b610bb9 1-62
+Tests/SiftCoreTests/Intelligence/AskTests.swift
+  s_ddb45590150710::t_80814a54cefb8d 1-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "76237ec45c80f46829eb9928fd3288a62daed4c4",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
