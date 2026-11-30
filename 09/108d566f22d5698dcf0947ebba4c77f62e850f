@@ -1,0 +1,29 @@
+Sources/SiftCore/Cleanup/BestShot.swift
+  s_ddb45590150710::t_015013fa29bf99 1-63
+Sources/SiftCore/Cleanup/Cleanup.swift
+  s_ddb45590150710::t_8ececda2fdcc45 1-310
+Sources/SiftCore/Commands+Sorting.swift
+  s_ddb45590150710::t_38e6bdccd14a5a 5,54-90
+Sources/SiftCore/Settings+Sorting.swift
+  s_ddb45590150710::t_435059ae233f65 5-9,11-13,16-18
+Sources/SiftCore/Sources/ICloud.swift
+  s_ddb45590150710::t_211251252716ab 1-61
+Tests/SiftCoreTests/Sorting/CleanupTests.swift
+  s_ddb45590150710::t_6cd4fec42d8f7f 1-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "09108d566f22d5698dcf0947ebba4c77f62e850f",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
