@@ -89,6 +89,7 @@ extension AgentCommands {
         let a = h.file.analysis
         return AgentSearchHit(path: h.file.path, name: h.file.url.lastPathComponent, original_name: h.file.originalName, kind: a.kind.rawValue,
                               category: a.category, who: a.who, amount: a.amount, date: a.date.map { Format.date($0) },
-                              score: (h.score * 1000).rounded() / 1000, related_only: h.isRelated, snippet: h.snippet)
+                              score: (h.score * 1000).rounded() / 1000, related_only: h.isRelated, snippet: h.snippet,
+                              sorted: h.file.isSorted)
     }
 }

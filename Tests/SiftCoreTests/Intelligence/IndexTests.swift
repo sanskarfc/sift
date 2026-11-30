@@ -65,6 +65,7 @@ final class IndexTests: IntelligenceTestCase {
         XCTAssertEqual(shop.first?.name, "IMG_4100.JPG")
         let entry = await SearchIndex.shared.entry(for: dir.appendingPathComponent("document.pdf"))
         XCTAssertEqual(entry?.isSorted, false, "scanned only, so not sorted")
+        XCTAssertEqual(hits.first?.sorted, false, "agent JSON says it was only read")
     }
 
     func testRecordAfterApplyKeepsFullTextAndMarksSorted() async throws {

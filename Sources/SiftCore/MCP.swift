@@ -206,7 +206,7 @@ public final class MCPServer: @unchecked Sendable {
                  return Self.dict(AgentBatch(b))
              },
         Tool(name: "sift_rules",
-             description: "List, add or remove sorting rules. Rule shape: {section: names|routes|ignore, subject: from|kind|category|nameContains|textContains|amountOver|amountUnder|olderThanDays|inFolder, value, action: callAs|fileUnder|nameWith|moveToTrash|leaveAlone|neverRename, argument}. Examples: alias {section:names, subject:from, value:\"HDFC Bank Limited\", action:callAs, argument:\"HDFC\"}; route {section:routes, subject:from, value:\"Lumen Studio\", action:fileUnder, argument:\"Work/Clients/Lumen\"}.",
+             description: "List, add or remove sorting rules. Rule shape: {section: names|routes|ignore, subject: from|kind|category|nameContains|textContains|amountOver|amountUnder|olderThanDays|inFolder, value, action: callAs|fileUnder|nameWith|moveToTrash|leaveAlone|neverRename, argument, also: [{subject, value}] (optional AND conditions)}. Examples: alias {section:names, subject:from, value:\"HDFC Bank Limited\", action:callAs, argument:\"HDFC\"}; route {section:routes, subject:from, value:\"Lumen Studio\", action:fileUnder, argument:\"Work/Clients/Lumen\"}.",
              schema: obj(["op": ["type": "string", "enum": ["list", "add", "remove"]], "rule": ["type": "object", "description": "For add."], "id": str("For remove.")], required: ["op"]),
              readOnly: false) { a in
                  var s = Settings.load()

@@ -102,3 +102,34 @@ final class AutoSortUndoTests: XCTestCase {
         XCTAssertEqual(edited.items.first { $0.path.hasSuffix("invoice.pdf") }?.include, false)
     }
 }
+
+final class AgentJSONTests: XCTestCase {
+    func testAgentFileCarriesDueAndFinancialYear() throws {
+        var a = Analysis(kind: .bill, who: "Airtel", category: "Bills")
+        a.due = Parse.dates(in: "2026-12-15").first?.0
+        a.financialYear = "FY 2026-27"
+        let p = Proposal(source: URL(fileURLWithPath: "/tmp/sift-none/bill.pdf"), newName: "Airtel Bill.pdf", category: "Bills", analysis: a)
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(AgentFile(p, settings: Settings()))) as? [String: Any])
+        XCTAssertEqual(obj["due"] as? String, "2026-12-15")
+        XCTAssertEqual(obj["financial_year"] as? String, "FY 2026-27")
+        // Older plans without the new keys still decode.
+        var old = obj; old["due"] = nil; old["financial_year"] = nil
+        let back = try JSONDecoder().decode(AgentFile.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(back.due)
+    }
+
+    func testAgentRuleRoundTripsAlsoConditions() throws {
+        let r = Rule(section: .routes, subject: .from, value: "Lumen", action: .fileUnder("Work/Big"), also: [.init(.amountOver, "500")])
+        let ar = AgentRule(r)
+        XCTAssertEqual(ar.also?.first?.subject, "amountOver")
+        let back = try JSONDecoder().decode(AgentRule.self, from: JSONEncoder().encode(ar)).rule()
+        XCTAssertEqual(back.also, r.also)
+        // A flat rule without `also` still decodes, and encodes without the key.
+        let flat = try JSONDecoder().decode(AgentRule.self, from: Data(#"{"id":"x","section":"names","subject":"from","value":"HDFC Bank","action":"callAs","argument":"HDFC","enabled":true}"#.utf8))
+        XCTAssertEqual(try flat.rule().also, [])
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(flat), as: UTF8.self).contains("also"))
+        let bad = AgentRule.Condition(subject: "colour", value: "red")
+        var withBad = ar; withBad.also = [bad]
+        XCTAssertThrowsError(try withBad.rule())
+    }
+}

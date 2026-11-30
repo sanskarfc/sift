@@ -26,6 +26,10 @@ public struct AgentFile: Codable, Sendable {
     public var reasons: [String]
     public var left_alone_reason: String?
     public var engine: String
+    /// When a bill, invoice or statement is due (yyyy-MM-dd).
+    public var due: String?
+    /// "FY 2025-26" or "FY 2025".
+    public var financial_year: String?
 
     public init(_ p: Proposal, settings: Settings) {
         let a = p.analysis
@@ -46,6 +50,8 @@ public struct AgentFile: Codable, Sendable {
         doubts = a.doubts; reasons = a.reasons
         left_alone_reason = p.leftAloneReason?.rawValue
         engine = a.engine
+        due = a.due.map { Format.date($0) }
+        financial_year = a.financialYear
     }
 }
 
@@ -123,6 +129,8 @@ public struct AgentSearchHit: Codable, Sendable {
     public var score: Double
     public var related_only: Bool
     public var snippet: String
+    /// True when Sift filed the file; false when it only read it (scan or crawl).
+    public var sorted: Bool?
 }
 
 public struct AgentWhy: Codable, Sendable {
@@ -235,6 +243,8 @@ public enum AgentAPI {
                                  date: f.date.flatMap { Parse.dates(in: $0).first?.0 }, place: f.place, category: item.category,
                                  confidence: f.confidence, reasons: f.reasons, engine: f.engine)
                 a.doubts = f.doubts
+                a.due = f.due.flatMap { Parse.dates(in: $0).first?.0 }
+                a.financialYear = f.financial_year
                 return a
             } ?? Analysis(category: item.category)
             a.category = item.category
@@ -282,12 +292,7 @@ public enum AgentAPI {
     }
 
     public static func search(_ q: String, limit: Int = 20) async -> [AgentSearchHit] {
-        await SearchIndex.shared.search(q, limit: limit).map { h in
-            let a = h.file.analysis
-            return AgentSearchHit(path: h.file.path, name: h.file.url.lastPathComponent, original_name: h.file.originalName, kind: a.kind.rawValue,
-                                  category: a.category, who: a.who, amount: a.amount, date: a.date.map { Format.date($0) },
-                                  score: (h.score * 1000).rounded() / 1000, related_only: h.isRelated, snippet: h.snippet)
-        }
+        await SearchIndex.shared.search(q, limit: limit).map(AgentCommands.agentHit)
     }
 
     /// Explain a name: from history if Sift sorted it, otherwise by reading the file now.
@@ -363,9 +368,14 @@ public struct AgentRule: Codable, Sendable {
     /// The alias, folder or template for callAs / fileUnder / nameWith.
     public var argument: String?
     public var enabled: Bool
+    /// AND conditions: every one must match too. Nil when the rule has none.
+    public var also: [Condition]?
+
+    public struct Condition: Codable, Sendable { public var subject: String; public var value: String }
 
     public init(_ r: Rule) {
         id = r.id.uuidString; section = r.section.rawValue; subject = r.subject.rawValue; value = r.value; enabled = r.enabled
+        also = r.also.isEmpty ? nil : r.also.map { Condition(subject: $0.subject.rawValue, value: $0.value) }
         switch r.action {
         case .callAs(let s): action = "callAs"; argument = s
         case .fileUnder(let s): action = "fileUnder"; argument = s
@@ -390,7 +400,11 @@ public struct AgentRule: Codable, Sendable {
         default: throw AgentError("bad_rule", "unknown action \(action)")
         }
         if ["callAs", "fileUnder", "nameWith"].contains(action), (argument ?? "").isEmpty { throw AgentError("bad_rule", "\(action) needs an argument") }
-        var r = Rule(section: sec, subject: sub, value: value, action: act, enabled: enabled)
+        let conditions = try (also ?? []).map { c -> Rule.Condition in
+            guard let s = Rule.Subject(rawValue: c.subject) else { throw AgentError("bad_rule", "unknown subject \(c.subject) in also") }
+            return Rule.Condition(s, c.value)
+        }
+        var r = Rule(section: sec, subject: sub, value: value, action: act, enabled: enabled, also: conditions)
         if let u = UUID(uuidString: id) { r.id = u }
         return r
     }

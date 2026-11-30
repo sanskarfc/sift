@@ -234,7 +234,7 @@ do {
         let rules = s.rules.map(AgentRule.init)
         if json { emit(rules) } else {
             if rules.isEmpty { print("No rules yet.") }
-            rules.forEach { print("\($0.section): when \($0.subject) is \"\($0.value)\" → \($0.action)\($0.argument.map { " \"\($0)\"" } ?? "")  \(dim($0.id))") }
+            rules.forEach { print("\($0.section): when \($0.subject) is \"\($0.value)\"" + ($0.also ?? []).map { " and \($0.subject) is \"\($0.value)\"" }.joined() + " → \($0.action)\($0.argument.map { " \"\($0)\"" } ?? "")  \(dim($0.id))") }
         }
 
     case "status", "doctor":
