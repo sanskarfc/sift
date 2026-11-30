@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Faster
+- Reading a folder is about 3× faster the first time and about 50× faster again when nothing changed (Sift keeps what it read, in the index, under the same privacy rules). Same names as before.
+- Duplicates about 6× faster, Cleanup again about 20× faster, indexing after a sort about 5× faster, search about 1.7× faster per keystroke, and the window opens in under 0.2 s. Peak memory while reading is about a third.
+- `scripts/bench` and `scripts/bench-launch` measure all of this on a synthetic corpus (docs/perf).
+
 ### Fixed
 - Search found nothing for files put back by Undo when they lived under /private (temporary and isolated folders): the index stored such a path two ways and Undo could not find the row to move back.
 
