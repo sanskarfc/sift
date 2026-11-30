@@ -1,0 +1,35 @@
+Sources/SiftApp/AppModel.swift
+  s_ddb45590150710::t_c6b7b6fe1a3f3f 558-560
+Sources/SiftApp/Bulk.swift
+  s_ddb45590150710::t_b8072069b97927 11-13,145,280-286,289-290,300,333-334,358
+Sources/SiftApp/Cleanup/CleanupView.swift
+  s_ddb45590150710::t_fe117473480dcc 376
+Sources/SiftApp/Debug.swift
+  s_ddb45590150710::t_8de25693edf9f4 11-13,118-121,138-144
+Sources/SiftApp/Engine/Fixtures.swift
+  s_ddb45590150710::t_f4f99dfa57888f 100-106,397
+Sources/SiftApp/Inspector.swift
+  s_ddb45590150710::t_6a6134ec429895 97-98,126-131
+Sources/SiftApp/Review.swift
+  s_ddb45590150710::t_26a1726acf2937 280-281,677-683
+Sources/SiftApp/Theme.swift
+  s_ddb45590150710::t_da97fc907e6c77 25,70
+Sources/SiftApp/Tidy/TidyView.swift
+  s_ddb45590150710::t_6b2e5b0440aa35 236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "d6d409c4c57fc5952e6dcd27fb9742c52f862418",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
