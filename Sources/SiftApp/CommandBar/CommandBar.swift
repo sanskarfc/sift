@@ -328,7 +328,7 @@ struct CommandBarView: View {
         .task(id: state.query) {
             let q = state.query.trimmingCharacters(in: .whitespaces)
             guard !q.isEmpty, !q.hasPrefix(">"), !q.hasPrefix("?") else { state.hits = []; return }
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await Task.sleep(for: .milliseconds(30))
             if Task.isCancelled { return }
             let found = await SearchIndex.shared.search(q)
             if !Task.isCancelled { state.hits = found }

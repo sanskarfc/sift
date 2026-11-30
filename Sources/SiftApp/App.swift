@@ -45,23 +45,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var bag = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        Debug.launchMark = Perf.msSinceProcessStart()
         NSApp.setActivationPolicy(.accessory)
         NSApp.applicationIconImage = SiftIcon.image(points: 256)
         NSApp.mainMenu = buildMenu()
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
-        statusBar = StatusBar()
-        HotKey.install { CommandBar.shared.toggle() }
-        HotKey.register(code: model.prefs.hotKeyCode, mods: model.prefs.hotKeyMods)
-        Debug.start()
-        SystemHooks.start(model: model)
-        EngineHub.start(model: model)
+        let rest = { [self] in
+            statusBar = StatusBar()
+            HotKey.install { CommandBar.shared.toggle() }
+            HotKey.register(code: model.prefs.hotKeyCode, mods: model.prefs.hotKeyMods)
+            Debug.start()
+            SystemHooks.start(model: model)
+            EngineHub.start(model: model)
+        }
+        if model.prefs.onboarded, ProcessInfo.processInfo.environment["SIFT_BACKGROUND"] == nil, Self.plainLaunch {
+            // Opened by the user: draw the window first; the menu bar item, hot key and system hooks
+            // (about 25 ms) follow on the next turn of the run loop.
+            showMain()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: rest)
+            return
+        }
+        rest()
         if !model.prefs.onboarded {
             showOnboarding()
         } else if ProcessInfo.processInfo.environment["SIFT_BACKGROUND"] == nil {
             // Give a Finder service a moment to arrive first: services launch Sift without a window.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if !self.serviceArrived { self.showMain() } }
         }
+    }
+
+    /// Opened by the user (Dock, Finder, Spotlight, `open`), not to run a service or open files or links:
+    /// the main window can show at once instead of waiting 350 ms for a service request that won't come.
+    private static var plainLaunch: Bool {
+        guard let e = NSAppleEventManager.shared().currentAppleEvent, e.eventClass == kCoreEventClass, e.eventID == kAEOpenApplication else { return false }
+        return e.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue != keyAELaunchedAsServiceItem
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

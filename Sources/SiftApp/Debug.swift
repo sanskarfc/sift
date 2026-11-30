@@ -15,12 +15,17 @@ enum Debug {
 
     /// SIFT_PERF_LAUNCH=<file>: once the main window has drawn its first frame, write the milliseconds since
     /// the process started to <file> and quit (scripts/bench-launch).
+    /// Milliseconds from process start to applicationDidFinishLaunching (SIFT_PERF_LAUNCH).
+    nonisolated(unsafe) static var launchMark = 0.0
+    /// Process start → main, and → app model ready.
+    nonisolated(unsafe) static var mainMark = (0.0, 0.0)
+
     static func firstFrame(_ w: NSWindow) {
         guard let path = ProcessInfo.processInfo.environment["SIFT_PERF_LAUNCH"] else { return }
         RunLoop.main.perform {
             w.displayIfNeeded()
             CATransaction.flush()
-            try? String(format: "%.1f", Perf.msSinceProcessStart()).write(toFile: path, atomically: true, encoding: .utf8)
+            try? String(format: "%.1f main=%.1f model=%.1f finishLaunching=%.1f", Perf.msSinceProcessStart(), mainMark.0, mainMark.1, launchMark).write(toFile: path, atomically: true, encoding: .utf8)
             exit(0)
         }
     }

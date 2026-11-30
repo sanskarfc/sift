@@ -40,9 +40,18 @@ func candidates(_ field: Field, in a: Analysis) -> [Evidence] {
 enum PageRenderer {
     private static let cache = NSCache<NSString, NSImage>()
 
+    private static let pages = NSCache<NSString, NSNumber>()
+
+    /// Called from view bodies: opening a PDF on every render cost milliseconds on the main thread, so the
+    /// count is remembered per file version.
     static func pageCount(_ url: URL) -> Int {
-        guard url.pathExtension.lowercased() == "pdf", let d = PDFDocument(url: url) else { return 1 }
-        return max(1, d.pageCount)
+        guard url.pathExtension.lowercased() == "pdf" else { return 1 }
+        let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0
+        let key = "\(url.path)#\(mtime)" as NSString
+        if let n = pages.object(forKey: key) { return n.intValue }
+        let n = max(1, PDFDocument(url: url)?.pageCount ?? 1)
+        pages.setObject(NSNumber(value: n), forKey: key)
+        return n
     }
 
     /// Whether the file shows as a sheet of paper (documents, images) or as its Finder icon.

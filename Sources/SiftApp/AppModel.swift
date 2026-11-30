@@ -119,12 +119,26 @@ final class FolderScan: ObservableObject, Identifiable {
         return order.sorted { (rank.firstIndex(of: $0) ?? 99, $0) < (rank.firstIndex(of: $1) ?? 99, $1) }.map { ($0, counts[$0] ?? 0) }
     }
 
+    private var countTask: Task<Void, Never>?
+
+    /// Looks at the folder off the main thread (listing a big Downloads folder takes tens of milliseconds).
     func refreshCount(settings: Settings) {
+        let folder = folder
+        countTask?.cancel()
+        countTask = Task { [weak self] in
+            let r = await Task.detached(priority: .userInitiated) { FolderScan.probe(folder, settings: settings) }.value
+            guard let self, !Task.isCancelled else { return }
+            self.access = r.access
+            if r.access == .ok { self.fileCount = r.files.count }
+        }
+    }
+
+    /// Whether the folder can be read, and the files Sift would read in it.
+    nonisolated static func probe(_ folder: URL, settings: Settings) -> (access: Access, files: [URL]) {
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDir), isDir.boolValue else { access = .missing; return }
-        guard FileManager.default.isReadableFile(atPath: folder.path), (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else { access = .denied; return }
-        access = .ok
-        fileCount = Scanner.candidates(in: folder, settings: settings).count
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDir), isDir.boolValue else { return (.missing, []) }
+        guard FileManager.default.isReadableFile(atPath: folder.path), (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil else { return (.denied, []) }
+        return (.ok, Scanner.candidates(in: folder, settings: settings))
     }
 }
 
@@ -220,7 +234,7 @@ final class AppModel: ObservableObject {
         scans = folders.map { FolderScan(folder: $0) }
         TextSize.shared.scale = settings.appearance.textSize
         if let first = folders.first { pane = .folder(first) }
-        $query.removeDuplicates().debounce(for: .milliseconds(120), scheduler: RunLoop.main).sink { [weak self] q in self?.runSearch(q) }.store(in: &bag)
+        $query.removeDuplicates().debounce(for: .milliseconds(30), scheduler: RunLoop.main).sink { [weak self] q in self?.runSearch(q) }.store(in: &bag)
         LocalEngine.shared.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &bag)
         Task { await refreshHistory(); await refreshLibrary(); await refreshInbox(); await refreshSuggestions() }
         restartWatcher()
@@ -306,32 +320,47 @@ final class AppModel: ObservableObject {
     // MARK: Reading
 
     func read(_ scan: FolderScan) {
-        scan.refreshCount(settings: settings)
-        guard scan.access == .ok else { return }
         editing = nil
         scan.generation += 1
         let gen = scan.generation
-        let urls = Scanner.candidates(in: scan.folder, settings: settings)
-        scan.result = nil
-        scan.filter = nil
-        scan.landed = [:]
-        scan.items = urls.map { ReviewItem(url: $0) }
-        scan.done = 0; scan.total = urls.count
-        guard !urls.isEmpty else { scan.phase = .ready; return }
-        scan.phase = .scanning
-        working = "Reading \(scan.name)"
         let settings = settings
+        let folder = scan.folder
         scan.task?.cancel()
         scan.task = Task {
+            // Listing the folder happens off the main thread.
+            let probe = await Task.detached(priority: .userInitiated) { FolderScan.probe(folder, settings: settings) }.value
+            guard scan.generation == gen else { return }
+            scan.access = probe.access
+            guard probe.access == .ok else { return }
+            let urls = probe.files
+            scan.fileCount = urls.count
+            scan.result = nil
+            scan.filter = nil
+            scan.landed = [:]
+            scan.items = urls.map { ReviewItem(url: $0) }
+            scan.done = 0; scan.total = urls.count
+            guard !urls.isEmpty else { scan.phase = .ready; return }
+            scan.phase = .scanning
+            self.working = "Reading \(scan.name)"
             let refiner = await self.refiner()
-            _ = await Scanner.scan(files: urls, settings: settings, refiner: refiner) { [weak self, weak scan] p, done, total in
-                await MainActor.run {
-                    guard let self, let scan, scan.generation == gen else { return }
-                    self.resolve(p, in: scan)
-                    scan.done = done; scan.total = total
-                    self.workingProgress = Double(done) / Double(max(total, 1))
+            // Proposals arrive from many files at once; the list takes them in batches (at most every 50 ms),
+            // and the scan never waits for the main thread.
+            let arrivals = ProposalBuffer()
+            let flush: @MainActor () -> Void = { [weak self, weak scan] in
+                let (ps, done, total) = arrivals.drain()
+                guard let self, let scan, scan.generation == gen, !ps.isEmpty else { return }
+                self.resolve(ps, in: scan)
+                scan.done = done; scan.total = total
+                self.workingProgress = Double(done) / Double(max(total, 1))
+            }
+            _ = await Scanner.scan(files: urls, settings: settings, refiner: refiner) { p, done, total in
+                guard arrivals.add(p, done: done, total: total) else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(50))
+                    flush()
                 }
             }
+            flush()
             guard scan.generation == gen else { return }
             scan.phase = .ready
             self.working = nil
@@ -349,13 +378,22 @@ final class AppModel: ObservableObject {
         working = nil
     }
 
-    private func resolve(_ p: Proposal, in scan: FolderScan) {
-        guard let i = scan.items.firstIndex(where: { $0.url == p.source }) else { return }
-        var item = scan.items[i]
-        item.proposal = p
-        item.resolvedAt = Date()
-        item.checked = item.defaultChecked
-        withAnimation(Theme.Motion.glide) { scan.items[i] = item }
+    /// Fill in rows as their proposals arrive: one list change per batch.
+    private func resolve(_ ps: [Proposal], in scan: FolderScan) {
+        var items = scan.items
+        var row: [URL: Int] = [:]
+        for (i, item) in items.enumerated() where item.proposal == nil { row[item.url] = i }
+        let now = Date()
+        var changed = false
+        for p in ps {
+            guard let i = row[p.source] else { continue }
+            items[i].proposal = p
+            items[i].resolvedAt = now
+            items[i].checked = items[i].defaultChecked
+            changed = true
+        }
+        guard changed else { return }
+        withAnimation(Theme.Motion.glide) { scan.items = items }
     }
 
     // MARK: Editing items (review rows and the Inbox share this)
@@ -510,9 +548,7 @@ final class AppModel: ObservableObject {
 
     private func index(_ batch: Batch?) async {
         guard let batch else { return }
-        for m in batch.moves where !m.toTrash {
-            await SearchIndex.shared.record(m.analysis, text: m.analysis.excerpt, at: m.to, originalName: m.from.lastPathComponent)
-        }
+        await SearchIndex.shared.record(moves: batch.moves)
         await SearchIndex.shared.flush()
         await refreshLibrary()
     }
@@ -884,4 +920,23 @@ final class AppModel: ObservableObject {
     func open(_ url: URL) { NSWorkspace.shared.open(url) }
     func openPrivacySettings() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!) }
     func openKeyboardSettings() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!) }
+}
+
+/// Proposals finished by the scanner and not yet shown. `add` returns true when a flush should be scheduled.
+final class ProposalBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: [Proposal] = []
+    private var done = 0, total = 0
+
+    func add(_ p: Proposal, done: Int, total: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        pending.append(p); self.done = done; self.total = total
+        return pending.count == 1
+    }
+
+    func drain() -> ([Proposal], Int, Int) {
+        lock.lock(); defer { lock.unlock() }
+        let out = pending; pending = []
+        return (out, done, total)
+    }
 }
