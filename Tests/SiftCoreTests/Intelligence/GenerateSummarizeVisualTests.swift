@@ -186,6 +186,13 @@ final class IntelligenceCommandTests: IntelligenceTestCase {
             _ = try await AgentCommands.named("ask")!.run(["question": "anything"])
             XCTFail("ask must refuse when agent access is off")
         } catch let e as AgentError { XCTAssertEqual(e.code, "index_access_off") }
+        // The core MCP search and read tools honour the same switch.
+        let f = try write("note.txt", "Budget for the launch campaign stays at $12,000.")
+        let server = MCPServer(output: { _ in })
+        for (tool, args) in [("sift_search", #"{"query":"budget"}"#), ("sift_read", #"{"path":"\#(f.path)"}"#)] {
+            let reply = await server.handle(#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"\#(tool)","arguments":\#(args)}}"#) ?? ""
+            XCTAssertTrue(reply.contains("index_access_off") && reply.contains(#""isError":true"#), "\(tool): \(reply)")
+        }
     }
 
     func testSettingsDecodeOldFiles() throws {

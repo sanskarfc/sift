@@ -71,7 +71,8 @@ extension AgentCommands {
 
     static func str(_ d: String) -> [String: Any] { ["type": "string", "description": d] }
 
-    static func indexAccess() throws -> Settings {
+    /// Throws `index_access_off` when agent access to the index is off. Every agent route into the index checks it.
+    public static func indexAccess() throws -> Settings {
         let s = Settings.load()
         guard s.intelligence.agentIndexAccess else { throw AgentError("index_access_off", "Agent access to the index is off in Sift's Privacy settings.") }
         return s

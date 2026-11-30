@@ -162,7 +162,8 @@ public final class MCPServer: @unchecked Sendable {
              description: "Find files Sift has read by meaning or words, e.g. \"flight to Tokyo\", \"electricity bill October\". Returns paths with kind, sender, amount and a text snippet.",
              schema: obj(["query": str("What the file is."), "limit": ["type": "integer"]], required: ["query"]),
              readOnly: true) { a in
-                 ["results": await AgentAPI.search(a["query"] as? String ?? "", limit: a["limit"] as? Int ?? 20).map(Self.dict)]
+                 _ = try AgentCommands.indexAccess()
+                 return ["results": await AgentAPI.search(a["query"] as? String ?? "", limit: a["limit"] as? Int ?? 20).map(Self.dict)]
              },
         Tool(name: "sift_why",
              description: "Explain a file's name: kind, who/what/date/amount, the exact text each came from (with page and normalized box), reasons and doubts.",
@@ -174,6 +175,7 @@ public final class MCPServer: @unchecked Sendable {
              description: "Return the text Sift reads from a file (OCR for images and scanned PDFs, text layer for PDFs, transcript for audio when available). Changes nothing.",
              schema: obj(["path": str("Absolute path of a file."), "max_chars": ["type": "integer"]], required: ["path"]),
              readOnly: true) { a in
+                 _ = try AgentCommands.indexAccess()
                  let p = (a["path"] as? String ?? "") as NSString
                  let u = URL(fileURLWithPath: p.expandingTildeInPath)
                  guard FileManager.default.fileExists(atPath: u.path) else { throw AgentError("not_found", "No such file: \(p)") }

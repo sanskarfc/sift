@@ -178,6 +178,7 @@ do {
 
     case "search":
         need(1, "what to search for")
+        if json { _ = try AgentCommands.indexAccess() }
         let hits = await AgentAPI.search(rest.joined(separator: " "), limit: limit)
         if json { emit(hits); if hits.isEmpty { exit(3) } } else {
             if hits.isEmpty { print("No matches."); exit(3) }
@@ -197,6 +198,7 @@ do {
 
     case "read":
         need(1, "a file")
+        if json { _ = try AgentCommands.indexAccess() }
         let u = URL(fileURLWithPath: (rest[0] as NSString).expandingTildeInPath)
         guard FileManager.default.fileExists(atPath: u.path) else { throw AgentError("not_found", "No such file: \(rest[0])") }
         let x = await Extractor.extract(u)
