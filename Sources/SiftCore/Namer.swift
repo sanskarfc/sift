@@ -39,6 +39,8 @@ public enum Namer {
             what = String(t.dropFirst(w.count)).trimmingCharacters(in: .whitespaces)
             if what?.isEmpty == true { what = nil }
         }
+        // "Tax Return 2025" + date "2025" → don't say the year twice.
+        if let d = dateText, let w = what, w.hasSuffix(" " + d) { what = String(w.dropLast(d.count + 1)) }
         let template = settings.kindTemplates[a.kind.rawValue] ?? settings.template
         if !template.contains("{place}"), let p = place, let w = what {
             what = "\(w) \(p)"; place = nil
@@ -102,7 +104,12 @@ public enum Namer {
         case .letter:
             if let t = title, t.lowercased().contains("letter") { return t }
             return ["Letter", title].compactMap { $0 }.joined(separator: " ")
-        case .contract, .itinerary, .resume:
+        case .resume:
+            return "Resume"
+        case .tax:
+            if let t = title, t.range(of: #"\d"#, options: .regularExpression) != nil || t.lowercased().contains("form") { return t }
+            return [title, "Tax Document"].compactMap { $0 }.first
+        case .contract, .itinerary:
             if let t = title, t.lowercased().contains(word.lowercased()) || a.kind == .contract && t.lowercased().contains("agreement") { return t }
             return [title, word].compactMap { $0 }.joined(separator: " ")
         case .document, .scan, .report, .spreadsheet, .presentation:
@@ -142,6 +149,9 @@ public enum Namer {
         if s.range(of: #"\(\d+\)$"#, options: .regularExpression) != nil { return false }
         if s.range(of: #"^[0-9a-fA-F-]{16,}$"#, options: .regularExpression) != nil { return false }
         if s.range(of: #"^[\d_ .-]+$"#, options: .regularExpression) != nil { return false }
+        // Exports and downloads use _ or - and version tags; people type spaces.
+        if !s.contains(" ") { return false }
+        if s.range(of: #"(?i)(_|\b)(v\d+|final|copy|draft\d*|export|\d{6,})\b"#, options: .regularExpression) != nil && s.contains("_") { return false }
         let words = s.split { !$0.isLetter }.filter { $0.count >= 3 }
         let lettersOnly = s.filter(\.isLetter).count
         return words.count >= 2 && lettersOnly >= s.count / 2

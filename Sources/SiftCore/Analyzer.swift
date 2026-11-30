@@ -159,7 +159,10 @@ public enum Analyzer {
     static func looksLikeScreen(_ x: Extraction) -> Bool {
         guard x.cameraMake == nil, x.captureDate == nil, let s = x.pixelSize, s.width > 0 else { return false }
         guard x.url.pathExtension.lowercased() == "png" else { return false }
-        return !x.imageLabels.contains("printed page")
+        // Paper is 1.29–1.42 tall; phones and displays are not.
+        let r = max(s.width, s.height) / min(s.width, s.height)
+        let paperShaped = r > 1.25 && r < 1.45
+        return !(paperShaped && x.imageLabels.contains("printed page"))
     }
 
     static func textDensity(_ x: Extraction) -> Double {
@@ -185,7 +188,7 @@ public enum Analyzer {
             a.reasons.append(isTitle ? "The word \(l.text.trimmingCharacters(in: .whitespaces).uppercased()) is a heading on the page." : "It mentions \u{201C}\(hit)\u{201D}.")
         }
 
-        let needsTitle: Set<DocKind> = [.document, .scan, .screenshot, .report, .letter, .contract, .itinerary, .resume, .spreadsheet, .presentation]
+        let needsTitle: Set<DocKind> = [.document, .scan, .screenshot, .report, .letter, .contract, .itinerary, .resume, .spreadsheet, .presentation, .tax]
         if needsTitle.contains(kind) {
             let titles = titleCandidates(x, excluding: a.who, kind: kind)
             if let t = titles.first {
@@ -238,6 +241,24 @@ public enum Analyzer {
             a.alternatives += dates.dropFirst().prefix(3).map { Evidence(field: .date, text: Format.date($0.date), page: $0.line.page, box: $0.line.box) }
         }
 
+        // Tax forms and résumés are named by year: "Form 1040 2025".
+        if [.tax, .resume].contains(kind), a.date == nil {
+            // Tax: the year printed near the top. Résumé: the latest year mentioned.
+            var best: (Int, TextLine)?
+            for l in x.lines.prefix(kind == .tax ? 8 : 40) {
+                let ns = l.text as NSString
+                for m in try! NSRegularExpression(pattern: #"\b(19|20)\d{2}\b"#).matches(in: l.text, range: NSRange(location: 0, length: ns.length)) {
+                    guard let y = Int(ns.substring(with: m.range)), y <= Calendar.current.component(.year, from: Date()) + 1 else { continue }
+                    if best == nil || (kind == .resume && y > best!.0) { best = (y, l) }
+                }
+                if kind == .tax, best != nil { break }
+            }
+            if let (y, l) = best, let d = Calendar(identifier: .gregorian).date(from: DateComponents(year: y, month: 1, day: 1)) {
+                a.date = d
+                a.evidence.append(Evidence(field: .date, text: l.text, page: l.page, box: l.box))
+                a.fieldConfidence["date"] = 0.7
+            }
+        }
         if [.ticket, .boardingPass, .booking, .itinerary].contains(kind), let p = findRoute(x) {
             a.place = p.text
             a.evidence.append(Evidence(field: .place, text: p.line.text, page: p.line.page, box: p.line.box))
@@ -273,6 +294,8 @@ public enum Analyzer {
                 if Double(digits) / Double(t.count) > 0.2 { continue }
                 if notWho.contains(where: { l == $0 || l.hasPrefix($0 + " ") || l.hasPrefix($0 + ":") || ($0.count > 4 && l.hasPrefix($0)) }) { continue }
                 if Parse.amount(in: t) != nil || !Parse.dates(in: t).isEmpty || t.contains("@") || t.contains("→") { continue }
+                // A heading that names the document type ("MASTER SERVICES AGREEMENT") is the what, not the who.
+                if titleWords.values.joined().contains(where: { l.contains($0) }) { continue }
                 let words = l.split(separator: " ").map { String($0).trimmingCharacters(in: .punctuationCharacters) }
                 var s = 0.0
                 var why = "position"
@@ -291,7 +314,7 @@ public enum Analyzer {
             }
             // Org names inside a sentence ("…at Lumen Studio LLP.").
             for org in embeddedOrgs(line.text) where !hits.contains(where: { $0.text == Format.cleanName(org) }) {
-                hits.append(WhoHit(text: Format.cleanName(org), raw: line.text, line: line, score: 3.2, why: "legal"))
+                hits.append(WhoHit(text: Format.cleanName(org), raw: line.text, line: line, score: 3.2 - Double(i) * 0.01 - Double(hits.count) * 0.001, why: "legal"))
             }
         }
         // Fallback: a billing email's domain ("billing@nimbus.example" → "Nimbus").
@@ -360,12 +383,14 @@ public enum Analyzer {
         var out: [TitleHit] = []
         for (i, l) in lines.prefix(30).enumerated() {
             for frag in fragments(l.text) {
+                if !Parse.dates(in: frag).isEmpty && frag.split(separator: " ").count > 6 { continue }
+                if frag.split(separator: " ").count > 9 { continue }
                 var t = Format.titleTrim(frag, maxWords: 6)
                 let low = t.lowercased()
                 guard t.count >= 3, t.count <= 60, t.rangeOfCharacter(from: .letters) != nil else { continue }
                 if let w = who, low.contains(w.lowercased()) || w.lowercased().contains(low) { continue }
                 if Parse.amount(in: t) != nil || !Parse.dates(in: t).isEmpty { continue }
-                if t.filter(\.isNumber).count > t.count / 3 { continue }
+                if t.filter(\.isNumber).count > t.count / 3 && !low.hasPrefix("form ") { continue }
                 if low.hasPrefix("http") || t.contains("@") || low.hasPrefix("dear") { continue }
                 if ["invoice", "receipt", "tax invoice", "bill", "statement", "e-ticket", "ticket", "boarding pass"].contains(low) { continue }
                 if !kindWord.isEmpty, low == kindWord { continue }
