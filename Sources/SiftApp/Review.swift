@@ -2,6 +2,57 @@ import SwiftUI
 import AppKit
 import SiftCore
 
+/// Publishes a view's frame for the flights when asked, and costs nothing when not.
+struct FrameAnchor: ViewModifier {
+    let key: String
+    let on: Bool
+    func body(content: Content) -> some View {
+        // Behind the view, so switching it on and off never rebuilds the view itself.
+        content.background { if on { Color.clear.anchorPreference(key: FrameKey.self, value: .bounds) { [key: $0] } } }
+    }
+}
+
+/// A tooltip only where the pointer is: a tooltip on every row is a tracking area on every row.
+struct HelpWhen: ViewModifier {
+    let text: String
+    let on: Bool
+    func body(content: Content) -> some View { if on { content.help(text) } else { content } }
+}
+
+/// The pending "pointer has rested here" timer of one row.
+final class Dwell { var task: Task<Void, Never>? }
+
+/// Names that were read in the same batch arrive one row per frame, top to bottom, instead of all in one long
+/// main-thread turn: a screenful of rows building their words at once was the stall at the start of a read.
+@MainActor final class Arrivals {
+    static let shared = Arrivals()
+    private var queue: [() -> Void] = []
+    private var running = false
+    func add(_ show: @escaping () -> Void) {
+        queue.append(show)
+        if !running { running = true; step() }
+    }
+    private func step() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { [self] in
+            if !queue.isEmpty { queue.removeFirst()() }
+            if queue.isEmpty { running = false } else { step() }
+        }
+    }
+}
+
+/// Whether some scroll view moved in the last tenth of a second.
+@MainActor final class ScrollWatch {
+    static let shared = ScrollWatch()
+    private var last: CFTimeInterval = 0
+    var scrolling: Bool { CACurrentMediaTime() - last < 0.1 }
+    private init() {
+        NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: nil) { [weak self] note in
+            guard note.object is NSClipView else { return }
+            MainActor.assumeIsolated { self?.last = CACurrentMediaTime() }
+        }
+    }
+}
+
 struct FrameKey: PreferenceKey {
     static var defaultValue: [String: Anchor<CGRect>] = [:]
     static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) { value.merge(nextValue()) { $1 } }
@@ -15,18 +66,37 @@ struct ItemRow: View {
     let item: ReviewItem
     var mode: Mode = .review
     var hidesThumb = false
+    /// Publish the thumbnail's frame for the flights. Only while files are about to fly: an anchor on every row
+    /// would be resolved again on every scroll step.
+    var tracksFrame = false
+    /// Rows in the main lists are one fixed height, so the list never measures them. The Finder panel's rows grow.
+    var fixedHeight = true
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var textSize = TextSize.shared
+    @ScaledMetric(relativeTo: .body) private var dynamic: CGFloat = 1
     @State private var hover = false
+    /// The pointer has rested on the row. The highlight follows the pointer at once; the controls wait for this,
+    /// so rows passing under a still pointer (scrolling, a folder being read) never build them.
+    @State private var armed = false
+    @State private var dwell = Dwell()
+    /// The read (`resolvedAt`) whose arrival this row has started showing.
+    @State private var arrived: Date?
+
+    /// The row the pointer rests on, and the row under the cursor, get their live controls (token menus, folder menu,
+    /// hover buttons, tooltip). Every other row draws the same pixels from plain text and shapes, which is what makes
+    /// a long list cheap to scroll.
+    private var active: Bool { armed || model.selection == item.url || model.editing == item.url }
 
     var body: some View {
         let selected = model.selection == item.url
+        let active = active
         HStack(spacing: Theme.Space.m) {
             if mode == .review {
                 Checkbox(on: item.checked, enabled: item.isActionable) { model.toggleChecked(item.url) }
             }
             Thumb(url: item.url, kind: item.proposal?.analysis.kind ?? .document)
                 .opacity(hidesThumb ? 0 : 1)
-                .anchorPreference(key: FrameKey.self, value: .bounds) { [item.url.path: $0] }
+                .modifier(FrameAnchor(key: item.url.path, on: tracksFrame))
             // In the Finder panel the row is narrow: the doubt goes under the name so the name keeps its width.
             VStack(alignment: .leading, spacing: 4) {
                 names
@@ -45,24 +115,27 @@ struct ItemRow: View {
                 }
             }
             if item.proposal != nil {
-                // Always laid out, shown on hover: the name must not reflow under the pointer.
-                HStack(spacing: 0) {
-                    IconButton(symbol: "sparkle.magnifyingglass", help: "Why this name") { showWhy() }
-                    if mode == .inbox {
-                        IconButton(symbol: "checkmark.circle", help: "File It") { model.fileInbox([item.url]) }
-                        IconButton(symbol: "minus.circle", help: "Leave Alone") { model.dropFromInbox([item.url]) }
-                    } else {
-                        IconButton(symbol: "minus.circle", help: "Leave Alone") { model.leaveAlone(item.url) }
+                // Their space is always there, so the name does not reflow under the pointer; the buttons exist only on hover.
+                ZStack {
+                    if armed {
+                        HStack(spacing: 0) {
+                            IconButton(symbol: "sparkle.magnifyingglass", help: "Why this name") { showWhy() }
+                            if mode == .inbox {
+                                IconButton(symbol: "checkmark.circle", help: "File It") { model.fileInbox([item.url]) }
+                                IconButton(symbol: "minus.circle", help: "Leave Alone") { model.dropFromInbox([item.url]) }
+                            } else {
+                                IconButton(symbol: "minus.circle", help: "Leave Alone") { model.leaveAlone(item.url) }
+                            }
+                        }
+                        .transition(.opacity)
                     }
                 }
-                .opacity(hover ? 1 : 0)
-                .allowsHitTesting(hover)
-                .accessibilityHidden(!hover)
+                .frame(width: mode == .inbox ? 84 : 56, height: 28)
             }
-            if let p = item.proposal { DestinationMenu(url: item.url, proposal: p, compact: model.inspectorOpen && model.transient == nil) }
+            if let p = item.proposal { DestinationMenu(url: item.url, proposal: p, compact: model.inspectorOpen && model.transient == nil, interactive: active) }
         }
         .padding(.horizontal, Theme.Space.m)
-        .frame(minHeight: 56)
+        .frame(minHeight: 56 * dynamic * textSize.scale, maxHeight: fixedHeight ? 56 * dynamic * textSize.scale : nil)
         .background {
             RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                 .fill(selected ? AnyShapeStyle(Theme.accentSoft) : hover ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(.clear))
@@ -71,7 +144,21 @@ struct ItemRow: View {
             if hover && !selected { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5) }
         }
         .contentShape(Rectangle())
-        .onHover { h in withAnimation(Theme.Motion.snap) { hover = h } }
+        .onChange(of: item.resolvedAt, initial: true) { _, at in
+            guard let at, isFresh else { return }
+            Arrivals.shared.add { arrived = at }
+        }
+        .onHover { h in
+            dwell.task?.cancel()
+            if h {
+                // Rows sliding under a still pointer stay as they are; the one it ends up on lights when it has rested.
+                if !ScrollWatch.shared.scrolling { withAnimation(Theme.Motion.snap) { hover = true } }
+                dwell.task = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(90))
+                    if !Task.isCancelled { withAnimation(Theme.Motion.snap) { hover = true; armed = true } }
+                }
+            } else if hover || armed { withAnimation(Theme.Motion.snap) { hover = false; armed = false } }
+        }
         .onTapGesture(count: 2) { beginEdit() }
         .onTapGesture { model.selection = item.url; if mode == .inbox { withAnimation(Theme.Motion.glide) { model.inspectorOpen = true } } }
         .draggable(item.url)
@@ -90,8 +177,13 @@ struct ItemRow: View {
             if let p = item.proposal {
                 if model.editing == item.url {
                     NameEditor(name: p.newName) { model.setName($0, for: item.url); model.editing = nil } cancel: { model.editing = nil }
+                } else if p.renames, active || (isFresh && !waiting) {
+                    // A name that has just been read arrives word by word; its menus wait for the pointer like any other row's.
+                    TokenName(url: item.url, name: p.newName, analysis: p.analysis, fresh: isFresh, interactive: active)
                 } else if p.renames {
-                    TokenName(url: item.url, name: p.newName, analysis: p.analysis, fresh: isFresh)
+                    // At rest a name is one piece of text: the same words, the extension in grey, no per-word views.
+                    // A just-read name waiting its turn is this text, unseen: its words start out invisible anyway.
+                    restName(p).opacity(waiting ? 0 : 1)
                 } else {
                     Text(p.originalName).typo(.name).lineLimit(1).truncationMode(.middle)
                 }
@@ -107,10 +199,31 @@ struct ItemRow: View {
                 Text("reading").typo(.was).foregroundStyle(.tertiary)
             }
         }
-        .help(item.proposal?.newName ?? item.url.lastPathComponent)
+        .modifier(HelpWhen(text: item.proposal?.newName ?? item.url.lastPathComponent, on: armed))
     }
 
-    private var isFresh: Bool { item.resolvedAt.map { Date().timeIntervalSince($0) < 0.8 } ?? false }
+    /// What `TokenName` draws, as one piece of text: the words, separators and extension in the same greys, and
+    /// the whole name cut in the middle when it does not fit.
+    private func restName(_ p: Proposal) -> some View {
+        let ext = (p.newName as NSString).pathExtension
+        let sep = model.settings.separator
+        var stem = Text((p.newName as NSString).deletingPathExtension)
+        if sep != " " {
+            // Separators other than a space are grey, so the words have to be told apart.
+            stem = Tokenizer.tokens(name: p.newName, source: item.url, analysis: p.analysis, settings: model.settings).tokens
+                .reduce(Text("")) { $0 + ($1.id > 0 ? Text(sep).foregroundColor(.secondary) : Text("")) + Text($1.text) }
+        }
+        return ViewThatFits(in: .horizontal) {
+            (stem + Text(ext.isEmpty ? "" : "." + ext).foregroundColor(.secondary)).lineLimit(1).fixedSize()
+            Text(p.newName).lineLimit(1).truncationMode(.middle)
+        }
+        .typo(.name)
+    }
+
+    /// Long enough for the last word's underline to fade.
+    private var isFresh: Bool { item.resolvedAt.map { Date().timeIntervalSince($0) < 1.6 } ?? false }
+    /// Just read, and its turn to build the arriving words has not come (see `Arrivals`).
+    private var waiting: Bool { isFresh && arrived != item.resolvedAt }
 
     private var a11y: String {
         guard let p = item.proposal else { return "\(item.url.lastPathComponent). Reading." }
@@ -218,10 +331,35 @@ struct DestinationMenu: View {
     let proposal: Proposal
     /// Glyph only, for rows squeezed by the inspector.
     var compact = false
+    /// False draws the chip alone. A row at rest does not need a menu behind it, and a menu is the costliest thing in a row.
+    var interactive = true
     @EnvironmentObject private var model: AppModel
+
+    @ViewBuilder private func chip(_ here: String) -> some View {
+        HStack(spacing: 6) {
+            if proposal.category.isEmpty {
+                if compact { GlyphChip(symbol: "folder", color: .secondary, size: 18) } else { Text("Stays in \(here)").typo(.caption).foregroundStyle(.secondary) }
+            } else if compact {
+                let c = Theme.category(proposal.folderLabel.components(separatedBy: "/").first ?? "")
+                GlyphChip(symbol: c.symbol, color: c.color, size: 18)
+            } else {
+                CategoryChip(name: proposal.folderLabel)
+            }
+            Image(systemName: "chevron.up.chevron.down").glyph(.chevron).foregroundStyle(.tertiary)
+        }
+        .frame(height: 28).contentShape(Rectangle())
+    }
 
     var body: some View {
         let here = url.deletingLastPathComponent().lastPathComponent
+        if interactive { menu(here) } else {
+            chip(here).fixedSize().frame(minWidth: compact ? 0 : 108, alignment: .trailing)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(proposal.category.isEmpty ? "Stays in \(here)" : "Folder: \(proposal.folderLabel)")
+        }
+    }
+
+    private func menu(_ here: String) -> some View {
         Menu {
             ForEach(model.knownFolders, id: \.self) { f in
                 Button { model.setCategory(f, for: url) } label: { Label(f, systemImage: Theme.category(f).symbol) }
@@ -233,20 +371,7 @@ struct DestinationMenu: View {
                 }
             }
             Button("Keep in \(here)") { model.setCategory("", for: url) }
-        } label: {
-            HStack(spacing: 6) {
-                if proposal.category.isEmpty {
-                    if compact { GlyphChip(symbol: "folder", color: .secondary, size: 18) } else { Text("Stays in \(here)").typo(.caption).foregroundStyle(.secondary) }
-                } else if compact {
-                    let c = Theme.category(proposal.folderLabel.components(separatedBy: "/").first ?? "")
-                    GlyphChip(symbol: c.symbol, color: c.color, size: 18)
-                } else {
-                    CategoryChip(name: proposal.folderLabel)
-                }
-                Image(systemName: "chevron.up.chevron.down").glyph(.chevron).foregroundStyle(.tertiary)
-            }
-            .frame(height: 28).contentShape(Rectangle())
-        }
+        } label: { chip(here) }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .frame(minWidth: compact ? 0 : 108, alignment: .trailing)
         .help(proposal.category.isEmpty ? "Stays in \(here). Click to choose a folder." : "Goes to \(proposal.folderLabel). Click to change.")
@@ -299,6 +424,8 @@ struct ReviewView: View {
     @State private var flights: [Flight] = []
     @State private var flown: Set<URL> = []
     @State private var frames = FrameBox()
+    /// Rows publish their frames only while a flight is being set up.
+    @State private var measuring = false
     @FocusState private var listFocus: Bool
 
     var body: some View {
@@ -381,7 +508,7 @@ struct ReviewView: View {
                         ForEach(all) { entry in
                             switch entry {
                             case .header(let name, let rows): sectionHeader(name, rows)
-                            case .row(let item): ItemRow(item: item, hidesThumb: flights.contains { $0.id == item.url })
+                            case .row(let item): ItemRow(item: item, hidesThumb: flights.contains { $0.id == item.url }, tracksFrame: measuring)
                             case .leftAlone: leftAlone
                             }
                         }
@@ -404,7 +531,13 @@ struct ReviewView: View {
                 ZStack(alignment: .topLeading) {
                     Color.clear
                         .onAppear { flights = []; flown = [] }
-                        .onChange(of: scan.phase) { _, phase in if phase == .sorting { launch() } else if phase != .done { flights.removeAll { !$0.reverse }; flown = [] } }
+                        .onChange(of: scan.phase) { _, phase in
+                            if phase == .sorting {
+                                // Ask the rows where they are, give layout one turn to answer, then send them off.
+                                measuring = true
+                                DispatchQueue.main.async { DispatchQueue.main.async { launch(); measuring = false } }
+                            } else if phase != .done { flights.removeAll { !$0.reverse }; flown = [] }
+                        }
                     ForEach(flights) { f in FlightView(flight: f) }
                 }
             }
@@ -567,9 +700,11 @@ struct ReviewView: View {
         guard !urls.isEmpty else { return }
         withAnimation(Theme.Motion.glide) { flown.subtract(urls) }
         guard !Theme.Motion.reduced else { scan.returning = []; return }
+        measuring = true
         Task { @MainActor in
             // Let the rows take their places before measuring them.
             try? await Task.sleep(for: .milliseconds(280))
+            defer { measuring = false }
             guard scan.returning == urls else { return }
             scan.returning = []
             var out: [Flight] = []

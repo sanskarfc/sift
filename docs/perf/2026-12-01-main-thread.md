@@ -44,3 +44,32 @@ xctrace Hangs on the after build: one 252 ms microhang, at launch; none while re
   of the main thread while a folder is read, gone with Reduce Motion). Masking instead of the `.sourceAtop`
   blend did not move it to the GPU; an opacity pulse would.
 - The 150–450 ms stretch when a read starts is the list's first layout with 500 rows.
+
+## Round 4: the review list (scroll and the start of a read)
+
+`scripts/bench-ui`, release build, same corpus. Before is `integrate/0.2.1` (two runs), after is four runs.
+
+| | before | after | target |
+|---|---:|---:|---:|
+| scrolling, p95 | 19.3–23.8 ms | 5.3–8.9 ms (5.3, 5.7, 7.7, 8.9) | ≤ 8 ms |
+| longest stretch in the first 3 s of a read | 244–348 ms | 57–83 ms | < 50 ms |
+
+With trivial rows (a `Text` at a fixed height) the same `LazyVStack` scrolls at p95 1.1–3.3 ms and starts a read
+with a 38 ms stretch, so the list itself was never the limit and no table-backed list was needed. What cost the time:
+
+- **Hover.** The pointer sits still over the list while it scrolls, so every step a different row was "hovered"
+  and built its menus, buttons and material. Turning hover off alone took scrolling from p95 23 to 4 ms. Now the
+  highlight is held while anything scrolls, and a row's controls (token menus, folder menu, hover buttons, tooltip)
+  are built once the pointer has rested on it for 90 ms. The row under the cursor has them too.
+- **Rows at rest are plain text and shapes** drawing the same pixels as the live row (checked on screen: the same
+  row live and at rest puts its name in the same place). Live rows everywhere would be p95 9–10 ms.
+- **Thumbnail shadow.** A shadow on the picture had every page drawn on the CPU and colour-matched when its row
+  appeared; the paper behind it casts the same shadow now.
+- **One list render per batch of a read** instead of three or four (`FolderScan.take`; the app-wide progress
+  moves in a turn of its own), and names read in the same batch arrive one row per frame.
+- Fixed-height rows in the main lists, frame anchors only while a flight is set up, an opacity pulse for the
+  "reading" shimmer, cached thumbnails drawn in the first pass.
+
+Still over target: each 50 ms batch at the start of a read is a 50–80 ms turn (rows moving into their sections
+under one animation, with new names arriving), and one scroll run in four was over 8 ms.
+
