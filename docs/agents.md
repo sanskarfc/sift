@@ -131,8 +131,8 @@ sift commands --json                              # [{name, summary, mutates}] f
 ```
 
 The commands from `ask` onward always print JSON. Those that change something (`mutates: true` in
-`sift commands --json`) need `--yes` when stdin is not a terminal, otherwise they exit 2. `agent` is
-registered as mutating, so `sift agent status` needs `--yes` too in scripts.
+`sift commands --json`) need `--yes` when stdin is not a terminal, otherwise they exit 2
+(`sift agent status` is read-only and doesn't).
 
 A plan's items are `{path, new_name, category, include, size, modified, file}`. Edit `new_name` (extension
 optional), `category` (any relative folder, e.g. `Work/Clients/Lumen`) or `include`. `size`/`modified` let

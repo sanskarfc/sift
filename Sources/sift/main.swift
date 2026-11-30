@@ -280,7 +280,8 @@ do {
 
     default:
         guard let c = AgentCommands.named(cmd) else { usageError("unknown command \(cmd)") }
-        if c.mutates, !yes, isatty(STDIN_FILENO) == 0 { usageError("refusing to change files without --yes when not interactive") }
+        let readOnly = cmd == "agent" && (rest.first ?? "status") == "status"
+        if c.mutates, !readOnly, !yes, isatty(STDIN_FILENO) == 0 { usageError("refusing to change files without --yes when not interactive") }
         let result = try await c.run(AgentCommands.arguments(fromCLI: rest))
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         print(String(decoding: try e.encode(AnyEncodable(result)), as: UTF8.self))
