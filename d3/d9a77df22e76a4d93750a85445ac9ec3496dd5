@@ -1,0 +1,41 @@
+.gitignore
+  s_ddb45590150710::t_4d0ce8e0675a9c 9-10
+Sources/SiftApp/App.swift
+  s_ddb45590150710::t_bc96ac6e93a250 107
+Sources/SiftApp/Debug.swift
+  s_ddb45590150710::t_555866a01ca9ec 16-27
+Sources/SiftCore/Bench/Bench.swift
+  s_ddb45590150710::t_8f9622cf4bc54e 1-250
+Sources/SiftCore/Bench/BenchCorpus.swift
+  s_ddb45590150710::t_2f15d63b76a521 1-304
+Sources/SiftCore/Extraction.swift
+  s_ddb45590150710::t_3626888ca6eb96 50,60,62,64,72,79,97,101,103,136,138-140
+Sources/SiftCore/Perf.swift
+  s_ddb45590150710::t_78db92d5e534fe 1-64
+Sources/SiftCore/Scanner.swift
+  s_ddb45590150710::t_381e9f129bcd13 62-71,79,83,95-96
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_83de2ea4fa9e7e 190,236,249-250,252-254
+Sources/sift/main.swift
+  s_ddb45590150710::t_7b38ea39ce954d 63,275-297
+scripts/bench
+  s_ddb45590150710::t_c637098c0c726c 1-15
+scripts/bench-launch
+  s_ddb45590150710::t_30e254d8b99b21 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "d3d9a77df22e76a4d93750a85445ac9ec3496dd5",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
