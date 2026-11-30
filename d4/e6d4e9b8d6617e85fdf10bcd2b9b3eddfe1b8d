@@ -1,0 +1,51 @@
+Package.swift
+  s_ddb45590150710::t_aca1a4024c21f4 12,21
+Sources/SiftCore/AgentAPI.swift
+  s_ddb45590150710::t_e003197eb3b635 400
+Sources/SiftCore/Commands+Intelligence.swift
+  s_ddb45590150710::t_acc21a13a23b97 1-6
+Sources/SiftCore/Commands+Sorting.swift
+  s_ddb45590150710::t_d7f593ab986bc5 1-6
+Sources/SiftCore/Commands+System.swift
+  s_ddb45590150710::t_29810c598a436f 1-8
+Sources/SiftCore/Commands.swift
+  s_ddb45590150710::t_8d7c7d00c24663 1-69
+Sources/SiftCore/Library.swift
+  s_ddb45590150710::t_03046566d36540 16-17,22-30,32
+Sources/SiftCore/MCP.swift
+  s_ddb45590150710::t_356d0caabb4970 65-69,74,76-87,268-271
+Sources/SiftCore/Scanner.swift
+  s_ddb45590150710::t_9720f08e3d90a9 77
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_6108d56dba924d 50-52
+Sources/SiftCore/Settings+Appearance.swift
+  s_ddb45590150710::t_0ff16a42a25e75 1-11
+Sources/SiftCore/Settings+Intelligence.swift
+  s_ddb45590150710::t_e7bc0d2e205eec 1-11
+Sources/SiftCore/Settings+Sorting.swift
+  s_ddb45590150710::t_c60c4dbc81ebe3 1-11
+Sources/SiftCore/Settings+System.swift
+  s_ddb45590150710::t_6a79e8c4702a27 1-11
+Sources/SiftCore/Settings.swift
+  s_ddb45590150710::t_a87dbd0c88fbb1 37-41,58-59
+Sources/sift/main.swift
+  s_ddb45590150710::t_a9eeae582d0766 24,273-278,280-284
+docs/PLAN.md
+  s_ddb45590150710::t_49feed8ac7e999 1-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "d4e6d4e9b8d6617e85fdf10bcd2b9b3eddfe1b8d",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
