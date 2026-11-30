@@ -1,0 +1,23 @@
+CHANGELOG.md
+  s_ddb45590150710::t_9766bbe8954705 5-9
+docs/perf/2026-12-01-baseline.md
+  s_ddb45590150710::t_e071e5dc260ff7 1-128
+docs/perf/2026-12-01-results.md
+  s_ddb45590150710::t_fcbf90b61b2b3e 1-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "90ebf6840fec1fc63c34b99e6328d0485aa6edf8",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
