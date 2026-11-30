@@ -17,6 +17,26 @@ public struct Move: Codable, Hashable, Identifiable, Sendable {
     public var kind: MoveKind?
     /// When this move was put back; restored files are never auto-sorted again.
     public var undoneAt: Date?
+    /// Where undo put a copy or a created file (in the Trash), so redo can bring it back.
+    public var trashed: URL?
+
+    public var effectiveKind: MoveKind { kind ?? .move }
+}
+
+/// One change Sift will make and remember: move or rename a file or folder, copy one, or record a file Sift created.
+public struct FileOp: Sendable {
+    public var kind: MoveKind
+    public var from: URL
+    /// Wanted destination; a free name is picked if it is taken (" 2", " 3"…).
+    public var to: URL
+    public var category: String
+    public var analysis: Analysis
+
+    public init(kind: MoveKind = .move, from: URL, to: URL, category: String = "", analysis: Analysis = Analysis()) {
+        self.kind = kind; self.from = from; self.to = to; self.category = category; self.analysis = analysis
+    }
+    public static func move(_ from: URL, to: URL, category: String = "") -> FileOp { FileOp(kind: .move, from: from, to: to, category: category) }
+    public static func copy(_ from: URL, to: URL, category: String = "") -> FileOp { FileOp(kind: .copy, from: from, to: to, category: category) }
 }
 
 public enum MoveKind: String, Codable, Sendable {
@@ -65,8 +85,25 @@ public actor Library {
         get { store.reloadIfChanged(); return store.value }
     }
 
-    public init(directory: URL = Settings.directory) {
+    /// When set, "Trash" means this folder instead of the macOS Trash (tests and sandboxes).
+    private let trashDirectory: URL?
+
+    public init(directory: URL = Settings.directory, trashDirectory: URL? = nil) {
         store = SharedFile(directory.appendingPathComponent("history.json"), empty: [])
+        self.trashDirectory = trashDirectory
+    }
+
+    /// Move to the Trash (or the test trash folder); returns where it went.
+    private func trashItem(_ u: URL) throws -> URL? {
+        if let dir = trashDirectory {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let t = Namer.uniqueURL(for: u.lastPathComponent, in: dir)
+            try FileManager.default.moveItem(at: u, to: t)
+            return t
+        }
+        var out: NSURL?
+        try FileManager.default.trashItem(at: u, resultingItemURL: &out)
+        return out as URL?
     }
 
     public func history() -> [Batch] { batches.sorted { $0.date > $1.date } }
@@ -87,9 +124,7 @@ public actor Library {
             guard fm.fileExists(atPath: p.source.path) else { failures.append((p, "File is gone")); continue }
             do {
                 if p.goesToTrash {
-                    var out: NSURL?
-                    try fm.trashItem(at: p.source, resultingItemURL: &out)
-                    if let t = out as URL? { moves.append(Move(from: p.source, to: t, category: "Trash", analysis: p.analysis, bookmark: Self.bookmark(t), toTrash: true)) }
+                    if let t = try trashItem(p.source) { moves.append(Move(from: p.source, to: t, category: "Trash", analysis: p.analysis, bookmark: Self.bookmark(t), toTrash: true)) }
                     continue
                 }
                 let folder = Scanner.destination(for: p, settings: settings)
@@ -115,17 +150,66 @@ public actor Library {
 
     /// Send extra copies to the Trash as one undoable batch.
     @discardableResult
-    public func trash(_ urls: [URL]) -> Batch? {
+    public func trash(_ urls: [URL], origin: Batch.Origin = .duplicates) -> Batch? {
         var moves: [Move] = []
         for u in urls {
-            var out: NSURL?
-            guard (try? FileManager.default.trashItem(at: u, resultingItemURL: &out)) != nil, let t = out as URL? else { continue }
+            guard let t = (try? trashItem(u)) ?? nil else { continue }
             moves.append(Move(from: u, to: t, category: "Trash", analysis: Analysis(), bookmark: Self.bookmark(t), toTrash: true))
         }
         guard !moves.isEmpty else { return nil }
-        let b = Batch(origin: .duplicates, moves: moves)
+        let b = Batch(origin: origin, moves: moves)
         mutate { $0.append(b) }
         return b
+    }
+
+    /// Move (files or whole folders), copy, or record created files as one undoable batch.
+    /// Folders move as a unit: their contents, names and dates are never touched.
+    @discardableResult
+    public func perform(_ ops: [FileOp], origin: Batch.Origin) -> (batch: Batch?, failures: [(FileOp, String)]) {
+        let fm = FileManager.default
+        var moves: [Move] = []
+        var failures: [(FileOp, String)] = []
+        var reserved = Set<String>()
+        for op in ops {
+            do {
+                switch op.kind {
+                case .move, .copy:
+                    guard fm.fileExists(atPath: op.from.path) else { failures.append((op, "File is gone")); continue }
+                    let folder = op.to.deletingLastPathComponent()
+                    if op.kind == .move, op.to.standardizedFileURL == op.from.standardizedFileURL { continue }
+                    // Never move a folder into itself.
+                    if op.kind == .move, folder.standardizedFileURL.path.hasPrefix(op.from.standardizedFileURL.path + "/") {
+                        failures.append((op, "Can't move a folder into itself")); continue
+                    }
+                    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+                    let target = Namer.uniqueURL(for: op.to.lastPathComponent, in: folder, excluding: op.kind == .move ? op.from : nil, reserved: reserved)
+                    reserved.insert(target.path.lowercased())
+                    if op.kind == .move { try fm.moveItem(at: op.from, to: target) } else { try fm.copyItem(at: op.from, to: target) }
+                    moves.append(Move(from: op.from, to: target, category: op.category, analysis: op.analysis, bookmark: Self.bookmark(target), kind: op.kind))
+                case .create:
+                    guard fm.fileExists(atPath: op.to.path) else { failures.append((op, "Nothing was created")); continue }
+                    moves.append(Move(from: op.to, to: op.to, category: op.category, analysis: op.analysis, bookmark: Self.bookmark(op.to), kind: .create))
+                }
+            } catch {
+                failures.append((op, error.localizedDescription))
+            }
+        }
+        guard !moves.isEmpty else { return (nil, failures) }
+        let batch = Batch(origin: origin, moves: moves)
+        mutate { $0.append(batch) }
+        return (batch, failures)
+    }
+
+    /// Write a new file (a receipt ZIP, a summary) at a free name in `folder` and remember it, so Undo trashes it.
+    public func create(named name: String, in folder: URL, category: String = "", origin: Batch.Origin,
+                       write: (URL) throws -> Void) throws -> (batch: Batch, url: URL) {
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = Namer.uniqueURL(for: name, in: folder)
+        do { try write(target) } catch { try? fm.removeItem(at: target); throw error }
+        let (batch, failures) = perform([FileOp(kind: .create, from: target, to: target, category: category)], origin: origin)
+        guard let batch else { throw AgentError("not_created", failures.first?.1 ?? "Sift couldn't create \(name).") }
+        return (batch, batch.moves[0].to)
     }
 
     /// Put every file in a batch back under its old name. Returns problems, one per file that couldn't come back.
@@ -164,18 +248,20 @@ public actor Library {
         var errors: [String] = []
         for j in batches[i].moves.indices where batches[i].moves[j].undone {
             var m = batches[i].moves[j]
+            if m.effectiveKind != .move {
+                if let e = redoCopyOrCreate(&m) { errors.append(e) } else { batches[i].moves[j] = m }
+                continue
+            }
             guard fm.fileExists(atPath: m.from.path) else { errors.append(SiftError.missing(m.from).localizedDescription); continue }
             do {
                 if m.toTrash {
-                    var out: NSURL?
-                    try fm.trashItem(at: m.from, resultingItemURL: &out)
-                    if let t = out as URL? { m.to = t }
+                    if let t = try trashItem(m.from) { m.to = t }
                 } else {
                     try fm.createDirectory(at: m.to.deletingLastPathComponent(), withIntermediateDirectories: true)
                     let target = Namer.uniqueURL(for: m.to.lastPathComponent, in: m.to.deletingLastPathComponent(), excluding: m.from)
                     try fm.moveItem(at: m.from, to: target)
                     m.to = target
-                    Tags.add(m.category.components(separatedBy: "/").last!, to: target)
+                    if let tag = m.category.components(separatedBy: "/").last, !tag.isEmpty, !Self.isFolder(target) { Tags.add(tag, to: target) }
                 }
                 m.bookmark = Self.bookmark(m.to)
                 m.undone = false; m.problem = nil
@@ -188,7 +274,7 @@ public actor Library {
     /// Paths the user put back. Auto-sort leaves these alone so Undo isn't immediately undone.
     public func restoredPaths() -> Set<String> {
         var out = Set<String>()
-        for b in batches { for m in b.moves where m.undone { out.insert(m.from.standardizedFileURL.path) } }
+        for b in batches { for m in b.moves where m.undone && m.effectiveKind == .move { out.insert(m.from.standardizedFileURL.path) } }
         return out
     }
 
@@ -207,6 +293,7 @@ public actor Library {
     }
 
     private func restore(_ m: inout Move) -> String? {
+        if m.effectiveKind != .move { return trashCopyOrCreate(&m) }
         let fm = FileManager.default
         var current = m.to
         // The user may have moved or renamed it since: find it by identity.
@@ -229,7 +316,7 @@ public actor Library {
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             try fm.moveItem(at: current, to: back)
-            if !m.toTrash { Tags.remove(m.category.components(separatedBy: "/").last!, from: back) }
+            if !m.toTrash, let tag = m.category.components(separatedBy: "/").last, !tag.isEmpty { Tags.remove(tag, from: back) }
             m.undone = true
             m.undoneAt = Date()
             m.problem = back == m.from ? nil : "Restored as \(back.lastPathComponent)"
@@ -244,6 +331,49 @@ public actor Library {
         } catch {
             return error.localizedDescription
         }
+    }
+
+    /// Undo a copy or a created file: it goes to the Trash (Sift never deletes).
+    private func trashCopyOrCreate(_ m: inout Move) -> String? {
+        let fm = FileManager.default
+        var current = m.to
+        if !fm.fileExists(atPath: current.path), let bm = m.bookmark {
+            var stale = false
+            if let u = try? URL(resolvingBookmarkData: bm, options: [.withoutUI, .withoutMounting], relativeTo: nil, bookmarkDataIsStale: &stale), fm.fileExists(atPath: u.path) { current = u }
+        }
+        guard fm.fileExists(atPath: current.path) else { m.problem = "Missing"; return SiftError.missing(m.to).localizedDescription }
+        do {
+            m.trashed = try trashItem(current)
+            m.undone = true; m.undoneAt = Date(); m.problem = nil
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    /// Redo a copy (bring it back from the Trash, or copy again) or a created file (back from the Trash).
+    private func redoCopyOrCreate(_ m: inout Move) -> String? {
+        let fm = FileManager.default
+        let folder = m.to.deletingLastPathComponent()
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let target = Namer.uniqueURL(for: m.to.lastPathComponent, in: folder)
+            if let t = m.trashed, fm.fileExists(atPath: t.path) {
+                try fm.moveItem(at: t, to: target)
+            } else if m.effectiveKind == .copy, fm.fileExists(atPath: m.from.path) {
+                try fm.copyItem(at: m.from, to: target)
+            } else {
+                return SiftError.missing(m.trashed ?? m.to).localizedDescription
+            }
+            if m.effectiveKind == .create { m.from = target }
+            m.to = target; m.trashed = nil
+            m.bookmark = Self.bookmark(target)
+            m.undone = false; m.problem = nil
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    static func isFolder(_ u: URL) -> Bool {
+        var d: ObjCBool = false
+        return FileManager.default.fileExists(atPath: u.path, isDirectory: &d) && d.boolValue
     }
 
     static func bookmark(_ u: URL) -> Data? { try? u.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) }

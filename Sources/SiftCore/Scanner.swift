@@ -37,6 +37,8 @@ public enum Scanner {
                 continue
             }
             if partialExtensions.contains(ext) { continue }
+            // Only in iCloud: never read it, so it is never downloaded.
+            if CloudFiles.isCloudOnly(url) { continue }
             if v.isPackage == true { if ["key", "numbers", "pages", "rtfd"].contains(ext) { out.append(url) }; continue }
             if v.isRegularFile == true && (v.fileSize ?? 0) > 0 { out.append(url) }
         }
@@ -57,6 +59,13 @@ public enum Scanner {
 
     /// Read, understand and name one file.
     public static func propose(_ url: URL, settings: Settings, refiner: NameRefiner? = nil) async -> Proposal {
+        if CloudFiles.isCloudOnly(url) {
+            var a = Analysis(category: "")
+            a.reasons = ["It's only in iCloud, so Sift left it alone rather than download it."]
+            var p = Proposal(source: url, newName: url.lastPathComponent, category: "", analysis: a, included: false)
+            p.leftAloneReason = .unreadable
+            return p
+        }
         var x = await Extractor.extract(url)
         if settings.transcribeAudio, x.type?.conforms(to: .audio) == true, x.mediaTitle == nil {
             x.transcript = await Transcriber.transcribe(url)
@@ -115,8 +124,10 @@ public enum Scanner {
                 }
             }
         }
-        let order = Dictionary(uniqueKeysWithValues: urls.enumerated().map { ($1, $0) })
-        return results.sorted { (order[$0.source] ?? 0) < (order[$1.source] ?? 0) }
+        let order = Dictionary(urls.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        var sorted = results.sorted { (order[$0.source] ?? 0) < (order[$1.source] ?? 0) }
+        Grouping.apply(&sorted, settings: settings)
+        return sorted
     }
 
     /// Where a proposal will land.

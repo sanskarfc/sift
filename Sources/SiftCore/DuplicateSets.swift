@@ -125,6 +125,24 @@ extension Duplicates {
     }
 }
 
+extension Duplicates {
+    public static let folderName = "Duplicates"
+
+    /// Extra copies of each set (everything except the one to keep).
+    public static func extras(_ sets: [DuplicateSet]) -> [URL] {
+        sets.flatMap { s in s.members.enumerated().filter { $0.offset != s.keep }.map(\.element.url) }
+    }
+
+    /// Move every extra copy into a `Duplicates/` folder beside it, as one undoable batch. Nothing is deleted.
+    @discardableResult
+    public static func collect(_ sets: [DuplicateSet], library: Library = .shared) async -> (batch: Batch?, failures: [(FileOp, String)]) {
+        let ops = extras(sets).filter { $0.deletingLastPathComponent().lastPathComponent != folderName }.map { u in
+            FileOp(kind: .move, from: u, to: u.deletingLastPathComponent().appendingPathComponent(folderName, isDirectory: true).appendingPathComponent(u.lastPathComponent), category: folderName)
+        }
+        return await library.perform(ops, origin: .duplicates)
+    }
+}
+
 extension Array where Element: Comparable {
     static func < (a: [Element], b: [Element]) -> Bool { a.lexicographicallyPrecedes(b) }
 }

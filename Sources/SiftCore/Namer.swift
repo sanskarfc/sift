@@ -71,6 +71,7 @@ public enum Namer {
         let values: [String: (Field?, String?)] = [
             "{who}": (.who, who), "{what}": (.what, what), "{date}": (.date, dateText),
             "{amount}": (.amount, amount), "{place}": (.place, place), "{original}": (nil, stem),
+            "{fy}": (.date, a.financialYear ?? a.date.map { FinancialYear.label(for: $0, startMonth: settings.sorting.financialYearStart) }),
         ]
         var out: [NameToken] = []
         var rest = Substring(template)
@@ -134,9 +135,12 @@ public enum Namer {
     }
 
     static func dateString(_ a: Analysis, settings: Settings) -> String? {
+        if a.kind == .tax, a.date == nil, let fy = a.financialYear, fy.contains("-") { return fy }
         guard let d = a.date else { return nil }
         switch a.kind {
         case .statement, .payslip: return Format.date(d, format: "yyyy-MM")
+        // Split financial years name themselves: "Form No. 16 FY 2025-26".
+        case .tax where a.financialYear?.contains("-") == true: return a.financialYear
         case .tax, .resume: return Format.date(d, format: "yyyy")
         case .screenshot, .video where a.what?.hasPrefix("Screen Recording") == true:
             let t = a.time ?? d

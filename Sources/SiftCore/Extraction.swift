@@ -46,6 +46,11 @@ public enum Extractor {
 
     public static func extract(_ url: URL) async -> Extraction {
         var x = Extraction(url: url)
+        if IWorkReader.isIWork(url) { await IWorkReader.read(url, into: &x); return x }
+        if let office = OfficeReader.read(url), office.lines.contains(where: { $0.text.count > 2 }) {
+            x.lines = office.lines; x.pageCount = office.pages
+            return x
+        }
         guard let type = x.type else { return x }
         if type.conforms(to: .pdf) {
             readPDF(url, into: &x)
@@ -65,6 +70,10 @@ public enum Extractor {
 
     static func readPDF(_ url: URL, into x: inout Extraction) {
         guard let doc = PDFDocument(url: url) else { return }
+        readPDF(doc, into: &x)
+    }
+
+    static func readPDF(_ doc: PDFDocument, into x: inout Extraction) {
         x.pageCount = doc.pageCount
         var total = 0
         for i in 0..<min(doc.pageCount, 3) {
@@ -84,6 +93,7 @@ public enum Extractor {
             }
             if total > textLimit { break }
         }
+        x.lines = Indic.fixVisualOrder(x.lines)
         // Scanned PDF: no text layer — render and OCR the first page.
         if !x.hasText, let page = doc.page(at: 0) {
             let img = page.thumbnail(of: CGSize(width: 1800, height: 1800), for: .mediaBox)
@@ -146,6 +156,8 @@ public enum Extractor {
         req.recognitionLevel = .accurate
         req.usesLanguageCorrection = true
         req.automaticallyDetectsLanguage = true
+        // Devanagari once macOS can read it: ask for it alongside English (checked at run time).
+        if let indic = indicOCR { req.recognitionLanguages = indic }
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         try? handler.perform([req])
         let obs = (req.results ?? []).compactMap { o -> TextLine? in
@@ -155,6 +167,12 @@ public enum Extractor {
         }
         return mergeRows(obs)
     }
+
+    static let indicOCR: [String]? = {
+        let langs = Lexicon.ocrLanguages()
+        let indic = langs.filter { $0.hasPrefix("hi") || $0.hasPrefix("mr") }
+        return indic.isEmpty ? nil : ["en-US"] + indic
+    }()
 
     static let moneyLabels = ["total", "price", "amount", "fare", "paid", "payable", "due", "net pay"]
 

@@ -247,3 +247,31 @@ What the app (W4), intents (W3) and other engine streams call. All in `SiftCore`
 **Settings** — `settings.intelligence`: `crawlFolders` (false), `agentIndexAccess` (true; gates `sift_ask`, `sift_summarize`, `sift_similar`), `generateAnswers` (true), `summarySentences` (3).
 
 **Commands** (CLI `sift <name>`, MCP `sift_<name>`): `ask`, `summarize`, `similar`, `index`, `index-crawl`, `forget`*, `index-erase`*, `index-exclude`* (* mutates: needs `--yes` when not interactive).
+
+## W2 API (0.2.0)
+
+Engine calls the app (W4), the agent (W3) and Ask/Upcoming (W1) use. All in `SiftCore`; every change goes through `Library`, so it is one undoable batch.
+
+**History (`Library`)**
+- `Library.perform([FileOp], origin:) -> (Batch?, failures)`: `FileOp.move(from, to:)` (files or whole folders), `.copy(from, to:)`, or `FileOp(kind: .create, …)` for a file Sift wrote. Undo trashes copies and created files (never deletes); redo brings them back. `Move.kind`, `Move.trashed` are additive.
+- `Library.create(named:in:category:origin:write:) -> (batch, url)`: write a new file at a free name and record it.
+- `Library.trash(_:origin:)` (origin defaults to `.duplicates`). `Library(directory:trashDirectory:)`: tests pass a trash folder.
+
+**Tidy** — `FolderTidy.plan(folder, settings:) -> TidyPlan {folder, groups: [TidyGroup {name, members: [TidyMember {path, name, isRepository}], existing, reason, suggested, include}], untouched}`; `TidyGroup.sentence` = "Group 4 folders into paper-era/". Edit `name`, move members between groups, set `include`, then `FolderTidy.apply(plan, library:) async -> TidyResult {batch, moved, skipped}` (origin `.tidy`). CLI/MCP: `tidy`, `tidy-apply`.
+
+**Cleanup** — `Cleanup.report([folders], options: CleanupOptions(settings: settings.sorting)) -> CleanupReport {sections: [CleanupSection {kind, title, items: [CleanupItem {path, name, size, reason, lastUsed, keep, include}], reclaimableBytes}], reclaimableBytes}`. Kinds: `installers`, `old_screenshots`, `unopened`, `largest` (never preselected), `similar_photos` (`keep` = best shot; reason names why, e.g. "Sharpest, highest resolution"). Finders only read. `Cleanup.apply(urls, action: .trash | .hold, library:) async -> ApplyResult` (`.hold` = `Cleanup/` beside each file; origin `.cleanup`). `BestShot.pick(urls) -> (index, reason)`. CLI/MCP: `cleanup --json`, `cleanup-apply`.
+
+**Duplicates** — `Duplicates.collect(sets, library:)` moves extras to `Duplicates/` beside them (origin `.duplicates`); `Duplicates.extras(sets)` for the Trash path. Default from `settings.sorting.duplicatesAction` (`"folder"` | `"trash"`). CLI/MCP: `duplicates-collect`.
+
+**iCloud** — `CloudFiles.isCloudOnly(url)` (metadata only, never downloads); Scanner, Cleanup and bundles skip such files. `FolderPreset.all()` / `FolderPreset.iCloudDownloads()` → `{id, title, path, available, detail}` for Settings → Folders and onboarding. CLI/MCP: `folder-presets`.
+
+**Finance and grouping**
+- `Analysis.due: Date?` (invoices, bills, statements) for Upcoming; `Analysis.financialYear: String?` ("FY 2025-26" / "FY 2025"). Not yet in `AgentFile` JSON (AgentAPI.swift is not W2's): owner of that file, please add `due` and `financial_year` when convenient.
+- `{fy}` naming token. `FinancialYear.label(for:startMonth:)`, `FinancialYear.defaultStart(region:)`.
+- Settings (`settings.sorting`): `financialYearStart` (month, region default IN/UK 4, AU 7, else 1), `financialYearFolders` (tax → `Finance/FY …`, default on), `financialYearAllFinance` (off), `groupTrips` (on), `photosByDay` (on), `photosByDayMinimum` (6), `unopenedMonths` (6), `duplicatesAction`.
+- `Grouping.apply(&proposals, settings:)` runs inside `Scanner.scan`: trips → `Travel/Tokyo 2026-11`, busy days → `Photos/2026-01-04 Goa`. Rules and edits win.
+- `ReceiptBundler.bundle(files: [(url, analysis)], period: "2026-10" | "2026", into: folder, kinds:, library:) async throws -> Result {batch, path, rows, totals}`; `ReceiptBundler.rows(…)` / `.csv(rows)` to preview. CLI/MCP: `bundle-receipts`.
+
+**Reading** — `Extractor.extract` now reads xlsx/pptx/docx (`OfficeReader`) and Pages/Numbers/Keynote (`IWorkReader`: embedded preview, else Quick Look + OCR). `Zip.write/read/names` (no dependencies). Languages es, de, fr, ja, hi, mr via `Lexicon` (names stay ISO/English); `Indic.fixVisualOrder` repairs Devanagari text layers. `Lexicon.ocrLanguages()` / `hasDevanagariOCR` (run time). CLI/MCP: `ocr-languages`.
+
+**Rules** — `RuleParser.parse(sentence) -> RuleParse {understood, rule, nearest, message}`; show `message` (= `rule.sentence`) before saving. `Rule.also: [Rule.Condition]` (AND; every one must match), `Rule.sentence`. CLI/MCP: `rule-parse`, `rule-add` (JSON adds `also` and `sentence` beside the flat `AgentRule`).
