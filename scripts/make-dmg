@@ -1,0 +1,13 @@
+#!/bin/bash
+# Wraps dist/Sift.app in a drag-to-Applications disk image: dist/Sift.dmg.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ -d dist/Sift.app ]] || scripts/package-app
+STAGE="$(mktemp -d)/Sift"
+mkdir -p "$STAGE"
+cp -R dist/Sift.app "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+rm -f dist/Sift.dmg
+hdiutil create -volname "Sift" -srcfolder "$STAGE" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov dist/Sift.dmg >/dev/null
+codesign --force -s - dist/Sift.dmg
+echo "Built dist/Sift.dmg"

@@ -1,5 +1,5 @@
 export const REPO_URL = "https://github.com/sanskarfc/sift";
-export const DOWNLOAD_URL = "https://github.com/sanskarfc/sift/releases/latest/download/Sift.zip";
+export const DOWNLOAD_URL = "https://github.com/sanskarfc/sift/releases/latest/download/Sift.dmg";
 export const BREW_CMD = "brew install --cask sift";
 /** Hidden until the Homebrew cask exists (spec §6). */
 export const SHOW_BREW = false;
