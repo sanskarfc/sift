@@ -316,6 +316,12 @@ struct HistoryView: View {
         case .finder: return "Sorted \(n) from Finder"
         case .cli: return "An agent sorted \(n) from \(b.sourceName)"
         case .duplicates: return "Duplicates cleaned · \(n) to Trash"
+        case .agent: return "An agent sorted \(n) from \(b.sourceName)"
+        case .shortcut: return "A shortcut sorted \(n)"
+        case .tidy: return "Tidied \(n)"
+        case .cleanup: return "Cleaned up \(n)"
+        case .bundle: return "Bundled \(n)"
+        case .cardImport: return "Imported \(n) from a card"
         }
     }
 
