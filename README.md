@@ -48,6 +48,15 @@ All on your Mac:
 | Apple Intelligence | Apple's on-device foundation model, used automatically on macOS 26 | already on your Mac |
 | Sift Model (optional) | Qwen2.5 1.5B via llama.cpp on `127.0.0.1` | 1.1 GB, one-time |
 
+## Install
+
+Download [Sift.zip](https://github.com/sanskarfc/sift/releases/latest/download/Sift.zip) (macOS 14+, Apple silicon and Intel), unzip, and drag Sift to Applications.
+
+Sift isn't notarized by Apple yet, so the first launch needs one extra step: right-click Sift → **Open**, or run
+`xattr -dr com.apple.quarantine /Applications/Sift.app`.
+
+Command line: `sudo ln -sf /Applications/Sift.app/Contents/MacOS/sift-cli /usr/local/bin/sift` (or use **Settings → Agents → Install Command-Line Tool**).
+
 ## Build
 
 Requires macOS 14+ and Xcode 16+ (Swift 6 toolchain).

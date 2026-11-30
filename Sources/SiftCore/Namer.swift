@@ -31,7 +31,8 @@ public enum Namer {
 
         var who = a.who.map(Format.cleanName)
         var what = whatPart(a)
-        var place = a.place
+        // Photos already carry the place inside {what} ("Beach Sunset Goa").
+        var place = a.kind == .photo ? nil : a.place
         let dateText = dateString(a, settings: settings)
         let amount = a.amount
 

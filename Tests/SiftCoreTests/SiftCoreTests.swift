@@ -57,6 +57,12 @@ final class NamerTests: XCTestCase {
         XCTAssertEqual(tokens.map(\.field), [.who, .what, .date, .amount])
     }
 
+    func testPhotoNamesPlaceOnce() {
+        var a = analysis(.photo, what: "Beach Sunset", date: "2026-01-04")
+        a.place = "Goa"; a.confidence = 0.9
+        XCTAssertEqual(Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/IMG_1.HEIC"), settings: Settings()), "Beach Sunset Goa 2026-01-04.HEIC")
+    }
+
     func testPeriodDates() {
         let a = analysis(.statement, who: "HDFC Bank", date: "2026-10-31")
         XCTAssertEqual(Namer.name(for: a, original: URL(fileURLWithPath: "/tmp/stmt.pdf"), settings: Settings()), "HDFC Bank Statement 2026-10.pdf")

@@ -6,9 +6,12 @@ cd "$(dirname "$0")/.."
 VERSION="${SIFT_VERSION:-0.1.0}"
 APP="dist/Sift.app"
 
-scripts/toolchain swift build -c release --product SiftApp
-scripts/toolchain swift build -c release --product sift
-BIN_DIR="$(scripts/toolchain swift build -c release --show-bin-path)"
+# Universal binary (Apple silicon + Intel). SIFT_ARCHS="arm64" builds faster for local iteration.
+ARCH_FLAGS=()
+for a in ${SIFT_ARCHS:-arm64 x86_64}; do ARCH_FLAGS+=(--arch "$a"); done
+scripts/toolchain swift build -c release "${ARCH_FLAGS[@]}" --product SiftApp
+scripts/toolchain swift build -c release "${ARCH_FLAGS[@]}" --product sift
+BIN_DIR="$(scripts/toolchain swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
