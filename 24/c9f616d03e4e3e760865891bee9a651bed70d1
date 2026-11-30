@@ -1,0 +1,47 @@
+DESIGN.md
+  s_ddb45590150710::t_eb03b6877a433d 188,319-322,327-330,516,527-529,540-543,579-580,626-627,691,697,699,719,732,777-778,847,865,897,909,1097-1098
+Sources/SiftApp/Ask/AskView.swift
+  s_ddb45590150710::t_cfda92ccca87ae 129-130,172-173
+Sources/SiftApp/Bulk.swift
+  s_ddb45590150710::t_a0329967fc0b69 48,137-138,296-298,310,316-321
+Sources/SiftApp/Cleanup/CleanupView.swift
+  s_ddb45590150710::t_4ff24699a85be2 97-111,188,197-200,221,243-248,278,295,311,313-317,322,367-368,383-384,405,414,422,424
+Sources/SiftApp/Debug.swift
+  s_ddb45590150710::t_2f34d7409368cd 14,176
+Sources/SiftApp/Kit.swift
+  s_ddb45590150710::t_50ac530af1382f 11-12,24-26,42-43,55,58-60
+Sources/SiftApp/Lists.swift
+  s_ddb45590150710::t_dfcbc6346caebd 305-338,354-356,370-376,406,416,419,421-423,427-429,438-446,448-449,451-454,457-458,464-465,468-482,491-492,558,565-569,580-599,602,604,607,641,675-680,684-692
+Sources/SiftApp/Onboarding.swift
+  s_ddb45590150710::t_4dfc11d54fbcc3 46-48,57,62,98-103,193-195,208-209,218-219,223,236,253,271-286,292-293,321
+Sources/SiftApp/Panels.swift
+  s_ddb45590150710::t_a6966e93ea1a30 144,431,483
+Sources/SiftApp/Review.swift
+  s_ddb45590150710::t_047471828246ab 30-35,39,253,391,438-439,450
+Sources/SiftApp/SettingsView.swift
+  s_ddb45590150710::t_362431fc48b930 432,437,439,441,446,449-450
+Sources/SiftApp/Shell.swift
+  s_ddb45590150710::t_d4f96c25bcfeff 75,129,233,333
+Sources/SiftApp/Theme.swift
+  s_ddb45590150710::t_68a06a76125ebf 170
+Sources/SiftApp/Tidy/TidyView.swift
+  s_ddb45590150710::t_568b1b531a3905 276,315-316
+docs/design/2026-12-01-taste-audit.md
+  s_ddb45590150710::t_17375d80cc86ce 7,69,82-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "24c9f616d03e4e3e760865891bee9a651bed70d1",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
