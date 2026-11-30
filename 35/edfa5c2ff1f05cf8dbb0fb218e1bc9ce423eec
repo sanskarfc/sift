@@ -1,0 +1,27 @@
+README.md
+  s_ddb45590150710::t_8a44681a5ad8cf 1-69
+Sources/SiftCore/AppleIntelligence.swift
+  s_ddb45590150710::t_426fc509e319a4 51,53,55,57-69
+Sources/SiftCore/Kev.swift
+  s_ddb45590150710::t_79dfcc55dd45d4 1-76
+Sources/SiftCore/Settings.swift
+  s_ddb45590150710::t_439b4cec7c0c4f 28-30,46
+Sources/sift/main.swift
+  s_ddb45590150710::t_b1b2779e8a1949 18,25,29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "35edfa5c2ff1f05cf8dbb0fb218e1bc9ce423eec",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
