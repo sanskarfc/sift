@@ -417,6 +417,8 @@ private struct AnswerView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(L("Source %d: %@, page %d, quote: %@", c.id, (c.url.lastPathComponent as NSString).deletingPathExtension, c.page + 1, c.quote))
                     .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+                    .accessibilityAction { open(c) }
+                    .accessibilityAction(named: L("Open")) { model.open(c.url) }
                 }
             }
             .focusable().focusEffectDisabled()

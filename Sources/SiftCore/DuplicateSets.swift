@@ -133,11 +133,16 @@ extension Duplicates {
         sets.flatMap { s in s.members.enumerated().filter { $0.offset != s.keep }.map(\.element.url) }
     }
 
-    /// Move every extra copy into a `Duplicates/` folder beside it, as one undoable batch. Nothing is deleted.
+    /// Move every extra copy into a `Duplicates/` folder beside the copy that is kept, as one undoable batch. Nothing is deleted.
     @discardableResult
     public static func collect(_ sets: [DuplicateSet], library: Library = .shared) async -> (batch: Batch?, failures: [(FileOp, String)]) {
-        let ops = extras(sets).filter { $0.deletingLastPathComponent().lastPathComponent != folderName }.map { u in
-            FileOp(kind: .move, from: u, to: u.deletingLastPathComponent().appendingPathComponent(folderName, isDirectory: true).appendingPathComponent(u.lastPathComponent), category: folderName)
+        // Extras gather in a Duplicates folder beside the copy Sift keeps.
+        let ops = sets.flatMap { s -> [FileOp] in
+            guard s.members.indices.contains(s.keep) else { return [] }
+            let folder = s.members[s.keep].url.deletingLastPathComponent().appendingPathComponent(folderName, isDirectory: true)
+            return s.members.enumerated().filter { $0.offset != s.keep && $0.element.url.deletingLastPathComponent().lastPathComponent != folderName }.map { m in
+                FileOp(kind: .move, from: m.element.url, to: folder.appendingPathComponent(m.element.url.lastPathComponent), category: folderName)
+            }
         }
         return await library.perform(ops, origin: .duplicates)
     }

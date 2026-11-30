@@ -204,8 +204,9 @@ public enum Cleanup {
         guard !apps.isEmpty else { return [] }
         var out: [CleanupItem] = []
         for f in files where ["dmg", "pkg", "mpkg", "zip"].contains(f.url.pathExtension.lowercased()) {
+            // Exact match only: "SafariNotebook" is not Safari.
             let (key, version) = installerKey(f.url.deletingPathExtension().lastPathComponent)
-            guard key.count >= 3, let app = apps.first(where: { $0.key == key || ($0.key.count >= 4 && key.count >= 4 && ($0.key.hasPrefix(key) || key.hasPrefix($0.key))) }) else { continue }
+            guard key.count >= 3, let app = apps.first(where: { $0.key == key }) else { continue }
             if let v = version, let installed = app.version {
                 guard compareVersions(v, installed) <= 0 else { continue }   // a newer installer is an update, not clutter
                 out.append(item(f, v == installed || compareVersions(v, installed) == 0

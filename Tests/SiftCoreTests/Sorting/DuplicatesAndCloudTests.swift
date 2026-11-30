@@ -15,7 +15,8 @@ final class DuplicatesAndCloudTests: XCTestCase {
         let b = try XCTUnwrap(batch)
         XCTAssertEqual(b.origin, .duplicates)
         XCTAssertEqual(b.moves.count, 2)
-        XCTAssertTrue(b.moves.allSatisfy { $0.to.deletingLastPathComponent().lastPathComponent == "Duplicates" && $0.to.deletingLastPathComponent().deletingLastPathComponent() == $0.from.deletingLastPathComponent() }, "beside them")
+        let keptFolder = sets[0].members[sets[0].keep].url.deletingLastPathComponent().standardizedFileURL
+        XCTAssertTrue(b.moves.allSatisfy { $0.to.deletingLastPathComponent().lastPathComponent == "Duplicates" && $0.to.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL == keptFolder }, "beside the kept copy")
         XCTAssertTrue(sb.names().contains(keep) || sb.names("Sub").contains(keep))
         XCTAssertTrue(sb.names(".trash").isEmpty, "nothing deleted or trashed")
         _ = await sb.library.undo(batch: b.id)

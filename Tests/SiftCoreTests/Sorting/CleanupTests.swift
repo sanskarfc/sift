@@ -28,8 +28,9 @@ final class CleanupTests: XCTestCase {
         try app(sb, "Docker", version: "4.30.0")
         try app(sb, "Firefox", version: nil)
         try app(sb, "Google Chrome", version: "120.1")
+        try app(sb, "Safari", version: "18.3")
         let dl = try sb.folder("Downloads")
-        for n in ["Docker 4.29.0.dmg", "Docker-4.31.0-arm64.dmg", "Slack-4.35.131-macOS.dmg", "Firefox.dmg", "googlechrome.dmg", "notes.txt"] { try sb.file(n, "bytes", in: dl) }
+        for n in ["Docker 4.29.0.dmg", "Docker-4.31.0-arm64.dmg", "Slack-4.35.131-macOS.dmg", "Firefox.dmg", "googlechrome.dmg", "SafariNotebook-1.0.dmg", "notes.txt"] { try sb.file(n, "bytes", in: dl) }
         let r = Cleanup.report([dl], options: options(sb, [.installers]))
         XCTAssertEqual(Set(paths(r, .installers)), ["Docker 4.29.0.dmg", "Firefox.dmg", "googlechrome.dmg"])
         let docker = r.sections[0].items.first { $0.name.hasPrefix("Docker") }!

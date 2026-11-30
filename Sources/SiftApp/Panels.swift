@@ -139,7 +139,7 @@ struct MenuBarView: View {
                 Text("Just now").labelStyle().padding(.horizontal, Theme.Space.m).padding(.top, Theme.Space.m).padding(.bottom, Theme.Space.xs)
                 ForEach(recent, id: \.move.id) { r in
                     row(url: r.move.to, kind: r.move.analysis.kind, title: (r.move.to.lastPathComponent as NSString).deletingPathExtension,
-                        detail: "\(r.move.category.isEmpty ? "Renamed" : r.move.category) · \(r.batch.date.relative)", doubt: nil, button: "Undo") { model.putBack(r.move) }
+                        detail: "\(r.move.label) · \(r.batch.date.relative)", doubt: nil, button: "Undo") { model.putBack(r.move) }
                 }
                 Color.clear.frame(height: Theme.Space.xs)
             }

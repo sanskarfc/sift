@@ -39,6 +39,17 @@ public struct FileOp: Sendable {
     public static func copy(_ from: URL, to: URL, category: String = "") -> FileOp { FileOp(kind: .copy, from: from, to: to, category: category) }
 }
 
+extension Move {
+    /// What happened, in a word, for history rows: "Created", "Copied", the folder it was filed in, or "Renamed".
+    public var label: String {
+        switch kind {
+        case .create: "Created"
+        case .copy: "Copied"
+        default: category.isEmpty ? "Renamed" : category
+        }
+    }
+}
+
 public enum MoveKind: String, Codable, Sendable {
     /// Moved/renamed (files or folders).
     case move
