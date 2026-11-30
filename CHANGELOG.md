@@ -1,0 +1,51 @@
+# Changelog
+
+## 0.2.0 — Ask, Clean up, Tidy
+
+Everything below runs on your Mac. Nothing new goes online.
+
+### Ask and search
+- **Ask**: questions about your files, answered three ways. *Computed* (totals, due dates, with the rows used), *Quoted* (word for word), or *Written* by Apple Intelligence or the Sift Model and checked against the passages; an answer with a number, date or name that isn't in your files is set aside and you get the passages instead. Every answer cites file, page, quote and box. "Not found" when your files don't say.
+- **Search over everything Sift reads**, sorted or not: full text (SQLite FTS5), meaning, and visual content (query words mapped to Vision's labels). Sorted / Not sorted filter. Optional crawl of your added folders.
+- **Find similar** pictures; **Summarise** a document with each sentence linked to its source.
+- **⌘K command bar**: files, commands and questions in one bar (⌃⌥S from any app). Bulk rename, move and trash from search results, with a preview and one Undo.
+- **Settings → Privacy**: see what the index holds per folder, forget a folder, exclude a folder, erase the index, and switch off index access for agents.
+
+### Cleanup and Tidy
+- **Cleanup**, five finders: installers already installed, old screenshots, files not opened in months, largest files, near-identical photos with the best shot kept and the reason shown. Trash or hold in `Cleanup/`. One undoable batch; nothing is automatic.
+- **Tidy** groups sibling project folders by shared name (`paper-era-*` → `paper-era/`). Folders move whole; git repositories move as one and are never read or changed inside.
+- **Duplicates** now move to a `Duplicates/` folder beside them by default (Trash still available).
+
+### Sorting
+- Financial-year folders for tax documents (`Finance/FY 2025-26`; start month from your region or set by you) and a `{fy}` naming token.
+- Due dates read from bills, invoices and statements.
+- Trip folders (`Travel/Tokyo 2026-11`) and photos by day (`Photos/2026-01-04 Goa`).
+- Receipt bundles: a month or year of receipts in one ZIP with a `summary.csv`. Originals stay; Undo trashes the ZIP.
+- Rules in plain English with AND conditions, shown back before saving.
+- Background sorting while Sift is quit (a LaunchAgent that hands over to the app when it opens).
+- iCloud Drive Downloads preset; files still in iCloud are left alone.
+
+### Reading
+- Word, Excel, PowerPoint, Pages, Numbers and Keynote.
+- Spanish, German, French and Japanese documents; Hindi and Marathi documents with a text layer.
+
+### Mac integration
+- Shortcuts / App Intents: Sort Folder, Sort Downloads, Undo Last Sort, Find Files, Ask Sift, Clean Up, Open Sift.
+- Focus-aware notifications: no toast or sound during a Focus, one notification for later. Optional sounds.
+- Adjustable text size (85–130%).
+
+### Agents
+- 20 new commands, each a CLI command and an MCP tool (34 tools in all): `ask`, `summarize`, `similar`, `index`, `index-crawl`, `forget`, `index-erase`, `index-exclude`, `tidy`, `tidy-apply`, `cleanup`, `cleanup-apply`, `duplicates-collect`, `folder-presets`, `bundle-receipts`, `ocr-languages`, `rule-parse`, `rule-add`, `agent`, `version`. `sift commands` lists them.
+- Plan items carry `due` and `financial_year`; search hits carry `sorted`; rules carry `also`.
+- New error code `index_access_off` when the user has closed the index to agents.
+
+## 0.1.2
+- Never trade a meaningful name for a weaker one.
+- The disk image opens to a drag-to-Applications window.
+
+## 0.1.1
+- Ships as `Sift.dmg`.
+- Files you put back are never auto-sorted again; plan changes accept symlinked paths.
+
+## 0.1.0
+- First release: content-based names with linked evidence, review-first sorting, Inbox for unsure files, Undo forever, auto-sort with the notch toast, search by meaning, rules, duplicates, Finder services, MCP server and JSON CLI. Universal app (Apple silicon and Intel).
