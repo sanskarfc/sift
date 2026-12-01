@@ -1,0 +1,27 @@
+Sources/SiftCore/Analyzer.swift
+  s_ddb45590150710::t_3aa7d0a1b1f057 278-279
+Sources/SiftCore/Extraction.swift
+  s_ddb45590150710::t_4accc80f0b6962 283-288,290-292,314-323
+Sources/SiftCore/Parse.swift
+  s_ddb45590150710::t_6c171186290134 83-84,116-135
+Tests/SiftCoreTests/MoneyTests.swift
+  s_ddb45590150710::t_82c79ce806d879 52-87
+docs/accuracy/2026-12-01-money.md
+  s_ddb45590150710::t_c40ce1252771d6 115,124-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "3ba3e91d639ca76046410089dd4df29f3ac3643d",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
