@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — Faster, sharper, calmer
+
+### Nicer to use
+- One action bar across Review, Cleanup, Tidy, Duplicates and Inbox; results show inline ("7 files sorted · Undo") instead of a card you have to dismiss.
+- Cleanup fills in section by section and rows leave the moment you press the button.
+- First run: "Try It on Sample Files" is the big button; Return twice gets you to a sorted list.
+- Keyboard everywhere: History (arrows, ⌫), Duplicates (↩ keeps this one), Ask (⌘7 focuses the field), Tidy (⌫). ⌘K has one highlight.
+- Menu bar: "Undo All" for the latest batch; the search row opens ⌘K.
+- VoiceOver labels for search, Review rows, checkboxes, Duplicates and the Rules editor; reading order fixed.
+- Consistent type, radii and icon sizes that follow your text size.
+
 
 ### Faster
 - Typing in ⌘K and reading a folder keep the main thread freer: the bar no longer recounts the whole library on every key (typing hitches p95 22 → 11 ms).
@@ -12,6 +22,8 @@
 ### Fixed
 - Amounts in ₹ and ¥ on photos and scans get their currency right: OCR reads ₹ as ₴, { or a 7/2 glued to the number and ¥ as · or Y, so Sift reads the amount again on its own and uses lakh grouping and the page's currency (OCR accuracy set: amounts 59 % → 96 %, names 40 % → 94 %, docs/accuracy).
 - Payment screenshots (UPI, GPay, PhonePe, Paytm, bank apps, Venmo, PayPal, Revolut) are named after who was paid: "Paid to …", "Sent to …", "Received from …", "… को भुगतान किया".
+- A ₹ that OCR reads as a clean "$" is caught by re-reading the amount; when the currency still can't be told, the name is held for review instead of guessing.
+- Duplicates in the app go beside the copy Sift keeps, as the preview says.
 - Dates written day first with a day over 12 ("25/02/2026") are read.
 - Faint text in photos (a sign, a label) is read again: a shortcut that skipped OCR when no text was detected missed it.
 - Search found nothing for files put back by Undo when they lived under /private (temporary and isolated folders): the index stored such a path two ways and Undo could not find the row to move back.
