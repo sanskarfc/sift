@@ -1,0 +1,65 @@
+docs/design/2026-12-01-engines.md
+  s_67fd9ca0cb9e21::t_c76954af5a2961 1-128
+Sources/SiftCore/AppleIntelligence.swift
+  s_ddb45590150710::t_6f13225aebd468 10,12
+Sources/SiftCore/Ask/Generated.swift
+  s_ddb45590150710::t_a01bb10432d74c 79-86
+Sources/SiftCore/Bench/AccuracySet.swift
+  s_ddb45590150710::t_b9b6acf5337aec 23-24,269-270,293,303-308,312-313,318,321,329-331,350-366
+Sources/SiftCore/Bench/AskSet.swift
+  s_ddb45590150710::t_a6a278553405f8 1-157
+Sources/SiftCore/Bench/Bench.swift
+  s_ddb45590150710::t_d18d9c54687183 12-14,47,166-168,170-173,175-180,206-207,209,279-312
+Sources/SiftCore/Bench/EngineBench.swift
+  s_ddb45590150710::t_4c2b3dcb76b256 1-135
+Sources/SiftCore/Bench/ProseSet.swift
+  s_ddb45590150710::t_097987007576b0 1-160
+Sources/SiftCore/Engines/FactModels.swift
+  s_ddb45590150710::t_85c2915cdc70e9 1-187
+Sources/SiftCore/Engines/GroundedMerge.swift
+  s_ddb45590150710::t_43e7e992e7105d 1-148
+Sources/SiftCore/Engines/Meter.swift
+  s_ddb45590150710::t_c9b0974ec7ce5e 1-64
+Sources/SiftCore/Engines/ModelLane.swift
+  s_ddb45590150710::t_0c3cac5a7f0d87 1-24
+Sources/SiftCore/Engines/Router.swift
+  s_ddb45590150710::t_97ba680633bf71 1-39
+Sources/SiftCore/Engines/SiftModel.swift
+  s_ddb45590150710::t_1e6a594155f42d 1-31
+Sources/SiftCore/Intelligence.swift
+  s_ddb45590150710::t_3852a67649a37a 9,17,19
+Sources/SiftCore/Scanner.swift
+  s_ddb45590150710::t_c70ce8c2913a2e 60,62-78,80-81,84,87,93,102-110,120,133-147,155-159,163-175,177,179,181,183,185-190,193,197-199,206-210
+Sources/sift/main.swift
+  s_ddb45590150710::t_ca9cbfc47b8098 281-332,334,355
+Tests/SiftCoreTests/Engines/MeasureTests.swift
+  s_ddb45590150710::t_d0a80c56e644a6 1-71
+Tests/SiftCoreTests/Engines/RouterTests.swift
+  s_ddb45590150710::t_6a86be5872ada7 1-156
+scripts/bench-energy
+  s_ddb45590150710::t_4e0e19f9306989 1-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "1173c6cc1a8c2db28e5e0ad3e4d03752fda96028",
+  "prompts": {},
+  "sessions": {
+    "s_67fd9ca0cb9e21": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22fcc-8e8c-76d1-b93d-7768fb006e7b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    },
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
