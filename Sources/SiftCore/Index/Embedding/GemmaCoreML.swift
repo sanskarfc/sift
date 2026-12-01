@@ -43,6 +43,9 @@ final class GemmaCoreML: @unchecked Sendable {
     }
 
     init(directory dir: URL, maxTokens: Int = 256, units: MLComputeUnits = .cpuAndNeuralEngine) throws {
+        #if !arch(arm64)
+        throw EmbedderError.unsupported("needs Apple silicon")
+        #endif
         guard #available(macOS 15, *) else { throw EmbedderError.unsupported("needs macOS 15") }
         let fm = FileManager.default
         let compiled = dir.appendingPathComponent(Self.modelName + ".mlmodelc")
@@ -118,6 +121,7 @@ final class GemmaCoreML: @unchecked Sendable {
         return v.map { $0 * s }
     }
 
+#if arch(arm64)
     private func rows(_ ids: [Int32], into dst: UnsafeMutablePointer<Float16>) {
         let count = table.count / (Self.hidden * 2)
         table.withUnsafeBytes { raw in
@@ -189,6 +193,12 @@ final class GemmaCoreML: @unchecked Sendable {
         let stride = m.strides[m.strides.count - 2].intValue
         return (0..<seqs.count).map { note(read(m, row: $0, stride: stride)) }
     }
+
+#else
+    // Float16 does not exist on Intel; Better search is Apple silicon only (the init throws there).
+    private func single(_ ids: [Int32]) throws -> [Float]? { throw EmbedderError.unsupported("needs Apple silicon") }
+    private func packed(_ seqs: [[Int32]]) throws -> [[Float]?] { throw EmbedderError.unsupported("needs Apple silicon") }
+#endif
 
     private func note(_ v: [Float]) -> [Float]? {
         if let ok = Self.checked(v) { return ok }

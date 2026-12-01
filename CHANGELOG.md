@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 — Search in Hindi
 
 ### Better search (optional)
 - Search and Ask can understand meaning in Hindi and other Indian languages as well as English: Settings › Engine › Search › Better search. One 425 MB download from Sift's own GitHub release (EmbeddingGemma 2 by Google, Apache 2.0, converted for the Mac), checked against a fingerprint built into Sift, kept in `~/Library/Application Support/Sift/Models`, removable at any time. Apple silicon and macOS 15; Intel Macs keep the built-in search.

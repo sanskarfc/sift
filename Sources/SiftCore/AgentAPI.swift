@@ -409,5 +409,5 @@ public struct AgentRule: Codable, Sendable {
 }
 
 public enum Sift {
-    public static let version = "0.2.1"
+    public static let version = "0.2.2"
 }
