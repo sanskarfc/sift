@@ -1,0 +1,31 @@
+CHANGELOG.md
+  s_ddb45590150710::t_09a031f5373357 5-7
+README.md
+  s_ddb45590150710::t_b5c1db4982f8cf 77
+docs/PLAN.md
+  s_ddb45590150710::t_e0c02927f9f012 96
+project.yml
+  s_ddb45590150710::t_2d706fd92fe4f0 15-16
+scripts/make-dmg
+  s_ddb45590150710::t_469f96f384954a 3-4,7-9,59-68
+scripts/package-app
+  s_ddb45590150710::t_3a48bbba56a2e4 2-4,21-33,35
+site/content/faq.ts
+  s_ddb45590150710::t_e7fb58740e6342 44-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "0d716d252b039a2bb5b6ebc2c68cfd1108d64414",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
