@@ -1,0 +1,51 @@
+Sources/SiftCore/Ask/Ask.swift
+  s_ddb45590150710::t_f313a9213a3fbd 21-26,31-36,67,134-145
+Sources/SiftCore/Bench/Bench.swift
+  s_ddb45590150710::t_c95d8d7e745c80 68-77
+Sources/SiftCore/Bench/EmbedProbe.swift
+  s_ddb45590150710::t_596d4298d585a1 1-49
+Sources/SiftCore/Bench/SearchEval.swift
+  s_ddb45590150710::t_62ce49a2892b20 1-239
+Sources/SiftCore/Bench/SearchEvalDistractors.swift
+  s_ddb45590150710::t_e6b0ddd8a819cf 1-112
+Sources/SiftCore/Bench/SearchEvalSet.swift
+  s_ddb45590150710::t_d110734aea3526 1-763
+Sources/SiftCore/Index/Embedding/Embedders.swift
+  s_ddb45590150710::t_660c581c906c42 1-75
+Sources/SiftCore/Index/Embedding/GemmaCoreML.swift
+  s_ddb45590150710::t_5ea36cec00df28 1-198
+Sources/SiftCore/Index/Embedding/GemmaTokenizer.swift
+  s_ddb45590150710::t_ef2ff1cc5bdcdc 1-293
+Sources/SiftCore/Index/Embedding/ModelStore.swift
+  s_ddb45590150710::t_bdeabc27a92d57 1-15
+Sources/SiftCore/Index/Embedding/SemanticModels.swift
+  s_ddb45590150710::t_3637a8dccdc560 1-55
+Sources/SiftCore/Index/Embedding/SemanticPreparer.swift
+  s_ddb45590150710::t_209d2157f6e9e3 1-27
+Sources/SiftCore/SearchIndex.swift
+  s_ddb45590150710::t_18e5aed5e6fd6f 4,72-78,136-138,216-217,257,570-573,575,580,715,728-882,902,979-985
+Sources/SiftCore/Work.swift
+  s_ddb45590150710::t_db3a9a8f2b2973 16-18
+Sources/sift/main.swift
+  s_ddb45590150710::t_8da6a09093f08f 286-297
+THIRD_PARTY_NOTICES.md
+  s_ddb45590150710::t_e8ad8611b80bbe 1-17
+docs/design/2026-12-01-better-search.md
+  s_ddb45590150710::t_31a942f5962c40 1-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "fa8baab73be43a01c3622870ead607967da69293",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
