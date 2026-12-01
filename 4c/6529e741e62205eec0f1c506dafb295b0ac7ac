@@ -1,0 +1,25 @@
+CHANGELOG.md
+  s_ddb45590150710::t_b7d51b3238751f 3
+Sources/SiftCore/AgentAPI.swift
+  s_ddb45590150710::t_4a7adb31076ab3 412
+Sources/SiftCore/Index/Embedding/GemmaCoreML.swift
+  s_ddb45590150710::t_ac7e8115c14267 46-48,124,197-202
+project.yml
+  s_ddb45590150710::t_454a1d888fdb87 13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "4c6529e741e62205eec0f1c506dafb295b0ac7ac",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
