@@ -65,6 +65,16 @@ public enum Bench {
         return Double(u.ru_maxrss) / 1_048_576   // bytes on macOS
     }
 
+    /// Physical footprint now (what Activity Monitor shows as Memory), MB.
+    public static func residentMB() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+    }
+
     public static let queries = ["invoice nimbus", "electricity bill", "boarding pass delhi", "beach photo", "salary payslip",
                                  "receipt total", "tokyo hotel booking", "agreement governing law", "screenshot payment", "contoso bank statement"]
     public static let questions = ["How much did I spend at Daily Basket?", "When is my Brightwave bill due?", "How many invoices did I get in 2026?",

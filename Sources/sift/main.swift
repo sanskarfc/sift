@@ -283,6 +283,18 @@ do {
             let report = try await AccuracySet.run(URL(fileURLWithPath: acc), strategies: names) { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
             print(report); exit(0)
         }
+        if flag("--search") {
+            var so = SearchEval.Options(dir: o.dir)
+            if let n = option("--distractors").flatMap(Int.init) { so.distractors = n }
+            if let m = option("--models") { so.models = m.split(separator: ",").map(String.init) }
+            if let g = option("--gemma2-dir") { so.gemma2Dir = URL(fileURLWithPath: (g as NSString).expandingTildeInPath) }
+            let report = try await SearchEval.run(so) { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
+            print(report); exit(0)
+        }
+        if let m = option("--embed-probe") {
+            print(EmbedProbe.run(model: URL(fileURLWithPath: (m as NSString).expandingTildeInPath)) { FileHandle.standardError.write(Data(($0 + "\n").utf8)) })
+            exit(0)
+        }
         if let probe = option("--gate-probe") {
             let prefix = option("--prefix") ?? ""
             let urls = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: probe), includingPropertiesForKeys: nil)

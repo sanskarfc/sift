@@ -1,6 +1,7 @@
 import Foundation
 import NaturalLanguage
 import Accelerate
+import UniformTypeIdentifiers
 
 public struct IndexedFile: Codable, Hashable, Identifiable, Sendable {
     public var id: String { path }
@@ -68,6 +69,13 @@ public actor SearchIndex {
     private var cache = VectorCache()
     private var cacheVersion: Int64 = -1
     private var excludedCache: [String]?
+    /// Vectors of the active Better-search model (zero rows for files it has not reached yet), and the
+    /// model they belong to. Apple's set stays in `cache`.
+    private var altCache = VectorCache()
+    private var altModel: String?
+    private var altVersion: Int64 = -1
+    /// Set by tests and `sift bench --search`: use this model for meaning, whatever the index says.
+    private var overrideModel: TextEmbedder?
 
     public init(directory: URL = Settings.directory) {
         self.directory = directory
@@ -125,6 +133,9 @@ public actor SearchIndex {
             CREATE TABLE IF NOT EXISTS extractions(path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime REAL NOT NULL, ctime REAL NOT NULL,
               inode INTEGER NOT NULL, version TEXT NOT NULL, data BLOB NOT NULL);
             CREATE INDEX IF NOT EXISTS files_original ON files(original_name);
+            CREATE TABLE IF NOT EXISTS vectors(file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE, model TEXT NOT NULL,
+              doc_key INTEGER NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(model, file_id)) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS vectors_file ON vectors(file_id);
             """)
         } catch { return nil }
         for suffix in ["-wal", "-shm"] { chmod(path + suffix, 0o600) }
@@ -202,6 +213,8 @@ public actor SearchIndex {
             id = db.lastInsertRowID
         }
         let fileID = id!
+        // Another model's vector of this file stays only while the text it was made from is the same.
+        try db.run("DELETE FROM vectors WHERE file_id = ? AND doc_key != ?", [.int(fileID), .int(docKey(r.analysis, path: r.path, text: String(r.text.prefix(4000))))])
         if let passages {
             try db.run("DELETE FROM chunks WHERE file_id = ?", [.int(fileID)])
             let lines = encoded?.lines ?? passages.map { try? JSONEncoder().encode($0.lines) }
@@ -241,7 +254,7 @@ public actor SearchIndex {
 
     /// Row count of an internal table (tests and diagnostics).
     func rowCount(_ table: String) -> Int {
-        guard ["files", "chunks", "chunks_fts", "excluded"].contains(table) else { return 0 }
+        guard ["files", "chunks", "chunks_fts", "excluded", "vectors"].contains(table) else { return 0 }
         return Int((try? db?.scalar("SELECT COUNT(*) FROM \(table)")) ?? 0)
     }
 
@@ -554,14 +567,17 @@ public actor SearchIndex {
         }
         }
         if !terms.isEmpty { for k in keyword.keys { keyword[k]! /= Double(terms.count) } }
-        let semantic = Perf.measure("search.semantic") { cache.similarities(to: Embedder.normalized(Embedder.vector(q))) }
+        let model = semanticModel()
+        let cal = model.calibration
+        let matrix = model.id == AppleEmbedder.modelID ? cache : altCache
+        let semantic = Perf.measure("search.semantic") { matrix.similarities(to: model.vectors([q], query: true).first ?? nil) }
         var scored: [(id: Int64, score: Double, keyword: Double, semantic: Double)] = []
-        for (row, id) in cache.ids.enumerated() where id >= 0 {
+        for (row, id) in matrix.ids.enumerated() where id >= 0 {
             let kw = keyword[id] ?? 0
             let sem = semantic.isEmpty ? 0 : Double(semantic[row])
             // A file that has every word of a multi-word query outranks one that is only close in meaning.
             let complete = terms.count > 1 && kw >= 0.999 ? 0.25 : 0
-            let score = kw * 0.65 + complete + max(0, sem - 0.2) * 0.9
+            let score = kw * 0.65 + complete + max(0, sem - cal.floor) * cal.weight
             if score > 0.25 { scored.append((id, score, kw, max(0, sem))) }
         }
         scored.sort { $0.score > $1.score }
@@ -696,7 +712,7 @@ public actor SearchIndex {
 
     // MARK: Vector cache
 
-    private func invalidate() { cacheVersion = -1 }
+    private func invalidate() { cacheVersion = -1; altVersion = -1 }
 
     /// Reload vectors when another process (app, CLI, agent) changed the index.
     private func refreshCache() {
@@ -707,6 +723,161 @@ public actor SearchIndex {
         try? db.each("SELECT id, vector FROM files") { c.set($0.int(0), Embedder.normalized(VectorCodec.decode($0.blob(1)))) }
         cache = c
         cacheVersion = v
+    }
+
+    // MARK: Meaning models (two vector sets, one switch)
+
+    /// The model queries use: the override, else the one this index switched to (`meta.semantic_model`) when it is
+    /// loadable, else Apple's. A missing or unloadable model falls back to Apple's set at once, with no rebuild.
+    func semanticModel() -> TextEmbedder {
+        if let overrideModel { return overrideModel }
+        guard let id = activeModelID(), id != AppleEmbedder.modelID, let e = SemanticModels.embedder(id) else { return AppleEmbedder.shared }
+        refreshAlt(e.id)
+        return e
+    }
+
+    /// Use `model` for meaning (nil: back to what the index says). For tests and the search eval.
+    func useSemanticModel(_ model: TextEmbedder?) {
+        overrideModel = model
+        if let model, model.id != AppleEmbedder.modelID { altVersion = -1; refreshAlt(model.id) }
+    }
+
+    /// Files close in meaning to `text` by the Better-search model in use, above its Ask floor, closest first.
+    /// Empty with Apple's set: Ask stays keyword-only there, as it always was.
+    public func meaningMatches(_ text: String, limit: Int = 20) -> [(file: IndexedFile, cosine: Double)] {
+        refreshCache()
+        let m = semanticModel()
+        guard m.id != AppleEmbedder.modelID, let floor = m.calibration.askFloor else { return [] }
+        let sims = altCache.similarities(to: m.vectors([text], query: true).first ?? nil)
+        let top = zip(altCache.ids, sims).filter { Double($0.1) >= floor }.sorted { $0.1 > $1.1 }.prefix(limit)
+        let files = entries(ids: top.map(\.0))
+        let fm = FileManager.default
+        return top.compactMap { id, c in files[id].flatMap { fm.fileExists(atPath: $0.path) ? ($0, Double(c)) : nil } }
+    }
+
+    /// Stored paths of the files closest in meaning to `query` by the model in use (diagnostics and the eval).
+    func nearest(_ query: String, model: TextEmbedder, limit: Int) -> [String] {
+        refreshCache()
+        let m = semanticModel()
+        guard m.id == model.id else { return [] }
+        let matrix = m.id == AppleEmbedder.modelID ? cache : altCache
+        let sims = matrix.similarities(to: m.vectors([query], query: true).first ?? nil)
+        let top = zip(matrix.ids, sims).sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
+        let files = entries(ids: Array(top))
+        return top.compactMap { files[$0]?.path }
+    }
+
+    /// Every file's cosine to `query` by the model in use, by stored path (calibration in the eval).
+    func similarities(_ query: String) -> [String: Float] {
+        refreshCache()
+        let m = semanticModel()
+        let matrix = m.id == AppleEmbedder.modelID ? cache : altCache
+        let sims = matrix.similarities(to: m.vectors([query], query: true).first ?? nil)
+        guard !sims.isEmpty else { return [:] }
+        let files = entries(ids: matrix.ids)
+        var out: [String: Float] = [:]
+        for (id, s) in zip(matrix.ids, sims) { if let f = files[id] { out[f.path] = s } }
+        return out
+    }
+
+    /// The model id this index has switched to, nil for Apple's.
+    public func activeModelID() -> String? {
+        var v: String?
+        try? db?.each("SELECT value FROM meta WHERE key = 'semantic_model'") { v = $0.text(0) }
+        return v
+    }
+
+    /// The atomic switch: from the next query on, Search and Ask use `model`'s vectors (nil: Apple's).
+    public func activate(model: String?) {
+        if let model { try? db?.run("INSERT OR REPLACE INTO meta(key, value) VALUES ('semantic_model', ?)", [.text(model)]) }
+        else { try? db?.run("DELETE FROM meta WHERE key = 'semantic_model'") }
+        altVersion = -1
+    }
+
+    private func refreshAlt(_ model: String) {
+        guard let db else { return }
+        let v = (try? db.scalar("PRAGMA data_version")) ?? 0
+        guard model != altModel || v != altVersion || altVersion < 0 else { return }
+        var c = VectorCache()
+        try? db.each("SELECT f.id, v.vector FROM files f LEFT JOIN vectors v ON v.file_id = f.id AND v.model = ?", [.text(model)]) {
+            c.set($0.int(0), VectorCodec.decode($0.blob(1)))
+        }
+        altCache = c
+        altModel = model
+        altVersion = v
+    }
+
+    /// Files with a vector from `model`, out of all files.
+    public func coverage(model: String) -> (have: Int, total: Int) {
+        let total = Int((try? db?.scalar("SELECT COUNT(*) FROM files")) ?? 0)
+        var have = 0
+        try? db?.each("SELECT COUNT(*) FROM vectors v JOIN files f ON f.id = v.file_id WHERE v.model = ?", [.text(model)]) { have = Int($0.int(0)) }
+        return (have, total)
+    }
+
+    /// Up to `limit` files without a vector from `model`, most recently handled first, with the text to embed.
+    /// Works from the text already in the index: files are not read again.
+    func missingVectors(model: String, chars: Int, limit: Int) -> [(id: Int64, key: Int64, doc: String)] {
+        var out: [(Int64, Int64, String)] = []
+        try? db?.each("""
+            SELECT f.id, f.path, f.analysis, f.text FROM files f WHERE NOT EXISTS (SELECT 1 FROM vectors v WHERE v.model = ? AND v.file_id = f.id)
+            ORDER BY f.added DESC, f.id DESC LIMIT ?
+            """, [.text(model), .int(Int64(limit))]) { r in
+            guard let blob = r.blob(2), let a = try? JSONDecoder().decode(Analysis.self, from: blob) else { return }
+            let path = r.text(1), text = r.text(3)
+            out.append((r.int(0), Self.docKey(a, path: path, text: text), Self.semanticDoc(a, path: path, text: text, chars: chars)))
+        }
+        return out
+    }
+
+    /// Store vectors made by `model` (nil vectors are skipped; the file stays keyword-only for this model).
+    func storeVectors(model: String, _ items: [(id: Int64, key: Int64, vector: [Float]?)]) {
+        guard let db else { return }
+        try? db.transaction {
+            for it in items {
+                guard let v = it.vector else { continue }
+                // The file may have changed or gone while it was embedded: keep the vector only if its text is the same.
+                try db.run("""
+                    INSERT OR REPLACE INTO vectors(file_id, model, doc_key, vector) SELECT id, ?, ?, ? FROM files WHERE id = ?
+                    """, [.text(model), .int(it.key), .data(VectorCodec.encode(v)), .int(it.id)])
+            }
+        }
+        if model == altModel { altVersion = -1 }
+    }
+
+    /// Mark files whose vector `model` could not make, so preparing does not retry them forever.
+    func markUnembeddable(model: String, _ items: [(id: Int64, key: Int64)]) {
+        guard let db else { return }
+        try? db.transaction {
+            for it in items { try db.run("INSERT OR REPLACE INTO vectors(file_id, model, doc_key, vector) SELECT id, ?, ?, x'' FROM files WHERE id = ?", [.text(model), .int(it.key), .int(it.id)]) }
+        }
+    }
+
+    /// Remove every vector of `model` (and switch back to Apple's set if it was in use). Bytes freed in the index.
+    @discardableResult
+    public func removeVectors(model: String) -> Int64 {
+        var bytes: Int64 = 0
+        try? db?.each("SELECT COALESCE(SUM(LENGTH(vector)), 0) FROM vectors WHERE model = ?", [.text(model)]) { bytes = $0.int(0) }
+        if activeModelID() == model { activate(model: nil) }
+        try? db?.run("DELETE FROM vectors WHERE model = ?", [.text(model)])
+        altCache = VectorCache(); altModel = nil; altVersion = -1
+        return bytes
+    }
+
+    /// Bytes the vectors of `model` take in the index.
+    public func vectorBytes(model: String) -> Int64 {
+        var bytes: Int64 = 0
+        try? db?.each("SELECT COALESCE(SUM(LENGTH(vector)), 0) FROM vectors WHERE model = ?", [.text(model)]) { bytes = $0.int(0) }
+        return bytes
+    }
+
+    /// The text a file's meaning vector is made from (models other than Apple's: more of the text).
+    static func semanticDoc(_ a: Analysis, path: String, text: String, chars: Int) -> String {
+        let url = URL(fileURLWithPath: path)
+        let isImage = UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+        let picture = isImage && a.kind != .screenshot ? "Photo of " + (a.sceneLabels.isEmpty ? "a document" : a.sceneLabels.prefix(5).joined(separator: ", ")) : nil
+        return [a.kind.label, picture, a.who, a.what, a.place, a.category, url.deletingPathExtension().lastPathComponent, String(text.prefix(chars))]
+            .compactMap { $0 }.joined(separator: ". ")
     }
 
     // MARK: Privacy: forget, erase, exclude
@@ -728,7 +899,7 @@ public actor SearchIndex {
 
     /// Delete the whole index (and the 0.1 backup), leaving an empty one.
     public func erase() {
-        try? db?.exec("DELETE FROM chunks; DELETE FROM files; DELETE FROM chunks_fts; DELETE FROM extractions; VACUUM")
+        try? db?.exec("DELETE FROM vectors; DELETE FROM chunks; DELETE FROM files; DELETE FROM chunks_fts; DELETE FROM extractions; VACUUM")
         try? FileManager.default.removeItem(at: directory.appendingPathComponent("index.json.migrated"))
         invalidate()
     }
@@ -804,6 +975,13 @@ public actor SearchIndex {
         "taxes": ["tax", "itr", "form 16", "w-2"], "rent": ["lease", "landlord"], "groceries": ["grocery", "basket", "mart", "supermarket"],
         "train": ["rail", "pnr", "coach", "berth"], "phone": ["mobile", "telecom"], "internet": ["broadband", "fiber", "wifi"],
     ]
+
+    /// Fingerprint of what a file's meaning vectors were made from (path, analysis, stored text).
+    static func docKey(_ a: Analysis, path: String, text: String) -> Int64 {
+        var h: UInt64 = 0xcbf29ce484222325
+        for s in [semanticDoc(a, path: path, text: text, chars: 4000)] { for b in s.utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 } }
+        return Int64(bitPattern: h)
+    }
 
     static func terms(_ q: String) -> [String] {
         q.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !stop.contains($0) && $0.count > 1 }
