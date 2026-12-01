@@ -280,9 +280,16 @@ public enum Extractor {
     /// and the currency; a sign it can't name becomes ¤ so the analyzer applies the document's currency.
     static func recheckAmounts(_ lines: [TextLine], in image: CGImage) -> [TextLine] {
         let W = CGFloat(image.width), H = CGFloat(image.height)
-        let evidence = Parse.currencyEvidence(lines.map(\.text).joined(separator: "\n"))
+        let all = lines.map(\.text).joined(separator: "\n")
+        let evidence = Parse.currencyEvidence(all)
+        // OCR also reads ₹ as a clean "$" ("₹1,486.00" → "$1,486.00"). When nothing but those signs says dollars,
+        // the payable lines are read again too (at most three per page, so a long US receipt stays cheap).
+        let dollarsOnlyFromSigns = Parse.currencyEvidence(all.replacingOccurrences(of: "$", with: "")) != "$"
+        var dollarChecks = 0
         return lines.map { line in
-            guard needsSignCheck(line.text) else { return line }
+            var check = needsSignCheck(line.text)
+            if !check, dollarsOnlyFromSigns, dollarChecks < 3, isPayableDollarLine(line.text) { check = true; dollarChecks += 1 }
+            guard check else { return line }
             let r = CGRect(x: line.box.minX * W - 12, y: line.box.minY * H - 12, width: line.box.width * W + 24, height: line.box.height * H + 24)
                 .intersection(CGRect(x: 0, y: 0, width: W, height: H)).integral
             guard let crop = image.cropping(to: r) else { return line }
@@ -302,6 +309,16 @@ public enum Extractor {
             fixed.text = text
             return fixed
         }
+    }
+
+    static let payableLabels = ["total", "paid", "payable", "amount", "due", "fare", "net pay"]
+
+    /// "Total paid: $1,486.00" or "$1,486.00" alone: a dollar amount that may be a misread ₹ or ¥.
+    static func isPayableDollarLine(_ text: String) -> Bool {
+        guard let a = Parse.readAmount(text), a.glyph == "$" else { return false }
+        let low = text.lowercased()
+        if payableLabels.contains(where: { low.contains($0) }) && !low.contains("subtotal") && !low.contains("sub total") { return true }
+        return Parse.replacingTrailingAmount(in: text, with: "")?.trimmingCharacters(in: .whitespaces).isEmpty == true
     }
 
     /// A labelled amount, or an amount alone on its line, whose currency sign OCR didn't read as one.

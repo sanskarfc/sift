@@ -275,6 +275,8 @@ public enum Analyzer {
                     a.doubts.append("Amount may be misread")
                     if let alt = Parse.dropLeadingDigit(m.money, symbol: "₹") { a.alternatives.append(Evidence(field: .amount, text: alt.display, page: m.line.page, box: m.line.box)) }
                 }
+                // ¤: OCR saw a sign it couldn't name. With nothing on the page naming the currency, the symbol is a guess.
+                if raw.contains("¤"), Parse.currencyEvidence(x.text) == nil { a.doubts.append("Currency unclear") }
                 if m.corrected { a.reasons.append("The currency sign was misread; the total matches the subtotal plus tax.") }
                 if let zero = amounts.first(where: { $0.money.number == 0 && $0.label != nil }), zero.label != m.label {
                     a.reasons.append("\u{201C}\(zero.label!.capitalizedFirst)\u{201D} is \(zero.money.display) because it was paid, so Sift used the total.")

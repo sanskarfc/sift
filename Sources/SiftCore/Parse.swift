@@ -80,7 +80,8 @@ public enum Parse {
     static func repairAmount(read: String, plain: String?, japanese: String?, evidence: String?) -> String? {
         guard let p = readAmount(read) else { return nil }
         let rereads = [plain, japanese].map { $0.flatMap(readAmount) }
-        if ["$", "€", "£", "¥", "₹"].contains(p.glyph), !isLakhGrouped(p.number) { return nil }
+        if p.glyph == "$", !isLakhGrouped(p.number) { return repairDollar(p, rereads: rereads, evidence: evidence) }
+        if ["€", "£", "¥", "₹"].contains(p.glyph), !isLakhGrouped(p.number) { return nil }
         var number = p.number
         var glyphs: [String] = p.glyph.isEmpty ? [] : [p.glyph]
         var signSeen = !p.glyph.isEmpty
@@ -111,6 +112,26 @@ public enum Parse {
     }
 
     static func digitsOf(_ s: String) -> String { s.filter(\.isNumber) }
+
+    /// A clean "$" stays unless a re-read contradicts it: the plain re-read turns the sign into a 7 or 2 ("$1,486.00" →
+    /// "21,486.00") or a ₹/¥ look-alike, or the Japanese re-read shows a ¥-shaped sign. On the accuracy set neither re-read
+    /// ever did that for a real $.
+    static func repairDollar(_ p: ReadAmount, rereads: [ReadAmount?], evidence: String?) -> String? {
+        var glyphs: [String] = []
+        if let r = rereads[0] {
+            if r.glyph.isEmpty, let f = r.digits.first, f == "7" || f == "2", String(r.digits.dropFirst()) == p.digits { glyphs.append(String(f)) }
+            if r.digits == p.digits, rupeeGlyphs.contains(r.glyph) || yenGlyphs.contains(r.glyph) { glyphs.append(r.glyph) }
+        }
+        let japanese = rereads[1].flatMap { $0.digits == p.digits ? $0.glyph : nil } ?? ""
+        let yenShaped = yenLikeGlyphs.contains(japanese)
+        guard !glyphs.isEmpty || yenShaped else { return nil }
+        let symbol: String
+        if glyphs.contains(where: rupeeGlyphs.contains) { symbol = "₹" }
+        else if glyphs.contains(where: yenGlyphs.contains) { symbol = "¥" }
+        else if let e = evidence, e != "$" { symbol = e }
+        else { symbol = p.hasDecimals ? "₹" : "¥" }
+        return symbol + p.number
+    }
 
     /// The line with its trailing amount (and the sign OCR made of it) replaced by `token`.
     static func replacingTrailingAmount(in text: String, with token: String) -> String? {

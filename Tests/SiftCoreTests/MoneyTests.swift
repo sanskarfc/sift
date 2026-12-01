@@ -49,6 +49,42 @@ final class MoneyTests: XCTestCase {
         XCTAssertNil(Parse.repairAmount(read: "TOTAL £1,553.17", plain: "TOTAL £1,553.17", japanese: "TOTAL E1,553.17", evidence: nil))
     }
 
+    func testDollarContradictedByRereadsIsRepaired() {
+        // QA P1: "₹1,486.00" read as a clean "$1,486.00"; the plain re-read shows a 2 for the sign, the Japanese one ¥.
+        XCTAssertEqual(Parse.repairAmount(read: "Total paid: $1,486.00", plain: "Total paid: 21,486.00", japanese: "Total paid： ¥1,486.00", evidence: "$"), "₹1,486.00")
+        XCTAssertEqual(Parse.repairAmount(read: "$1,486.00", plain: "$1,486.00", japanese: "¥1,486.00", evidence: "$"), "₹1,486.00")
+        XCTAssertEqual(Parse.repairAmount(read: "Total $4,800", plain: "Total $4,800", japanese: "Total ¥4,800", evidence: "$"), "¥4,800")
+        // Re-reads that agree with $ keep it.
+        XCTAssertNil(Parse.repairAmount(read: "Total $1,486.00", plain: "Total $1,486.00", japanese: "Total $1,486.00", evidence: "$"))
+        XCTAssertNil(Parse.repairAmount(read: "Total $71.20", plain: "Total 71.20", japanese: "Total 71.20", evidence: "$"))
+        XCTAssertTrue(Extractor.isPayableDollarLine("Total paid: $1,486.00"))
+        XCTAssertTrue(Extractor.isPayableDollarLine("$1,486.00"))
+        XCTAssertFalse(Extractor.isPayableDollarLine("Subtotal $1,200.00"))
+        XCTAssertFalse(Extractor.isPayableDollarLine("Total paid: ₹1,486.00"))
+    }
+
+    /// The QA repro end to end: a receipt image whose ₹ Vision reads as "$".
+    func testRupeeReadAsDollarOnAReceiptImage() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sift-rupee-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let lines = ["MAPLE MARKET", "RECEIPT", "Date: 09/11/2026", "Receipt No: 1234", "Total paid: ₹1,486.00"].enumerated()
+            .map { Samples.Line($0.element, 84, x: 80, y: 116 + CGFloat($0.offset) * 184) }
+        let u = dir.appendingPathComponent("IMG_1001.png")
+        try AccuracySet.writePNG(AccuracySet.render(lines, size: CGSize(width: 1920, height: 1400), ink: 0), to: u)
+        let x = Extractor.readSync(u)
+        let a = Analyzer.analyze(x)
+        XCTAssertEqual(a.amount, "₹1,486", x.text)
+        XCTAssertFalse(a.amount?.hasPrefix("$") == true && a.band == .sure, "an invented $ must not be sure")
+    }
+
+    func testUnnamedSignIsNotSure() {
+        let a = analyze(["Harbour Cafe", "Receipt", "Date: 19/11/2026", "Total ¤9,081.97"], screenshot: false)
+        XCTAssertEqual(a.kind, .receipt)
+        XCTAssertTrue(a.doubts.contains("Currency unclear"), "\(a.doubts)")
+        XCTAssertNotEqual(a.band, .sure)
+    }
+
     func testWordBeforeAmountIsNotASign() {
         XCTAssertEqual(Parse.readAmount("TOTAL 295,406.00"), Parse.ReadAmount(glyph: "", number: "295,406.00"))
         XCTAssertEqual(Parse.readAmount("Totalマ1,69,956.95"), Parse.ReadAmount(glyph: "マ", number: "1,69,956.95"))
