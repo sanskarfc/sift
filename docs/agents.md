@@ -42,7 +42,7 @@ scripts/toolchain swift build -c release --product sift && cp .build/release/sif
 | `sift_rules {op, rule?, id?}` | settings | List/add/remove rules (aliases, routes, ignores) |
 | `sift_status` | no | Version, data folder, which engines are available |
 
-Added in 0.2.0 (34 tools in all). Each is also a CLI command: `sift_index_crawl` ↔ `sift index-crawl`.
+Added in 0.2.0 (35 tools in all, with `sift_search_model` from the next release). Each is also a CLI command: `sift_index_crawl` ↔ `sift index-crawl`.
 
 | Tool | Changes files? | What it does |
 |---|---|---|
@@ -66,6 +66,7 @@ Added in 0.2.0 (34 tools in all). Each is also a CLI command: `sift_index_crawl`
 | `sift_ocr_languages` | no | OCR languages this Mac supports and text-layer languages (`en es de fr ja hi mr`) |
 | `sift_agent {action, app?}` | system | Background sorting while the app is closed: `install`, `uninstall`, `status` |
 | `sift_version` | no | Sift's version |
+| `sift_search_model` | no | Better search (optional multilingual search model): `phase` (`off`, `downloading`, `preparing`, `ready`, …), `download_bytes`, `prepared`/`total`, `disk_bytes`, `source`, `sha256`. Status only: agents cannot download or remove it. The CLI `sift search-model download|remove --yes` is for the person |
 
 ### Recommended flow
 

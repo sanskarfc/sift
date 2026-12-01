@@ -18,9 +18,21 @@ public enum Ask {
                             rows: [], totals: [:], intent: q.intent.rawValue, filters: filters, notes: [])
 
         var candidates = await self.candidates(q, index: index)
+        // No file has the words: with Better search on, files close enough in meaning (Hindi, other languages, other wording).
+        var byMeaning = false
+        if candidates.isEmpty, !q.terms.isEmpty {
+            candidates = await meaningCandidates(q, text: text, index: index)
+            byMeaning = !candidates.isEmpty
+        }
         guard !candidates.isEmpty else { return answer }
         // A file that names every word beats one that only matches synonyms ("hotel" vs a flight's "booking reference").
         if !q.terms.isEmpty, let best = candidates.first?.score { candidates = candidates.filter { $0.score >= best - 0.15 } }
+
+        // Found by meaning alone: describe the one closest file from its own evidence; never add up or count by meaning.
+        if byMeaning {
+            if let f = candidates.first { computeDescribe(q, f.file, field: q.intent == .when ? .date : .amount, into: &answer) }
+            return answer
+        }
 
         // "How much was the basmati rice": a priced line that names what the file's header doesn't is the answer itself.
         if q.intent == .total, let line = await lineItem(q, candidates, index: index) {
@@ -52,7 +64,7 @@ public enum Ask {
         if answer.answered { return answer }
 
         // Quoted (or Generated): the passages that answer it.
-        if q.terms.isEmpty {
+        if q.terms.isEmpty || byMeaning {
             // "my Nimbus invoice": the best file, described from its own evidence.
             if let f = candidates.first { computeDescribe(q, f.file, field: .amount, into: &answer) }
             return answer
@@ -117,6 +129,18 @@ public enum Ask {
             guard let w = weights[f.path], !w.contains(0) else { return nil }
             return Candidate(file: f, score: w.reduce(0, +))
         }.sorted { $0.score > $1.score }
+    }
+
+    /// Files that pass every filter in the question and are close to it in meaning, closest first.
+    static func meaningCandidates(_ q: Question, text: String, index: SearchIndex) async -> [Candidate] {
+        let from = q.from ?? .distantPast, to = q.to ?? .distantFuture
+        return await index.meaningMatches(text).filter { m in
+            let a = m.file.analysis
+            if !q.kinds.isEmpty, !q.kinds.contains(a.kind) { return false }
+            if let who = q.who?.lowercased(), a.who?.lowercased() != who { return false }
+            if q.from != nil || q.to != nil { guard let d = a.date, d >= from, d <= to else { return false } }
+            return true
+        }.map { Candidate(file: $0.file, score: $0.cosine) }
     }
 
     static func pickDated(_ q: Question, _ cs: [Candidate], now: Date) -> IndexedFile? {

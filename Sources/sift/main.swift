@@ -283,6 +283,18 @@ do {
             let report = try await AccuracySet.run(URL(fileURLWithPath: acc), strategies: names) { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
             print(report); exit(0)
         }
+        if flag("--search") {
+            var so = SearchEval.Options(dir: o.dir)
+            if let n = option("--distractors").flatMap(Int.init) { so.distractors = n }
+            if let m = option("--models") { so.models = m.split(separator: ",").map(String.init) }
+            if let g = option("--gemma2-dir") { so.gemma2Dir = URL(fileURLWithPath: (g as NSString).expandingTildeInPath) }
+            let report = try await SearchEval.run(so) { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
+            print(report); exit(0)
+        }
+        if let m = option("--embed-probe") {
+            print(EmbedProbe.run(model: URL(fileURLWithPath: (m as NSString).expandingTildeInPath)) { FileHandle.standardError.write(Data(($0 + "\n").utf8)) })
+            exit(0)
+        }
         if let probe = option("--gate-probe") {
             let prefix = option("--prefix") ?? ""
             let urls = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: probe), includingPropertiesForKeys: nil)
@@ -315,9 +327,11 @@ do {
 
     default:
         guard let c = AgentCommands.named(cmd) else { usageError("unknown command \(cmd)") }
-        let readOnly = cmd == "agent" && (rest.first ?? "status") == "status"
+        let readOnly = ["agent", "search-model"].contains(cmd) && (rest.first ?? "status") == "status"
         if c.mutates, !readOnly, !yes, isatty(STDIN_FILENO) == 0 { usageError("refusing to change files without --yes when not interactive") }
-        let result = try await c.run(AgentCommands.arguments(fromCLI: rest))
+        var cliArgs = AgentCommands.arguments(fromCLI: rest)
+        if yes { cliArgs["yes"] = true }
+        let result = try await c.run(cliArgs)
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         print(String(decoding: try e.encode(AnyEncodable(result)), as: UTF8.self))
     }

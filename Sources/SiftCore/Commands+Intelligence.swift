@@ -62,7 +62,58 @@ extension AgentCommands {
                 if bool(a, "undo") { await SearchIndex.shared.include(folder: u) } else { await SearchIndex.shared.exclude(folder: u) }
                 return await SearchIndex.shared.status()
             },
+            searchModel,
         ]
+    }
+
+    /// `sift search-model status|download|remove`: Better search (multilingual meaning model). MCP: status only.
+    static var searchModel: AgentCommand {
+        var c = AgentCommand(
+            name: "search-model",
+            summary: "Better search, the optional multilingual search model: `sift search-model status|download|remove` (download and remove need --yes). Agents can read status only.",
+            schema: object(["action": ["type": "string", "enum": ["status", "download", "remove"], "description": "Default: status"]]),
+            mutates: true
+        ) { a in
+            let action = (a["action"] as? String) ?? (a["args"] as? [String])?.first ?? "status"
+            let bs = BetterSearch.shared
+            if action != "status" {
+                if bool(a, "_mcp") { throw AgentError("not_allowed", "Agents can read Better search's status only; the person starts or removes it in Sift.") }
+                if !bool(a, "yes") { throw AgentError("needs_yes", "sift search-model \(action) changes what is on this Mac: add --yes.") }
+            }
+            switch action {
+            case "status":
+                return await bs.status()
+            case "download":
+                guard BetterSearch.supported else { throw AgentError("unsupported", "Better search needs a Mac with Apple silicon and macOS 15.") }
+                let log = { (s: String) in FileHandle.standardError.write(Data((s + "\n").utf8)) }
+                let id = await bs.observe { s in
+                    switch s.phase {
+                    case .downloading: log(String(format: "Downloading %.0f of %.0f MB", Double(s.downloadedBytes) / 1e6, Double(s.downloadBytes) / 1e6))
+                    case .verifying: log("Checking the download…")
+                    case .preparing: log("Preparing \(s.prepared) of \(s.total) files")
+                    case .waiting: log("Waiting: Low Power Mode or thermal pressure")
+                    default: break
+                    }
+                }
+                await bs.download()
+                await bs.wait()
+                await bs.stopObserving(id)
+                let s = await bs.status()
+                if [.failed, .mismatch, .noSpace, .offline].contains(s.phase) {
+                    throw AgentError(s.phase.rawValue, s.error ?? (s.phase == .noSpace ? "Needs \(s.neededBytes / 1_000_000) MB; \(s.freeBytes / 1_000_000) MB free." : "The download did not finish."))
+                }
+                return s
+            case "remove":
+                let freed = await bs.remove()
+                var s = await bs.status()
+                s.error = nil
+                return ["freed_bytes": AnyEncodable(freed), "status": AnyEncodable(s)]
+            default:
+                throw AgentError("usage", "sift search-model status|download|remove")
+            }
+        }
+        c.mcpReadOnlySchema = object([:])
+        return c
     }
 
     static func object(_ props: [String: Any], required: [String] = []) -> [String: Any] {

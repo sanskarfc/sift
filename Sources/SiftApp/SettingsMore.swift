@@ -145,6 +145,7 @@ struct FoldersExtras: View {
 
 struct PrivacyTab: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var betterSearch = BetterSearchUI.shared
     @State private var status = IndexStatus(location: Settings.directory)
     @State private var find = ""
     @State private var token = 0
@@ -154,7 +155,8 @@ struct PrivacyTab: View {
         VStack(alignment: .leading, spacing: Theme.Space.l) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("Everything Sift reads stays on this Mac.")).typo(.heading)
-                Text(L("%@ · %@ at %@", countText(status.files, "file"), byteText(status.bytes), tildePath(status.location.deletingLastPathComponent()))).typo(.caption).foregroundStyle(.secondary).monospacedDigit().textSelection(.enabled)
+                Text(L("%@ · %@ at %@", countText(status.files, "file"), byteText(status.bytes), tildePath(status.location.deletingLastPathComponent()))
+                     + (betterSearch.isReady || betterSearch.isPreparing ? " · " + L("Better search %@", byteText(betterSearch.status?.diskBytes ?? 0)) : "")).typo(.caption).foregroundStyle(.secondary).monospacedDigit().textSelection(.enabled)
                 Text(L("The index holds the text Sift read from each file, its fields and where they were on the page. It holds no thumbnails.")).typo(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Text(L("What Sift has read")).labelStyle()

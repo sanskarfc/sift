@@ -12,6 +12,9 @@ public struct AgentCommand: @unchecked Sendable {
     /// Arguments arrive as a JSON object. From the CLI: positional words in `args` ([String]) plus `--key value`
     /// pairs (values as strings; bare flags as "true"). Return any Encodable; it's printed/returned as JSON.
     public let run: @Sendable ([String: Any]) async throws -> any Encodable
+    /// Set for commands agents may only read through MCP: the schema MCP shows (read-only), and MCP calls carry
+    /// `"_mcp": true` so the command can refuse anything else.
+    public var mcpReadOnlySchema: [String: Any]?
 
     public init(name: String, summary: String, schema: [String: Any] = ["type": "object", "properties": [String: Any]()],
                 mutates: Bool, run: @escaping @Sendable ([String: Any]) async throws -> any Encodable) {

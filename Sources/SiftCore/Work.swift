@@ -13,6 +13,9 @@ public enum Work {
     /// CPU-only preparation (embeddings, encoding) for the index.
     static let prepare = queue("app.sift.prepare", width: max(2, min(8, ProcessInfo.processInfo.activeProcessorCount / 2)))
 
+    /// Better-search vectors for files already indexed: one at a time, at the caller's (utility) priority.
+    static let meaning = queue("app.sift.meaning", width: 1)
+
     static func queue(_ name: String, width: Int) -> OperationQueue {
         let q = OperationQueue()
         q.name = name
