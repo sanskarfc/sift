@@ -1,0 +1,51 @@
+Sources/SiftApp/Ask/AskView.swift
+  s_ddb45590150710::t_084485eb7b3a96 262
+Sources/SiftApp/BetterSearchCard.swift
+  s_ddb45590150710::t_9b744eec7e7ea7 1-274
+Sources/SiftApp/CommandBar/CommandBar.swift
+  s_ddb45590150710::t_2762ac74044b9c 86-88
+Sources/SiftApp/Engine/EngineWiring.swift
+  s_ddb45590150710::t_5171de354485be 22-23
+Sources/SiftApp/Lists.swift
+  s_ddb45590150710::t_0aa21d72da7686 72-73,88-91,103,161
+Sources/SiftApp/SettingsMore.swift
+  s_ddb45590150710::t_542ab96546b803 148,158-159
+Sources/SiftApp/SettingsView.swift
+  s_ddb45590150710::t_71e298baa6fd4c 462-465,579-581,590-591
+Sources/SiftCore/Commands+Intelligence.swift
+  s_ddb45590150710::t_af3076274838f3 65,69-118
+Sources/SiftCore/Commands.swift
+  s_ddb45590150710::t_1dd0b82838b01c 15-17
+Sources/SiftCore/Index/Embedding/BetterSearch.swift
+  s_ddb45590150710::t_02168f13bdb4fe 1-313
+Sources/SiftCore/Index/Embedding/ModelStore.swift
+  s_ddb45590150710::t_bddd48f84ea747 1-2,4,7-10,14-36,39-40,42,44-234
+Sources/SiftCore/Index/Embedding/Reading.swift
+  s_ddb45590150710::t_cf7eb7f4414826 1-11
+Sources/SiftCore/MCP.swift
+  s_ddb45590150710::t_d2992e1e9a8728 66-68,76-77
+Sources/SiftCore/Scanner.swift
+  s_ddb45590150710::t_977bb22eeb80dd 121
+Sources/sift/main.swift
+  s_ddb45590150710::t_8983cb45bcde2d 330,332-334
+Tests/SiftCoreTests/Intelligence/BetterSearchTests.swift
+  s_ddb45590150710::t_0accf89e6530d1 1-255
+scripts/make-model-asset
+  s_ddb45590150710::t_2e17e53f296247 1-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "4854adb71f181a13191b36106a5e55f74b0d2378",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
