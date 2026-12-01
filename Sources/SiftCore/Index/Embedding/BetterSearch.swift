@@ -244,6 +244,8 @@ public actor BetterSearch {
             return
         }
         await publish()
+        // Compile the query function for the Neural Engine now, so the first search after the switch is not the one that waits.
+        if let g = embedder as? Gemma2Embedder { await Work.run(on: Work.meaning) { g.runner.warm(queries: true) } }
         while !Task.isCancelled {
             if Self.mustWait {
                 if phase != .waiting { phase = .waiting; await publish() }
