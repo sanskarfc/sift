@@ -145,7 +145,7 @@ struct BetterSearchCard: View {
                 let fp = s.map { String($0.sha256.prefix(4)) + "…" + String($0.sha256.suffix(4)) } ?? ""
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("Model: EmbeddingGemma 2 by Google, Apache 2.0, converted for the Mac by Sift."))
-                    Text(L("From: github.com/sanskarfc/sift/releases, served by GitHub's file host."))
+                    Text(L("From: github.com/sanskarfc/sift/releases, served from release-assets.githubusercontent.com."))
                     Text(L("Checked against a fingerprint built into Sift: %@.", fp)).textSelection(.enabled)
                     Text(L("Kept at ~/Library/Application Support/Sift/Models."))
                 }
