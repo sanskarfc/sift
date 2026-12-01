@@ -1,0 +1,19 @@
+Sources/SiftCore/Index/Embedding/BetterSearch.swift
+  s_ddb45590150710::t_a1b9634e6f44c4 247-248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "245f491c4d2df7867a3ff9472e02af5cbe2ad460",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
