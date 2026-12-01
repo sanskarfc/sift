@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Better search (optional)
+- Search and Ask can understand meaning in Hindi and other Indian languages as well as English: Settings › Engine › Search › Better search. One 425 MB download from Sift's own GitHub release (EmbeddingGemma 2 by Google, Apache 2.0, converted for the Mac), checked against a fingerprint built into Sift, kept in `~/Library/Application Support/Sift/Models`, removable at any time. Apple silicon and macOS 15; Intel Macs keep the built-in search.
+- After the download Sift prepares the files it has already read (from the index, at low priority, never while it is reading, waiting in Low Power Mode) and switches Search and Ask over in one step when every file is ready. Until then, and after Remove, the built-in English search works exactly as before.
+- On the eval (200 queries over 1,500 files, docs/accuracy/2026-12-01-search.md): Hindi, Indian-language and Hinglish Recall@5 0.55 → 0.90, cross-language 0.01 → 0.78, English nDCG@10 0.90 → 0.98; Ask finds a right file for 93 of 200 questions instead of 43 and says Not found to unanswerable ones as often as before. First scan unchanged (−0.2 %).
+- `sift search-model status|download|remove` (download and remove need `--yes`); MCP `sift_search_model` shows status only, so agents cannot start a download.
+- `sift bench <dir> --search` runs the eval; `scripts/make-model-asset` rebuilds the release asset from pinned upstream files.
+
 ## 0.2.1 — Faster, sharper, calmer
 
 ### Nicer to use

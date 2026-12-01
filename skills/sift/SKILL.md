@@ -24,6 +24,8 @@ Only sort folders the user named. Don't set `include: true` on `check` items unl
 
 `sift ask "<question>"` (or `sift_ask`) → `text`, `route_label`, `answered`, `citations` (file, page, quote), and `rows`/`totals` for sums. Relay the answer with the file name and quote. If `answered` is false, say Sift couldn't find it; don't answer from memory. `sift summarize <file>` gives a few sentences, each with its source.
 
+Hindi and other Indian-language queries find files by meaning only when Better search is ready (`sift search-model status` → `phase: ready`); otherwise they match words. Don't download it for the user: it is their choice, in Settings › Engine or `sift search-model download --yes` run by them.
+
 If a call fails with `index_access_off`, the user has closed Sift's index to agents (Settings → Privacy). Tell them; don't work around it.
 
 ## Clean up

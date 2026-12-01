@@ -25,7 +25,7 @@ Platform constraints: macOS 14+, SwiftUI + AppKit. SwiftPM builds the engine, CL
 | Unsure files | Sorted anyway | Held in the Inbox with the specific doubt stated ("Two totals found") |
 | Undo | Whole batch | Per file, per batch, forever; handles moved or edited files; Redo |
 | Auto-sort | Notification | Notch toast with Undo, coalesced bursts, waits for downloads to finish, unsure files go to Inbox |
-| Search | Semantic box | Semantic + keyword, field filters, live totals ("3 invoices · $416.40"), bulk actions with preview |
+| Search | Semantic box | Semantic + keyword, field filters, live totals ("3 invoices · $416.40"), bulk actions with preview; Hindi and Indian languages with an optional download |
 | Command bar | ⌘K | One bar for files, commands and questions, from any app |
 | Ask | Answers | Answers that cite the page and box they came from; totals done by arithmetic and shown with their rows; says so when it cannot find it |
 | Cleanup | Five lists | Five lists, each file with its reason, Trash or hold, one Undo |
@@ -514,6 +514,8 @@ Toolbar field on every screen (⌘F), placeholder `Search by what it is`. From a
 - Empty field: `Recent` (last 8 files Sift handled) and `Try` with three example queries built from the user's own library (`receipts over $100`, `flight to Tokyo`, `screenshots from last week`).
 - No results: `Nothing matches "…".` and, if unscanned folders exist, `Sift has not read Documents yet.` with `Read Documents`.
 - Index building: a thin progress line under the field and `Still reading 212 files. Results may be incomplete.`
+- **Better search nudge.** Only when Better search (4.9) is off, the query has letters in Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada or Malayalam, and there are no `Related` rows: a caption row under the results, `Sift's built-in search understands meaning in English only. Better search adds Hindi and other Indian languages.` with `Not Now` · `See Better Search` (opens the card). At most once per launch; either button retires it for good. Never for English, never unprompted.
+- **While Better search prepares,** a query that meets the same script rule shows under the field: `Better search is still getting ready: 1,240 of 3,812 files. Until then this search is by keyword.` Results carry no trace of which model found them: no badge, no new section.
 
 ### 4.7 History and undo
 
@@ -647,7 +649,28 @@ Sift Model card states:
 | Failed | `The download did not finish.` in `danger`, `Try Again` |
 | In use | `Ready` + caption `Using about 1.4 GB of memory while reading.` |
 
-Apple Intelligence shows `Requires macOS 26` or `Turn on Apple Intelligence in System Settings` when unavailable, and cannot be selected. Footer for the tab: `Whichever engine you choose, your files never leave this Mac.` After switching engines, offer `Re-read 38 files Sift was unsure about`.
+**Search** (label after `Double-check`). One card, `Better search`, not a radio card and without the accent stroke: it is independent of the naming engine. Detail line in every state: `Finds files by what they mean, in Hindi and other Indian languages as well as English. Search and Ask use it.` Sizes are read from the pinned asset, never hardcoded. The model's name appears only in `Details`. Banned in this card: AI, embedding, vector, semantic, multilingual, re-index.
+
+| State | Status | Card content |
+|---|---|---|
+| Off | `425 MB` | `One download from GitHub. After that it runs on this Mac and nothing is sent anywhere.` · `Details` · `Download` |
+| Unsupported (Intel, or macOS 14) | `Needs a Mac with Apple silicon` | No button; dimmed |
+| No space | size | `Needs 1.0 GB. This Mac has 640 MB free.` in `warn`; `Download` disabled |
+| Downloading | `Downloading` | Bar · `212 MB of 425 MB · about 2 minutes` · `Pause`. Caption `From GitHub. Search works as usual meanwhile.` |
+| Paused | `Paused` | `Paused at 212 MB` · `Cancel` · `Resume` |
+| Offline | `Paused` | `Paused at 212 MB. This Mac is offline.` · `Cancel`; resumes by itself |
+| Verifying | `Checking` | Indeterminate bar · `Checking the download…` |
+| Failed | `Not ready` | `The download did not finish.` in `danger` · `Try Again` (resumes) |
+| Fingerprint mismatch | `Not ready` | `The download did not match what Sift expected, so it was discarded.` in `danger` · `Try Again` |
+| Preparing | `Preparing` | Bar · `Preparing 1,240 of 3,812 files · about 6 minutes` · `Pause`. Caption `Search and Ask work as before until this finishes.` |
+| Preparing, paused | `Paused` | `Paused at 1,240 of 3,812 files` · `Resume` |
+| Low Power Mode or thermal pressure | `Waiting` | `Waiting until this Mac is plugged in. 1,240 of 3,812 files.` |
+| Ready | `Ready` | `DrawnCheck` (draws when preparing finishes, not when the download does) · `In use for Search and Ask.` · `Remove…` |
+| Newer pinned version | `Ready` | adds `A newer version came with this update. 425 MB.` · `Update`; never automatic |
+
+`Details` popover (`.thickMaterial`, `caption`): `Model: EmbeddingGemma 2 by Google, Apache 2.0, converted for the Mac by Sift.` · `From: github.com/sanskarfc/sift/releases, served by GitHub's file host.` · `Checked against a fingerprint built into Sift: d40f…1268.` · `Kept at ~/Library/Application Support/Sift/Models.` `Remove…` confirms `Remove Better search?` — `This frees 842 MB. Search and Ask go back to the built-in English search straight away. Your files and what Sift has read are not touched. You can download it again at any time.` (model plus its vectors). No ambient progress anywhere else.
+
+Apple Intelligence shows `Requires macOS 26` or `Turn on Apple Intelligence in System Settings` when unavailable, and cannot be selected. Footer for the tab: `Whichever engine you choose, your files never leave this Mac. Sift goes online only for a download you start.` After switching engines, offer `Re-read 38 files Sift was unsure about`.
 
 **Privacy** — what Sift remembers, and how to make it forget.
 
@@ -675,6 +698,7 @@ AGENTS
 ```
 
 - The index holds the text Sift read from each file (up to 200,000 characters), its fields and where they were on the page. It holds no thumbnails. This sentence is shown as the caption under the header.
+- With Better search installed the header caption gains `· Better search 842 MB` (model plus its vectors). Forget, Index off and Erase Index remove both sets of vectors. No other privacy copy is added.
 - `Index` off for a folder removes what Sift read there and stops it reading for search and Ask; sorting still works. The row then reads `Not indexed`.
 - `Forget…` confirms: `Forget everything Sift read in Downloads? The files are not touched. Search and Ask will no longer find them until Sift reads them again.` Buttons `Forget`, `Cancel`.
 - `Erase Index…` confirms the same way for everything, and adds `History and Undo are kept.` It is the only `danger` control on the tab.
@@ -817,7 +841,7 @@ One bar for files, commands and questions. ⌘K inside Sift, ⌃⌥S (editable) 
 - **Order.** The section most likely meant comes first. A query that reads as a question (ends with `?`, or starts with how, what, when, where, which, who, did, do, does, is, are, total, count, list, show me, and has three or more words) puts Ask first, then Files, then Commands. A query that matches a command title from its first letters puts Commands first. Otherwise Files, Commands, Ask. The first row is always selected, so Return does the likeliest thing.
 - **Prefixes.** `>` shows commands only. `?` asks without searching.
 - **Empty field.** `Suggested` (four commands chosen from state: `Sort Downloads` when it has unread files, `Undo Last Sort` when there is one, `Find Duplicates`, `Tidy Desktop`, `Clean Up`) then `Recent` (last 5 files Sift handled).
-- **Commands.** Every menu bar command is here under its menu title, plus one per watched folder (`Sort Downloads`, `Tidy Desktop`), one per Settings tab, `Bundle Receipts…`, and `Turn Auto-sort On` / `Off`. Matching is on words in any order, with a few plain synonyms (`prefs` → Settings, `dupes` → Find Duplicates, `revert` → Undo). A command that cannot run now is shown dimmed with the reason in place of its shortcut (`No folder open`), and Return does nothing.
+- **Commands.** Every menu bar command is here under its menu title, plus one per watched folder (`Sort Downloads`, `Tidy Desktop`), one per Settings tab, `Bundle Receipts…`, `Better Search…` (under Settings; synonyms hindi, languages, multilingual, semantic; opens the card, never starts a download), and `Turn Auto-sort On` / `Off`. Matching is on words in any order, with a few plain synonyms (`prefs` → Settings, `dupes` → Find Duplicates, `revert` → Undo). A command that cannot run now is shown dimmed with the reason in place of its shortcut (`No folder open`), and Return does nothing.
 - **Running.** A command that needs the main window brings it forward. A command that changes files (Undo, Redo) reports through the notch toast. A question opens the main window on Ask with the question already asked and the answer arriving.
 - **One highlight.** There is no separate hover state. Moving the pointer over a row selects it, exactly as the arrow keys do; a bar that opens under a resting pointer keeps its first row selected. A command shows its menu title beside it unless its own title starts with that word (`Sort Desk`, not `Sort Desk · Sort`).
 - **Keys.** ↑ ↓ choose (wrapping), ↩ runs or opens, ⌘↩ shows a file in Finder, ⌘I opens Why for a file, Esc clears the field first and closes second.
@@ -876,7 +900,7 @@ Sift answers questions from the files it has read and shows where every answer c
 | Empty | `questionmark.bubble` glyph, title `Answers, with the page they came from.`, body `Sift answers only from files it has read, and says so when it cannot find something.` (the phrase `Ask about your files` appears once, as the field's placeholder) and up to three questions built from the user's own library under `Try` (`How much did I spend at Daily Basket in November?`, `When is my flight to Tokyo?`, `Which invoices are over $100?`) |
 | Asking | The question as heading, a shimmer line where the answer will be, `Looking through 1,284 files` |
 | Arriving | The answer appears word by word (5.6). Rows and Sources follow once it is complete |
-| Not found | `magnifyingglass` glyph, title `Sift could not find that in your files.`, body `Sift only answers from files it has read. Try other words, or read more folders.` No sources, no guess |
+| Not found | `magnifyingglass` glyph, title `Sift could not find that in your files.`, body `Sift only answers from files it has read. Try other words, or read more folders.` No sources, no guess. Under the body, the Better search nudge of 4.6 when its script rule holds |
 | Unverified generation | The Generated answer is replaced by the Quoted one and a caption reads `Sift could not confirm a written answer, so here are the passages.` |
 | Index building | Caption under the field: `Still reading 212 files. Answers may be incomplete.` |
 | Failed | `Sift could not answer just now.` and the reason, with `Try Again` |
@@ -1152,7 +1176,7 @@ Render at 16, 32, 64, 128, 256, 512 and 1024 (plus @2x) and pack with `iconutil`
 - A count is never zero in a button and a button is never a status. `Nothing selected` is said beside the button, not on it.
 - Sift says what is true of the bytes: files in the Trash are `recovered once you empty the Trash`; held files are not `recovered`.
 - Errors say what happened and what to do, in that order, in one or two sentences.
-- Privacy is stated once in onboarding, once in Settings › Engine and at the top of Settings › Privacy. It is not repeated on every screen.
+- Privacy is stated once in onboarding, once in Settings › Engine and at the top of Settings › Privacy. It is not repeated on every screen. Settings › Engine's footer adds the one network rule: `Sift goes online only for a download you start.`
 - Sift does not say `I`. An answer it cannot give is `Sift could not find that in your files.`
 - Suggestions say why: every Cleanup row, Tidy group and parsed rule carries its reason in plain words.
 - Strings go through `L()` so they can be translated; folder and file names are never translated.

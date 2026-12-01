@@ -43,8 +43,8 @@ Status: **have** / **partial** / **missing**. WS = owning workstream. Wave = rel
 
 | Feature | Status | Decision | WS | Wave |
 |---|---|---|---|---|
-| Search by meaning, type, date | have (sorted files only) | Index everything Sift reads (2g), SQLite + FTS5 + chunk vectors | W1 | 2 |
-| Search by visual content | partial (scene labels) | Query words map to Vision's label vocabulary by embedding neighbours; OCR text on photos; "Find similar" by feature print. No CLIP download (size, licence); revisit after 0.3 | W1 | 2 |
+| Search by meaning, type, date | have (sorted files only) | Index everything Sift reads (2g), SQLite + FTS5 + chunk vectors. Meaning in Hindi and Indian languages: optional Better search download (EmbeddingGemma 2, Core ML, 425 MB, Apple silicon), passed its gates (docs/accuracy/2026-12-01-search.md) | W1 | 2 |
+| Search by visual content | partial (scene labels) | Query words map to Vision's label vocabulary by embedding neighbours; OCR text on photos; "Find similar" by feature print. No CLIP download (size, licence). The one model download is Better search (text only, opt-in, pinned GitHub release asset, Apache 2.0); its EmbeddingGemma 2 image encoder shares the text space and is the route to visual search later, as an explicit `Update` on the same card | W1 | 2 |
 | Ask questions, verify answers against documents | missing | Ask (2c): every answer cites files, pages and boxes; computed answers show their rows | W1 engine, W4 UI | 2 |
 | Find moments inside videos and recordings | missing | Timestamped transcripts + frame labels/OCR (2e); results open at the timestamp | W1 engine, W4 UI | 3 |
 | ⌘K command bar | partial (global search panel) | One bar: files, commands (Sort Downloads, Undo, Tidy Desktop, Find duplicates), and questions routed to Ask. ⌘K in app, global hotkey outside | W4 | 2 |
@@ -93,7 +93,7 @@ Status: **have** / **partial** / **missing**. WS = owning workstream. Wave = rel
 | Seasonal interface | missing | Deliberately smaller: opt-in "Seasonal accent" (four palettes, hemisphere-aware), default off, no illustrations. Principle 4 keeps one accent by default | W4 | 3 |
 | Localized en, ja, hi, es, de | missing | All five (2f). Folder names stay as the user has them; new installs may pick localized folder names in onboarding | W4 | 3 |
 
-**Won't do:** pond widget and water theme (principle 4); automatic deletion of anything; CLIP-style image model download (for now); Contacts permission (EventKit covers it); notarization (no Developer ID; README keeps the Open Anyway note).
+**Won't do:** pond widget and water theme (principle 4); automatic deletion of anything; a CLIP-style image model download (for now; Better search's model may grow an image encoder later, by an explicit update); Contacts permission (EventKit covers it); notarization (no Developer ID; README keeps the Open Anyway note).
 
 ## 2. Architecture decisions
 
@@ -244,9 +244,11 @@ What the app (W4), intents (W3) and other engine streams call. All in `SiftCore`
 
 **Visual** — `Visual.labels(for: String) -> [(label, weight)]` maps a word onto Vision's scene labels (search uses it automatically).
 
+**Better search** — `actor BetterSearch` (`.shared`): `status() -> Status {phase (off, unsupported, no_space, downloading, paused, offline, verifying, failed, mismatch, preparing, preparing_paused, waiting, ready), download_bytes, downloaded_bytes, needed_bytes, free_bytes, prepared, total, eta, disk_bytes, update_available, source, sha256, path}`, `download()`, `pause()`, `resume()`, `cancel()`, `remove() -> freed bytes`, `startIfNeeded()` (app launch), `observe(_:)`, `wait()`. `ModelStore` (pinned asset: URL, bytes, SHA-256; `<data dir>/Models/<name>`; Range resume; verify before unpack). Engine: `TextEmbedder` (`AppleEmbedder` default and fallback, `Gemma2Embedder` on Core ML); vectors of other models live in `vectors(file_id, model, doc_key, vector)`, never mixed with Apple's `files.vector`; `meta.semantic_model` is the one switch; `SemanticCalibration {floor, weight, askFloor}` per model. Ask answers from meaning alone only with a Better-search model, above its Ask floor, by describing the one closest file. Eval: `sift bench <dir> --search`.
+
 **Settings** — `settings.intelligence`: `crawlFolders` (false), `agentIndexAccess` (true; gates `sift_ask`, `sift_summarize`, `sift_similar`, `sift_search`, `sift_read`, and CLI `search`/`read` with `--json`, via `AgentCommands.indexAccess()`), `generateAnswers` (true), `summarySentences` (3).
 
-**Commands** (CLI `sift <name>`, MCP `sift_<name>`): `ask`, `summarize`, `similar`, `index`, `index-crawl`, `forget`*, `index-erase`*, `index-exclude`* (* mutates: needs `--yes` when not interactive).
+**Commands** (CLI `sift <name>`, MCP `sift_<name>`): `ask`, `summarize`, `similar`, `index`, `index-crawl`, `forget`*, `index-erase`*, `index-exclude`*, `search-model status|download|remove` (download and remove always need `--yes`; MCP `sift_search_model` is status only) (* mutates: needs `--yes` when not interactive).
 
 ## W2 API (0.2.0)
 

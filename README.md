@@ -20,7 +20,7 @@ untitled.txt           →  Personal/Lumen Studio Offer Letter 2027-01-05.txt
 - **Undo forever.** Per file or per batch, with Redo. Finds files even if you moved them since.
 - **Auto-sort** new arrivals in Downloads/Desktop, with a quiet notch toast and an Undo button. Optional background sorting keeps going after you quit Sift. Quiet during a Focus.
 - **Ask your files.** "How much did I spend at Daily Basket in November?", "When is the electricity bill due?" Totals are added up from rows you can see, quotes are word for word, and every answer cites the file, page and line. When your files don't say, Sift says so.
-- **Search everything Sift has read**, sorted or not: by words (full text), by meaning ("flight to delhi", "groceries") and by what a photo shows. Find similar pictures. Summarise a document, each sentence linked to its source.
+- **Search everything Sift has read**, sorted or not: by words (full text), by meaning ("flight to delhi", "groceries") and by what a photo shows. Optional **Better search** (one 425 MB download, Apple silicon) adds meaning in Hindi and other Indian languages: "बिजली का बिल", "bijli ka bill october". Find similar pictures. Summarise a document, each sentence linked to its source.
 - **⌘K command bar** for files, commands and questions; ⌃⌥S from any app.
 - **Cleanup** finds installers you've already installed, old screenshots, files not opened in months, the largest files, and near-identical photos (keeping the best shot). Send them to the Trash or hold them in a `Cleanup/` folder. One undoable batch; nothing is automatic.
 - **Tidy** groups sibling project folders (`paper-era-api`, `paper-era-web` → `paper-era/`). Folders move whole; a git repository moves as one and nothing inside it is opened or changed.
@@ -30,7 +30,7 @@ untitled.txt           →  Personal/Lumen Studio Offer Letter 2027-01-05.txt
 - **Rules in plain English** ("anything from Lumen over $500 goes in Work/Big invoices"), with AND conditions, shown back to you before saving. Plus suggestions after you correct the same thing three times.
 - **Finder right-click**: *Rename with Sift* and *Sort with Sift*. **Shortcuts**: Sort Folder, Sort Downloads, Undo Last Sort, Find Files, Ask Sift, Clean Up, Open Sift.
 - **Photos** named by scene and place (offline place lookup), **voice memos** by what was said (on-device speech).
-- **Private by construction.** The search index is one SQLite file on your Mac. Settings → Privacy shows what's in it and lets you forget a folder, exclude one, erase everything, or keep agents out of it.
+- **Private by construction.** Sift goes online only for a download you start (the optional models), from a source it names, checked against a fingerprint built into the app. The search index is one SQLite file on your Mac. Settings → Privacy shows what's in it and lets you forget a folder, exclude one, erase everything, or keep agents out of it.
 - **Agent-ready**: an MCP server and a JSON CLI covering all of the above.
 
 ## Built for agents too
@@ -51,6 +51,7 @@ sift commands                          # every registry command
 - **Sort**: `scan`, `apply`, `sort`, `undo`, `redo`, `history`, `watch`, `inbox`, `why`, `read`, `status`
 - **Ask and search**: `ask`, `summarize`, `search`, `similar`
 - **Index and privacy**: `index`, `index-crawl`, `forget`, `index-exclude`, `index-erase`
+- **Better search**: `search-model status|download|remove` (download and remove need `--yes`; agents get status only)
 - **Clean up**: `cleanup`, `cleanup-apply`, `tidy`, `tidy-apply`, `duplicates`, `duplicates-collect`, `trash`
 - **Rules and files**: `rules`, `rule-parse`, `rule-add`, `bundle-receipts`, `folder-presets`, `ocr-languages`
 - **System**: `agent install|uninstall|status` (background sorting), `version`, `mcp`
