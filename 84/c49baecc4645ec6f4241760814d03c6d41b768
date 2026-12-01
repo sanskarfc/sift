@@ -1,0 +1,33 @@
+CHANGELOG.md
+  s_ddb45590150710::t_a6edb5c44b7d16 3-11
+DESIGN.md
+  s_ddb45590150710::t_eea88ef9be6e75 28,517-518,652-673,701,844,903,1179
+README.md
+  s_ddb45590150710::t_7fb8f44643759b 23,33,54
+docs/PLAN.md
+  s_ddb45590150710::t_f6120fa93bde01 46-47,96,247-248,251
+docs/accuracy/2026-12-01-search.md
+  s_ddb45590150710::t_35e6ad540cf320 1-106
+docs/agents.md
+  s_ddb45590150710::t_fb57acdbbc928a 45,69
+llms.txt
+  s_ddb45590150710::t_f2ffcba5cde8dd 5,19,23
+skills/sift/SKILL.md
+  s_ddb45590150710::t_5453e22358fbad 27-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "84c49baecc4645ec6f4241760814d03c6d41b768",
+  "prompts": {},
+  "sessions": {
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
