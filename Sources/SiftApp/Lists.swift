@@ -69,6 +69,8 @@ struct SearchResults: View {
     var limit = 40
     @EnvironmentObject private var model: AppModel
 
+    @ObservedObject private var betterSearch = BetterSearchUI.shared
+
     private var chips: [SearchChip] { SearchChip.parse(query, library: model.library) }
 
     var body: some View {
@@ -83,6 +85,10 @@ struct SearchResults: View {
             }
             if q.isEmpty { suggestions } else {
                 let r = searchOrder(query, hits, limit: limit)
+                if let caption = betterSearch.preparingCaption(query: q) {
+                    Text(caption).typo(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.Space.xl).padding(.top, Theme.Space.s)
+                }
                 askRow
                 if r.best.isEmpty && r.related.isEmpty {
                     VStack(spacing: Theme.Space.s) {
@@ -94,6 +100,7 @@ struct SearchResults: View {
                         } else {
                             Text("Search covers every file Sift has named.").typo(.body).foregroundStyle(.secondary)
                         }
+                        BetterSearchNudge(query: q, servedNothing: true).frame(maxWidth: 460)
                     }
                     .padding(Theme.Space.xl).frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity)
                 } else {
@@ -151,6 +158,7 @@ struct SearchResults: View {
                     ForEach(Array(best.enumerated()), id: \.element.id) { i, h in
                         FileRow(file: h.file, snippet: highlight(h.snippet, terms), highlighted: i == selected, order: order).id(i)
                     }
+                    if related.isEmpty { BetterSearchNudge(query: query, servedNothing: true) }
                     if !related.isEmpty {
                         HStack(spacing: Theme.Space.s) {
                             Text("Related").labelStyle()

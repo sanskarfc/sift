@@ -459,7 +459,10 @@ private struct EngineTab: View {
             .padding(Theme.Space.l)
             .surface(.card, radius: Theme.Radius.card).cardShadow()
 
-            Text("Whichever engine you choose, your files never leave this Mac.").typo(.caption).foregroundStyle(.secondary).padding(.top, Theme.Space.xs)
+            Text(L("Search")).labelStyle().padding(.top, Theme.Space.s)
+            BetterSearchCard()
+
+            Text(L("Whichever engine you choose, your files never leave this Mac. Sift goes online only for a download you start.")).typo(.caption).foregroundStyle(.secondary).padding(.top, Theme.Space.xs)
             let unsure = model.scans.reduce(0) { $0 + $1.toCheck }
             if unsure > 0, choice != "builtIn" || model.settings.useKev {
                 Button("Re-read \(countText(unsure, "file")) Sift was unsure about") { for s in model.scans where s.toCheck > 0 { model.read(s) } }.buttonStyle(QuietButtonStyle())
@@ -573,8 +576,9 @@ private struct EngineTab: View {
 
 // MARK: Shortcuts
 
-/// "Ready" checkmark that draws itself in when the download completes.
-private struct DrawnCheck: View {
+/// "Ready" checkmark that draws itself in when the download completes (`animate: false`: already drawn).
+struct DrawnCheck: View {
+    var animate = true
     @State private var t: CGFloat = 0
     var body: some View {
         ZStack {
@@ -583,7 +587,8 @@ private struct DrawnCheck: View {
                 .trim(from: 0, to: t).stroke(Theme.onAccent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
         }
         .frame(width: 14, height: 14)
-        .onAppear { withAnimation(.easeOut(duration: 0.3)) { t = 1 } }
+        .onAppear { if animate { withAnimation(.easeOut(duration: 0.3)) { t = 1 } } else { t = 1 } }
+        .onChange(of: animate) { _, a in if a { t = 0; withAnimation(.easeOut(duration: 0.3)) { t = 1 } } }
     }
 }
 

@@ -327,9 +327,11 @@ do {
 
     default:
         guard let c = AgentCommands.named(cmd) else { usageError("unknown command \(cmd)") }
-        let readOnly = cmd == "agent" && (rest.first ?? "status") == "status"
+        let readOnly = ["agent", "search-model"].contains(cmd) && (rest.first ?? "status") == "status"
         if c.mutates, !readOnly, !yes, isatty(STDIN_FILENO) == 0 { usageError("refusing to change files without --yes when not interactive") }
-        let result = try await c.run(AgentCommands.arguments(fromCLI: rest))
+        var cliArgs = AgentCommands.arguments(fromCLI: rest)
+        if yes { cliArgs["yes"] = true }
+        let result = try await c.run(cliArgs)
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         print(String(decoding: try e.encode(AnyEncodable(result)), as: UTF8.self))
     }

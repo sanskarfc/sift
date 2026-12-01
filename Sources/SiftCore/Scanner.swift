@@ -118,6 +118,7 @@ public enum Scanner {
 
     public static func scan(files urls: [URL], settings: Settings, refiner: NameRefiner? = nil,
                             onProposal: @escaping @Sendable (Proposal, Int, Int) async -> Void = { _, _, _ in }) async -> [Proposal] {
+        Reading.begin(); defer { Reading.end() }
         let total = urls.count
         var results: [Proposal] = []
         await withTaskGroup(of: Proposal.self) { group in

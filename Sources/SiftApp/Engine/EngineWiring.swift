@@ -19,6 +19,8 @@ enum EngineHub {
 
     /// At launch: resume the opt-in folder crawl where it left off.
     static func start(model: AppModel) {
+        // Better search: resume preparing if it was not finished; loads nothing unless it is installed.
+        BetterSearchUI.shared.start()
         let s = model.settings
         guard s.intelligence.crawlFolders, !s.watchedFolders.isEmpty else { return }
         Task { await IndexCrawler.shared.start(folders: s.watchedFolders.map { URL(fileURLWithPath: $0) }, settings: s) }

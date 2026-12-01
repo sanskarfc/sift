@@ -63,8 +63,9 @@ public final class MCPServer: @unchecked Sendable {
             return [String: Any]()
         case "tools/list":
             let registry: [[String: Any]] = AgentCommands.all.map { c in
-                ["name": c.toolName, "description": c.summary, "inputSchema": c.schema,
-                 "annotations": ["readOnlyHint": !c.mutates, "destructiveHint": false, "idempotentHint": !c.mutates, "openWorldHint": false]]
+                let readOnly = !c.mutates || c.mcpReadOnlySchema != nil
+                return ["name": c.toolName, "description": c.summary, "inputSchema": c.mcpReadOnlySchema ?? c.schema,
+                        "annotations": ["readOnlyHint": readOnly, "destructiveHint": false, "idempotentHint": readOnly, "openWorldHint": false]]
             }
             return ["tools": registry + tools.map { t in
                 ["name": t.name, "description": t.description, "inputSchema": t.schema,
@@ -72,7 +73,8 @@ public final class MCPServer: @unchecked Sendable {
             }]
         case "tools/call":
             guard let name = params["name"] as? String else { throw RPCError(code: -32602, message: "Unknown tool") }
-            let args = params["arguments"] as? [String: Any] ?? [:]
+            var args = params["arguments"] as? [String: Any] ?? [:]
+            args["_mcp"] = true
             if let c = AgentCommands.tool(name) {
                 do {
                     let value = try await c.run(args)

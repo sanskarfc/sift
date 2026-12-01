@@ -259,6 +259,7 @@ private struct AnswerView: View {
                     Text(L("Sift only answers from files it has read. Try other words, or read more folders.")).typo(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, Theme.Space.xxl)
+                BetterSearchNudge(query: answer.question, servedNothing: true).frame(maxWidth: 420).frame(maxWidth: .infinity)
             }
         } else {
             VStack(alignment: .leading, spacing: Theme.Space.l) {

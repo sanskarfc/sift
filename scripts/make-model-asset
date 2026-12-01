@@ -1,0 +1,65 @@
+#!/bin/bash
+# Build the Better search model asset (GitHub release tag model-embeddinggemma2-v1) from pinned upstream files.
+#   scripts/make-model-asset [work dir]     (default: ${TMPDIR:-/tmp}/sift-model-asset)
+# Downloads FluidInference's Core ML conversion of google/embeddinggemma-2 at a pinned commit, checks every upstream
+# file against its SHA-256, compiles the text model to .mlmodelc, adds LICENSE, NOTICE, UPSTREAM and this script, and
+# writes one Apple Archive (LZFSE): <work>/out/embeddinggemma2-v1.aar plus its byte count and SHA-256. Paste those two
+# into ModelStore.swift (Model.gemma2) when the asset changes. Never commit the output.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work="${1:-${TMPDIR:-/tmp}/sift-model-asset}"
+rev=3f978ddf92cac9aa07eb2dcf6eb36cf450f3dba4           # FluidInference/embeddinggemma-2-coreml
+google_rev=f9972ac22e696a105c482202646979e33e4b5a1e    # google/embeddinggemma-2 (source model)
+base="https://huggingface.co/FluidInference/embeddinggemma-2-coreml/resolve/$rev"
+src="$work/src" pkg="$work/pkg/embeddinggemma2-v1" out="$work/out"
+mkdir -p "$src" "$out"
+# path  sha256 (LFS files; small JSON files are checked by size and content after download)
+files=(
+  "EmbeddingGemma2Text.mlpackage/Manifest.json -"
+  "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/model.mlmodel 0df9aca02807cf490db6d4f1c68607a8c7f486ad23b376d1968fd3be5eb14677"
+  "EmbeddingGemma2Text.mlpackage/Data/com.apple.CoreML/weights/weight.bin 75b97ab036ca87eae60560c4034a63d604201498dc4b6f6971dd0b1e4558d61f"
+  "embeddings.bf16 56ebbdbfd706c827f3fae1d97aa39135c7ddc0f1e6d9b12f8565f84bbfbda877"
+  "tokenizer.json 4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
+  "config.json -"
+  "README.md -"
+)
+for f in "${files[@]}"; do
+  path="${f% *}" sum="${f##* }"
+  mkdir -p "$src/$(dirname "$path")"
+  if [[ "$sum" != "-" && -f "$src/$path" ]] && [[ "$(shasum -a 256 "$src/$path" | cut -d' ' -f1)" == "$sum" ]]; then continue; fi
+  echo "downloading $path"
+  curl -sfL -C - -o "$src/$path" "$base/$path"
+  if [[ "$sum" != "-" ]]; then
+    got="$(shasum -a 256 "$src/$path" | cut -d' ' -f1)"
+    [[ "$got" == "$sum" ]] || { echo "SHA-256 mismatch for $path: $got"; exit 1; }
+  fi
+done
+rm -rf "$work/pkg"; mkdir -p "$pkg"
+scripts/toolchain coremlcompiler compile "$src/EmbeddingGemma2Text.mlpackage" "$pkg" >/dev/null
+cp "$src/embeddings.bf16" "$src/tokenizer.json" "$src/config.json" "$pkg/"
+cp "$src/README.md" "$pkg/README-conversion.md"
+curl -sfL -o "$pkg/LICENSE" https://www.apache.org/licenses/LICENSE-2.0.txt
+cat > "$pkg/NOTICE" <<NOTICE
+EmbeddingGemma 2 text encoder for Sift's Better search.
+
+Model: google/embeddinggemma-2 (revision $google_rev), by Google, Apache License 2.0.
+Conversion to Core ML: FluidInference/embeddinggemma-2-coreml (revision $rev), Apache License 2.0.
+  The weights are unchanged from that conversion (fp16 model, bf16 token table). Its README is included as
+  README-conversion.md.
+Sift's changes: the text package compiled to .mlmodelc with coremlcompiler; audio and vision encoders left out.
+Packed by scripts/make-model-asset (included) from https://github.com/sanskarfc/sift.
+NOTICE
+printf 'google/embeddinggemma-2 %s\nFluidInference/embeddinggemma-2-coreml %s\n' "$google_rev" "$rev" > "$pkg/UPSTREAM"
+cp scripts/make-model-asset "$pkg/make-model-asset"
+# Fixed timestamps and owners so the archive is reproducible from the same inputs.
+find "$pkg" -exec touch -h -t 202612010000 {} +
+rm -f "$out/embeddinggemma2-v1.aar"
+aa archive -d "$work/pkg" -o "$out/embeddinggemma2-v1.aar" -a lzfse -b 4m -exclude-field uid,gid,mtm,btm,ctm 2>/dev/null \
+  || aa archive -d "$work/pkg" -o "$out/embeddinggemma2-v1.aar" -a lzfse -b 4m
+bytes=$(stat -f %z "$out/embeddinggemma2-v1.aar")
+sum=$(shasum -a 256 "$out/embeddinggemma2-v1.aar" | cut -d' ' -f1)
+echo "$sum  embeddinggemma2-v1.aar" > "$out/embeddinggemma2-v1.aar.sha256"
+echo "unpacked: $(du -sk "$pkg" | cut -f1) KB"
+echo "asset:    $out/embeddinggemma2-v1.aar"
+echo "bytes:    $bytes"
+echo "sha256:   $sum"

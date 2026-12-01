@@ -83,6 +83,9 @@ enum AppCommands {
         }
         out.append(AppCommand(id: "autosort", title: m.settings.autoSort ? L("Turn Auto-sort Off") : L("Turn Auto-sort On"), group: "Sort", symbol: "bolt", keys: [], words: "watch automatic",
                               blocked: m.folders.isEmpty ? L("No folders yet") : nil) { m.settings.autoSort.toggle() })
+        // Opens the card; never starts a download.
+        out.append(AppCommand(id: "settings.betterSearch", title: L("Better Search…"), group: "Settings", symbol: "character.magnify", keys: [],
+                              words: "hindi languages multilingual semantic") { AppDelegate.shared.showSettings(tab: .engine) })
         for tab in SettingsTab.allCases where tab.isAvailable {
             out.append(AppCommand(id: "settings." + tab.rawValue, title: L("Settings: %@", tab.title), group: "Settings", symbol: tab.symbol, keys: [], words: "preferences") { AppDelegate.shared.showSettings(tab: tab) })
         }
