@@ -1,0 +1,29 @@
+docs/qa/2026-12-01-v0.2.1-regression.md
+  s_9152dbbe3b92b6::t_812ce2d89b4e96 1-78
+Sources/SiftApp/AppModel.swift
+  s_ddb45590150710::t_f9c9fccb8725d3 909,911,914-915
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "1219295d925e2c1b5d3e5493fd77bd1186ad33c7",
+  "prompts": {},
+  "sessions": {
+    "s_9152dbbe3b92b6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22ee0-4dd0-7803-8a84-7cd66a3fbb7b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    },
+    "s_ddb45590150710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac55119-8ea1-46a9-9089-d637994c4c3c",
+        "model": "unknown"
+      },
+      "human_author": "sanskar <sanskarfc@gmail.com>"
+    }
+  }
+}
