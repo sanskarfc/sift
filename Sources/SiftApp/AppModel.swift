@@ -906,17 +906,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Extra copies go to a Duplicates folder beside them, or to the Trash. One undoable batch either way.
+    /// Extra copies go to a Duplicates folder beside the copy Sift keeps, or to the Trash. One undoable batch either way.
     func moveDuplicates(toTrash: Bool) {
-        let extras = duplicates.flatMap { set in set.members.enumerated().filter { $0.offset != set.keep }.map(\.element.url) }
-        var s = settings
-        s.sortEnabled = true; s.addFinderTags = false; s.disabledCategories = []
+        let sets = duplicates
         Task {
             let batch: Batch?
-            if toTrash { batch = await Library.shared.trash(extras) } else {
-                let proposals = extras.map { Proposal(source: $0, newName: $0.lastPathComponent, category: "Duplicates", analysis: Analysis(category: "Duplicates")) }
-                batch = await Library.shared.apply(proposals, settings: s, origin: .duplicates).batch
-            }
+            if toTrash { batch = await Library.shared.trash(Duplicates.extras(sets)) }
+            else { batch = await Duplicates.collect(sets).batch }
             lastTrash = batch?.id
             withAnimation(Theme.Motion.glide) { duplicates = [] }
             await refreshAll()
