@@ -2,6 +2,9 @@
 
 ## 0.2.2 — Search in Hindi
 
+### Signed and notarized
+- Sift.dmg is now signed with a Developer ID and notarized by Apple: no more Open Anyway in Privacy & Security. The app runs with the hardened runtime. `scripts/package-app` signs with a Developer ID identity when one is in the keychain; `scripts/make-dmg --notarize` notarizes and staples.
+
 ### Better search (optional)
 - Search and Ask can understand meaning in Hindi and other Indian languages as well as English: Settings › Engine › Search › Better search. One 425 MB download from Sift's own GitHub release (EmbeddingGemma 2 by Google, Apache 2.0, converted for the Mac), checked against a fingerprint built into Sift, kept in `~/Library/Application Support/Sift/Models`, removable at any time. Apple silicon and macOS 15; Intel Macs keep the built-in search.
 - After the download Sift prepares the files it has already read (from the index, at low priority, never while it is reading, waiting in Low Power Mode) and switches Search and Ask over in one step when every file is ready. Until then, and after Remove, the built-in English search works exactly as before.

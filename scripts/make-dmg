@@ -1,7 +1,12 @@
 #!/bin/bash
 # Builds dist/Sift.dmg: the familiar window with Sift on the left, Applications on the right and an arrow between.
+# With a Developer ID identity (see scripts/package-app) the DMG is signed, and --notarize sends it to Apple and
+# staples the ticket. Notarization uses the notarytool keychain profile in SIFT_NOTARY_PROFILE (default sift-notary).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+NOTARIZE=0; [[ "${1:-}" == --notarize ]] && NOTARIZE=1
+IDENTITY="${SIFT_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ {print $2; exit}')}"
+if (( NOTARIZE )) && [[ -z "$IDENTITY" || "$IDENTITY" == "-" ]]; then echo "--notarize needs a Developer ID Application identity" >&2; exit 1; fi
 [[ -d dist/Sift.app ]] || scripts/package-app
 
 WORK="$(mktemp -d)"
@@ -50,6 +55,15 @@ sync
 hdiutil detach "$DEV" >/dev/null
 rm -f dist/Sift.dmg
 hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o dist/Sift.dmg >/dev/null
-codesign --force -s - dist/Sift.dmg
 rm -rf "$WORK"
+if [[ -n "$IDENTITY" && "$IDENTITY" != "-" ]]; then
+  codesign --force --timestamp --sign "$IDENTITY" dist/Sift.dmg
+else
+  codesign --force -s - dist/Sift.dmg
+fi
+if (( NOTARIZE )); then
+  xcrun notarytool submit dist/Sift.dmg --keychain-profile "${SIFT_NOTARY_PROFILE:-sift-notary}" --wait
+  xcrun stapler staple dist/Sift.dmg
+  spctl --assess --type open --context context:primary-signature --verbose dist/Sift.dmg
+fi
 echo "Built dist/Sift.dmg"

@@ -1,5 +1,7 @@
 #!/bin/bash
-# Builds a release Sift.app into dist/, signs it ad hoc and registers its Finder services.
+# Builds a release Sift.app into dist/, signs it and registers its Finder services.
+# Signs with the first "Developer ID Application" identity in the keychain (SIFT_SIGN_IDENTITY overrides; "-"
+# forces ad hoc), with the hardened runtime and a secure timestamp, so the app can be notarized (scripts/make-dmg).
 set -euo pipefail
 # Fail loudly: a failed build must never produce a stale app.
 cd "$(dirname "$0")/.."
@@ -16,7 +18,21 @@ have_xcode() {
 MODE="${SIFT_BUILD:-auto}"
 if [[ "$MODE" == auto ]]; then if have_xcode; then MODE=xcode; else MODE=swiftpm; fi; fi
 
+IDENTITY="${SIFT_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ {print $2; exit}')}"
+
+# Re-signs inside out: helpers and extensions first (extensions keep their sandbox entitlements), the app last.
+developer_id_sign() {
+  [[ -n "$IDENTITY" && "$IDENTITY" != "-" ]] || return 0
+  local sign=(codesign --force --options runtime --timestamp --sign "$IDENTITY")
+  [[ -f "$APP/Contents/MacOS/sift-cli" ]] && "${sign[@]}" "$APP/Contents/MacOS/sift-cli"
+  for ext in "$APP"/Contents/PlugIns/*.appex; do
+    [[ -d "$ext" ]] && "${sign[@]}" --preserve-metadata=identifier,entitlements "$ext"
+  done
+  "${sign[@]}" "$APP"
+}
+
 register() {
+  developer_id_sign
   codesign --verify --deep --strict "$APP"
   LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
   "$LSREGISTER" -f "$APP" || true

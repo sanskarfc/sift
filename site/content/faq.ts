@@ -41,8 +41,8 @@ export const faqs: { q: string; a: string }[] = [
     a: "No. Cleanup only lists what it found. What you choose goes to the macOS Trash, or into a Cleanup folder beside the files, as one batch you can undo.",
   },
   {
-    q: "Why does macOS warn me?",
-    a: "Sift is open source and not yet notarized by Apple, so the first time you open it macOS asks if you are sure. If it does, open System Settings → Privacy & Security and click Open Anyway next to Sift. You only do this once. The source is on GitHub if you want to read or build it yourself.",
+    q: "Will macOS let me open it?",
+    a: "Yes. Sift is signed with an Apple Developer ID and notarized by Apple, so it opens like any other app: drag it to Applications and double-click. The source is on GitHub if you want to read or build it yourself.",
   },
   {
     q: "What does it need?",

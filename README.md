@@ -74,10 +74,7 @@ Download [Sift.dmg](https://github.com/sanskarfc/sift/releases/latest/download/S
 
 Command line: **Settings → Agents → Install Command-Line Tool**, or `sudo ln -sf /Applications/Sift.app/Contents/MacOS/sift-cli /usr/local/bin/sift`.
 
-<details><summary>macOS says it can't verify Sift?</summary>
-
-Sift isn't notarized by Apple yet. Open **System Settings → Privacy & Security** and click **Open Anyway** next to Sift. You only do this once.
-</details>
+Sift is signed with a Developer ID and notarized by Apple, so it opens without a Gatekeeper warning.
 
 ## Build
 

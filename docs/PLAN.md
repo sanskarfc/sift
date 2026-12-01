@@ -93,7 +93,7 @@ Status: **have** / **partial** / **missing**. WS = owning workstream. Wave = rel
 | Seasonal interface | missing | Deliberately smaller: opt-in "Seasonal accent" (four palettes, hemisphere-aware), default off, no illustrations. Principle 4 keeps one accent by default | W4 | 3 |
 | Localized en, ja, hi, es, de | missing | All five (2f). Folder names stay as the user has them; new installs may pick localized folder names in onboarding | W4 | 3 |
 
-**Won't do:** pond widget and water theme (principle 4); automatic deletion of anything; a CLIP-style image model download (for now; Better search's model may grow an image encoder later, by an explicit update); Contacts permission (EventKit covers it); notarization (no Developer ID; README keeps the Open Anyway note).
+**Won't do:** pond widget and water theme (principle 4); automatic deletion of anything; a CLIP-style image model download (for now; Better search's model may grow an image encoder later, by an explicit update); Contacts permission (EventKit covers it). Notarization: done in 0.2.2 (Developer ID; `scripts/make-dmg --notarize`).
 
 ## 2. Architecture decisions
 
